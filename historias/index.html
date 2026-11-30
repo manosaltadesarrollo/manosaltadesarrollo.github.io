@@ -1142,6 +1142,8 @@ function extractName(text){
   for (const seg of text.split(/[,.;:!?()\n\d]+/)){
     const ws = seg.trim().split(/\s+/).filter(Boolean);
     if (ws.length >= 2 && ws.length <= 4 && ws.every(w => /^\p{Lu}/u.test(w) && !NO_NOMBRE.has(norm(w)))) return ws.join(' ');
+    const lead = []; for (const w of ws){ if (/^\p{Lu}[\p{L}'-]+$/u.test(w) && !NO_NOMBRE.has(norm(w))) lead.push(w); else break; }   // "Carlos Diaz nacido el…"
+    if (lead.length >= 2 && lead.length <= 4) return lead.join(' ');
   }
   // 4) firma al final: "Saludos, Laura"
   m = t.match(/\b(?:[Ss]aludos|[Gg]racias|[Aa]tte|[Aa]tentamente)\s*[,.!]?\s+(\p{Lu}[\p{L}'-]+(?:\s+\p{Lu}[\p{L}'-]+){0,2})[\s.!]*$/u);
@@ -1170,8 +1172,9 @@ function parseWhatsApp(raw){
     const m = ln.match(/^\s*[-•*]?\s*([A-Za-zÁÉÍÓÚáéíóúÑñ°º .\/]{2,30}?)\s*[:=]\s*(.+)$/);
     if (!m){ free.push(ln); continue; }
     const k = norm(m[1]).trim(), v = m[2].trim();
-    if (/apellido/.test(k) && /nombre/.test(k)) fullname = v;
-    else if (/^(paciente|nombre completo)$/.test(k)) fullname = v;
+    const vn = v.replace(/\s*\d.*$/, '').replace(new RegExp('\\s+(?:' + OBRAS.map(o => o.split(' ')[0]).join('|') + ')\\b.*$', 'i'), '').trim();   // "Rosa Vera 17/05/1955 osde" → "Rosa Vera"
+    if (/apellido/.test(k) && /nombre/.test(k)) fullname = vn;
+    else if (/^(paciente|nombre completo)$/.test(k)) fullname = vn;
     else if (/apellido/.test(k)) out.apellido = v;
     else if (/nombre/.test(k)) out.nombre = v;
     else if (/dni|documento|d\.n\.i/.test(k)) out.dni = digits(v);
@@ -1254,7 +1257,7 @@ function openWhatsApp(text = ''){
     <div class="actions sticky"><button class="btn" id="waFoto">📷 Desde captura</button>${canRead ? '<button class="btn" id="waPaste">📋 Pegar</button>' : ''}<button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="waGo">Continuar →</button></div>`);
   const ta = $('#waText');
   if (!text) ta.focus();
-  const go = () => { const t = ta.value.trim(); if (!t){ $('#waHint').innerHTML = '<span style="color:var(--danger)">Primero pegá el mensaje del paciente en el recuadro.</span>'; ta.focus(); return; } showWaForm(parseWhatsApp(t), t); };
+  const go = () => { const t = ta.value.trim(); if (!t){ $('#waHint').innerHTML = '<span style="color:var(--danger)">Primero pegá el mensaje del paciente en el recuadro.</span>'; ta.focus(); return; } showWaForm(parseDocumento(t), t); };
   ta.addEventListener('paste', () => setTimeout(go, 50));          // al pegar, se analiza solo
   $('#waGo').onclick = go;
   $('#waFoto').onclick = async () => { const t = await leerFotos($('#waHint')); if (!t || !$('#waText')) return; ta.value = t.trim(); go(); };
@@ -1274,7 +1277,7 @@ function showWaForm(d, text = ''){
       <label style="display:block;margin-top:6px"><input type="radio" name="wTarget" value="new"> Es otro paciente (crear nuevo)</label></div>` : `<div class="alert warn">Paciente nuevo. Revisá los datos y completá lo que falte.</div>`}
     <div class="turnobox"><div class="tb-title">📅 Turno ${d.fecha ? '· ' + diaSemana(d.fecha) + ' ' + fmtDate(d.fecha) : ''}</div>
       <div class="grid2 keep2">${F('fecha','Fecha','date')}${F('hora','Hora','time')}</div>${F('motivo','Motivo')}</div>
-    <div class="grid2">${F('apellido','Apellido')}${F('nombre','Nombre')}${F('dni','DNI')}${F('telefono','Teléfono','tel')}${F('obraSocial','Obra social')}${F('nroAfiliado','Nº afiliado')}</div>
+    <div class="grid2">${F('apellido','Apellido')}${F('nombre','Nombre')}${F('dni','DNI')}${F('nacimiento','Fecha de nacimiento','date')}${F('telefono','Teléfono','tel')}<label class="f"><span>Sexo</span><select class="i" id="w_sexo">${[['', '—'], ['F', 'Femenino'], ['M', 'Masculino']].map(([v, t]) => `<option value="${v}" ${d.sexo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>${F('obraSocial','Obra social')}${F('nroAfiliado','Nº afiliado')}</div>
     <div class="actions sticky nowrap"><button class="btn" id="waBack">← Volver</button><button class="btn pri" id="waSave">${ICON.checkW} Guardar turno</button></div>`;
   modal.scrollTop = 0;
   if (document.activeElement) document.activeElement.blur();     // cierra el teclado para que se vea todo
@@ -1286,8 +1289,9 @@ function showWaForm(d, text = ''){
     const target = ($('input[name=wTarget]:checked')||{}).value || 'new';
     let p = target === 'new' ? null : byId(target);
     if (!p){ if (!v('apellido') && !v('nombre')) return toast('Falta el nombre del paciente'); p = newPatient(); }
-    const upd = { apellido: titleCase(v('apellido')), nombre: titleCase(v('nombre')), dni: digits(v('dni')), telefono: v('telefono'), obraSocial: v('obraSocial'), nroAfiliado: v('nroAfiliado') };
+    const upd = { apellido: titleCase(v('apellido')), nombre: titleCase(v('nombre')), dni: digits(v('dni')), telefono: v('telefono'), obraSocial: v('obraSocial'), nroAfiliado: v('nroAfiliado'), nacimiento: v('nacimiento'), sexo: v('sexo') };
     for (const [k, val] of Object.entries(upd)) if (val && !p[k]) p[k] = val;  // completa datos faltantes sin pisar los existentes
+    if (upd.nacimiento && p.edadAprox) delete p.edadAprox;
     const fecha = v('fecha'), hora = v('hora'), motivo = v('motivo');
     if (fecha){ p.turnos = p.turnos || []; p.turnos.push({ id: uid(), fecha, hora, motivo, estado: 'espera', origen: 'whatsapp' }); }
     await savePatient(p); closeModal();
@@ -1459,7 +1463,7 @@ const MES3 = { ene: 1, jan: 1, feb: 2, mar: 3, abr: 4, apr: 4, may: 5, jun: 6, j
 function parseDocumento(t){
   const txt = String(t).replace(/[|]/g, 'I').replace(/[ \t]+/g, ' ').replace(/\b(N)\s*[*°º](?=[\s:.])/g, 'Nº');
   const lines = txt.split(/\n/).map(x => x.trim()).filter(Boolean);
-  const out = { ...parseWhatsApp(txt), sexo: '' };
+  const out = { ...parseWhatsApp(txt), sexo: '' }; let nacTxt = '';
   const tras = re => { const i = lines.findIndex(l => re.test(norm(l))); return i >= 0 ? lines.slice(i + 1, i + 4) : []; };
   const mayus = l => { const v = l.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ' -]/g, '').trim(); return v.length >= 2 && v === v.toUpperCase() && !/\b(SEXO|SEX|NOMBRE|NAME|APELLIDO|SURNAME|ARGENTINA|NACIONALIDAD|REPUBLICA|DOCUMENTO|DNI)\b/.test(v) ? v : ''; };
   // DNI argentino (tarjeta): etiquetas en castellano / inglés con el dato en la línea siguiente
@@ -1472,7 +1476,19 @@ function parseDocumento(t){
   } else { const m = txt.match(/\bsexo\s*[:.]?\s*(femenino|masculino|[FM])\b/i); if (m) out.sexo = m[1][0].toUpperCase(); }
   { const m = norm(txt).match(/\b(\d{1,2})\s*(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic|jan|apr|aug|dec)[a-z]*\.?\s*(?:\/\s*[a-z]{3}\.?\s*)?(\d{4})\b/);
     if (m && +m[3] > 1900 && +m[3] <= new Date().getFullYear()) out.nacimiento = `${m[3]}-${String(MES3[m[2]]).padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  if (!out.nacimiento){   // "F. Nac.: 10/03/1975", "Fecha de nacimiento 10-03-75", "nació el 10 de marzo de 1975", "FN 10/3/1975"
+    const n = norm(txt), FECHA = '(\\d{1,2}[\\/\\-.]\\d{1,2}[\\/\\-.]\\d{2,4}|\\d{1,2}\\s+de\\s+[a-z]+\\s+(?:de\\s+|del\\s+)?\\d{4})';
+    const m = n.match(new RegExp('(?:nacimiento|f\\.?\\s*(?:de\\s*)?nac\\w*\\.?|fec\\w*\\.?\\s*nac\\w*\\.?|\\bnac\\.?|\\bf\\.?\\s*n\\.?|naci(?:o|do|da|)\\b(?:\\s+el)?|birth)\\s*[:.\\-]?\\s*' + FECHA));
+    const d = m && parseFecha(m[1], true); if (d && d < isoDate(new Date())){ out.nacimiento = d; nacTxt = m[1]; } }
   if (!out.nacimiento){ const n = tras(/nacimiento|birth|nac\.?$/).join(' '); const d = n && parseFecha(n, true); if (d && d < isoDate(new Date())) out.nacimiento = d; }
+  { const m = (out.obraSocial || '').match(/^(.*?[A-Za-zÁÉÍÓÚáéíóú].*?)\s*(?:n[°ºoe.]*\s*|afiliado\s*:?\s*)?([0-9][0-9\/ .-]{4,}[0-9])$/i);   // "PAMI Nº 1501…/00" → obra social + afiliado
+    if (m){ out.obraSocial = m[1].trim(); out.nroAfiliado = out.nroAfiliado || m[2].replace(/\s+/g, ''); } }
+  // una fecha de hace años es el nacimiento, no el turno (también "Rosa Vera 17/05/1955")
+  if (!out.nacimiento){ for (const m of norm(txt).matchAll(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\b/g)){ const d = parseFecha(m[0], true); if (d && +m[3] < new Date().getFullYear() - 1){ out.nacimiento = d; nacTxt = m[0]; break; } } }
+  const raro = f => f && (f < isoDate(new Date(Date.now() - 400 * 864e5)) || f > isoDate(new Date(Date.now() + 400 * 864e5)));
+  if (out.nacimiento && (out.fecha === out.nacimiento || raro(out.fecha) || !out.fecha)){   // buscar la fecha del turno en el resto del texto
+    const resto = nacTxt ? norm(txt).replace(nacTxt, ' ') : norm(txt); const f2 = parseFecha(resto); out.fecha = f2 && !raro(f2) && f2 !== out.nacimiento ? f2 : ''; }
+  else if (raro(out.fecha)) out.fecha = '';
   if ((v = tras(/documento|document|\bdni\b/).join(' ').match(/\b(\d{1,2}[.,\s]?\d{3}[.,\s]?\d{3})\b/))) out.dni = digits(v[1]);
   // Dorso del DNI (zona de lectura mecánica): IDARG30123456<… / 7503104F… / GOMEZ<<ANA<MARIA
   const mrz = lines.map(l => l.replace(/\s/g, '').replace(/[«‹]/g, '<')).filter(l => /<</.test(l));
