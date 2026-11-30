@@ -1117,7 +1117,7 @@ function renderTurnos(){
 const OBRAS = ['IPS Salta','PAMI','OSDE','Swiss Medical','Galeno','Medifé','Sancor Salud','OSECAC','IOSFA','Omint','Accord Salud','Prevención Salud','Federada Salud','Jerárquicos Salud','OSPE','OSDEPYM','Unión Personal','Boreal','Particular'];
 const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 /* Palabras que nunca forman parte de un nombre */
-const NO_NOMBRE = new Set(('hola buen buena buenas buenos dia dias tarde tardes noche noches doctor doctora dr dra doc dni documento tel cel celular telefono ' +
+const NO_NOMBRE = new Set(('hospital privado sanatorio clinica instituto centro central hps registro republica ministerio sistema ficha hola buen buena buenas buenos dia dias tarde tardes noche noches doctor doctora dr dra doc dni documento tel cel celular telefono ' +
   'turno turnos el la los las lo un una unos unas con por para que y o a al del de en me mi mis su sus es soy son esta estoy tengo tiene necesito necesita ' +
   'quiero quisiera queria quería quisieramos puedo puede podria hay hoy manana mañana pasado lunes martes miercoles jueves viernes sabado domingo hs horas ' +
   'paciente nuevo nueva control consulta urgente gracias saludos atte favor obra social os prepaga anos años mama mamá papa papá hijo hija esposo esposa ' +
@@ -1445,7 +1445,12 @@ const OCR = {
     OCR.prog = m => { if (onProg && m.status) onProg(m); };
     const w = await this.worker(); const out = [];
     for (let i = 0; i < files.length; i++){ OCR.prog = m => { if (onProg && m.status) onProg({ ...m, i, n: files.length }); };
-      const c = await this.imagen(files[i]); const { data } = await w.recognize(c); out.push(data.text || '');
+      const c = await this.imagen(files[i]);
+      const lim = document.createElement('canvas'); lim.width = c.width; lim.height = c.height; const lg = lim.getContext('2d'); lg.drawImage(c, 0, 0);
+      { const id = lg.getImageData(0, 0, lim.width, lim.height), q = id.data;
+        for (let k = 0; k < q.length; k += 4){ const mx = Math.max(q[k], q[k + 1], q[k + 2]), mn = Math.min(q[k], q[k + 1], q[k + 2]); const y = mx - mn > 70 && mx > 120 ? 255 : q[k] * 0.3 + q[k + 1] * 0.59 + q[k + 2] * 0.11; q[k] = q[k + 1] = q[k + 2] = y; }
+        lg.putImageData(id, 0, 0); }
+      const { data } = await w.recognize(lim); out.push(data.text || '');
       // segunda pasada en las franjas oscuras (texto blanco sobre color: logos, encabezado de WhatsApp), invertidas
       const g = c.getContext('2d'), W = c.width, H = c.height, px = g.getImageData(0, 0, W, H).data, osc = [];
       for (let y = 0; y < H; y++){ let s = 0; for (let x = 0; x < W; x += 4){ const k = (y * W + x) * 4; s += px[k] * 0.3 + px[k + 1] * 0.59 + px[k + 2] * 0.11; } osc.push(s / Math.ceil(W / 4) < 135); }
@@ -1461,7 +1466,7 @@ const OCR = {
 const MES3 = { ene: 1, jan: 1, feb: 2, mar: 3, abr: 4, apr: 4, may: 5, jun: 6, jul: 7, ago: 8, aug: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12, dec: 12 };
 // Datos de un paciente a partir del texto de una foto: DNI (frente y dorso), credencial de obra social, captura de WhatsApp, pedido…
 function parseDocumento(t){
-  const txt = String(t).replace(/[|]/g, 'I').replace(/[ \t]+/g, ' ').replace(/\b(N)\s*[*°º](?=[\s:.])/g, 'Nº');
+  const txt = String(t).split('\n').filter(l => !/^\s*\d{1,2}:\d{2}\s+(lun|mar|mi[eé]|jue|vie|s[aá]b|dom)\w*\s+\d{1,2}\b/i.test(l)).join('\n').replace(/[|]/g, 'I').replace(/[ \t]+/g, ' ').replace(/\b(N)\s*[*°º](?=[\s:.])/g, 'Nº');
   const lines = txt.split(/\n/).map(x => x.trim()).filter(Boolean);
   const out = { ...parseWhatsApp(txt), sexo: '' }; let nacTxt = '';
   const tras = re => { const i = lines.findIndex(l => re.test(norm(l))); return i >= 0 ? lines.slice(i + 1, i + 4) : []; };
@@ -1500,6 +1505,19 @@ function parseDocumento(t){
   // Credencial: número de afiliado / socio
   if (!out.nroAfiliado){ const m = txt.match(/(?:afiliad[oa]|socio|credencial|beneficiario|n[°ºo]\s*de\s*afil\w*)\s*(?:n[°ºo.]*)?\s*[:#]?\s*([0-9][0-9\/ .-]{4,}[0-9])/i); if (m) out.nroAfiliado = m[1].replace(/\s+/g, ''); }
   if (out.nroAfiliado && digits(out.nroAfiliado) === out.dni && !/afiliad/i.test(txt)) out.nroAfiliado = '';
+  // Fichas de otros sistemas (Pegasus, etc.), etiqueta y dato en la misma línea SIN dos puntos: "Apellido PEREZ", "Documento DNI 31712334", "Fecha de Nacimiento 08/08/1985", "Celular +549…"
+  const etq = (re, f) => { for (const l of lines){ const m = l.match(re); if (m && m[1] && m[1].trim()) { f(m[1].trim()); return true; } } return false; };
+  const letras = v => v.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ' -].*$/, '').trim();
+  let ficha = 0;
+  ficha += etq(/^apellidos?\s+(?![:.]|y\b)(.+)$/i, v => { const x = letras(v); if (x.length >= 2) out.apellido = titleCase(x); });
+  ficha += etq(/^nombres?\s+(?![:.]|y\b|completo)(.+)$/i, v => { const x = letras(v); if (x.length >= 2) out.nombre = titleCase(x); });
+  etq(/^(?:documento|n[°º]?\s*de\s*documento|dni)(?!\s*[:.])\b[^0-9:]{0,14}?(\d{1,2}[.,\s]?\d{3}[.,\s]?\d{3})\b/i, v => { out.dni = digits(v); });
+  ficha += etq(/^sexo\s+(femenino|masculino|[FM])\b/i, v => { out.sexo = v[0].toUpperCase(); });
+  etq(/^(?:cobertura|obra\s*social|prepaga)\s+(?![:.])(.+)$/i, v => { const m = v.match(/^(.*?)\s*(?:afiliado|n[°º]\s*afil\w*|socio)\s*[:#.]?\s*([0-9][0-9\/ .-]{3,}[0-9])/i);
+    out.obraSocial = (m ? m[1] : v.replace(/\s+[»>|].*$/, '')).trim(); if (m) out.nroAfiliado = m[2].replace(/\s+/g, ''); });
+  etq(/^(?:celular|tel[eé]fono\s*m[oó]vil|m[oó]vil|cel\.?)\s+(\+?\d[\d\s()-]{7,}\d)/i, v => { out.telefono = v; });
+  if (!out.telefono || !/\d{8}/.test(digits(out.telefono))) etq(/^tel[eé]fono\s+(\+?\d[\d\s()-]{7,}\d)/i, v => { out.telefono = v; });
+  if (ficha >= 2){ out.fecha = ''; out.hora = ''; out.motivo = ''; }   // es una ficha, no un mensaje con turno
   if (!dniCard){ const m = lines.map(l => l.match(/^([A-ZÁÉÍÓÚÜÑ' ]{2,40}),\s*([A-ZÁÉÍÓÚÜÑ' ]{2,40})$/)).find(Boolean);   // credenciales: "APELLIDO, NOMBRE"
     if (m){ out.apellido = titleCase(m[1]); out.nombre = titleCase(m[2]); } }
   if (dniCard){ out.fecha = ''; out.hora = ''; out.motivo = ''; }   // en un DNI no hay turno
