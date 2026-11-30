@@ -88,6 +88,9 @@ textarea.i{resize:vertical;min-height:90px}
 details summary{cursor:pointer;font-weight:600}
 a{color:var(--pri)}
 #print{display:none}
+.fotobox{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border:1px dashed var(--pri);border-radius:12px;padding:10px 12px;margin-bottom:12px}.fotobox>.sub:last-child{flex-basis:100%}
+.ocrfill{background:#fff7d6 !important;border-color:#e0b100 !important}
+.ocrtxt{white-space:pre-wrap;font-size:12px;max-height:160px;overflow:auto;background:var(--bg);padding:6px;border-radius:8px}
 .docrow{gap:6px}.docrow .name{font-size:14.5px}
 .pdfdoc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px}
 .nun-cod{font-family:ui-monospace,monospace;font-weight:700;color:var(--pri)}
@@ -1054,6 +1057,7 @@ function editEvo(eid){
 function patientForm(p, title, onSave){
   const F = (k, label, type='text', extra='') => `<label class="f"><span>${label}</span><input class="i" id="f_${k}" type="${type}" value="${esc(p[k]||'')}" ${extra}></label>`;
   openModal(title, `<form id="pf">
+    <div class="fotobox"><button type="button" class="btn" id="pfFoto">📷 Completar desde foto o captura</button><span class="sub">DNI (frente y dorso), credencial de la obra social, captura de WhatsApp o de otro sistema. Se lee en este dispositivo.</span><div class="sub" id="pfFotoSt"></div></div>
     <div class="grid2">${F('apellido','Apellido','text','required autocapitalize="words"')}${F('nombre','Nombre','text','autocapitalize="words"')}
     ${F('dni','DNI','text','inputmode="numeric"')}${F('nacimiento','Fecha de nacimiento','date')}
     ${F('telefono','Teléfono / WhatsApp','tel')}${F('obraSocial','Obra social / prepaga','text','list="osList"')}
@@ -1069,6 +1073,15 @@ function patientForm(p, title, onSave){
     $('#dupWarn').innerHTML = dup ? `<div class="alert warn">Ya existe un paciente con ese DNI: <a href="#" data-act="openp" data-pid="${dup.id}">${esc(fullName(dup))}</a></div>` : ''; };
   dniIn.oninput();
   $('#f_apellido').focus();
+  $('#pfFoto').onclick = async () => {
+    const t = await leerFotos($('#pfFotoSt')); if (!t || !$('#pf')) return;
+    const d = parseDocumento(t), puestos = [];
+    for (const k of ['apellido', 'nombre', 'dni', 'nacimiento', 'telefono', 'sexo', 'obraSocial', 'nroAfiliado']){ const el = $('#f_' + k); if (!el || !d[k] || el.value.trim()) continue;
+      el.value = k === 'dni' ? digits(d[k]) : d[k]; el.classList.add('ocrfill'); puestos.push(k); }
+    dniIn.oninput();
+    $('#pfFotoSt').innerHTML = (puestos.length ? `✅ Se completaron ${puestos.length} datos (resaltados). <b>Revisalos</b> antes de guardar.` : 'No se reconocieron datos nuevos para completar.') +
+      `<details style="margin-top:4px"><summary>Texto leído</summary><div class="ocrtxt">${esc(t)}</div></details>`;
+  };
   $('#pf').onsubmit = async e => { e.preventDefault(); Dict.stop();
     for (const k of ['apellido','nombre','dni','nacimiento','telefono','telefono2','sexo','obraSocial','nroAfiliado','alergias','medicacion','antecedentes']) p[k] = $('#f_'+k).value.trim();
     p.apellido = titleCase(p.apellido); p.nombre = titleCase(p.nombre); p.dni = digits(p.dni) || p.dni;
@@ -1164,7 +1177,7 @@ function parseWhatsApp(raw){
     else if (/dni|documento|d\.n\.i/.test(k)) out.dni = digits(v);
     else if (/tel|cel|whats|contacto|movil/.test(k)) out.telefono = v;
     else if (/obra|prepaga|cobertura|^os$|^o\.s/.test(k)) out.obraSocial = v;
-    else if (/afiliado|credencial|carnet/.test(k)) out.nroAfiliado = v;
+    else if (/afiliado|credencial|carnet|socio|beneficiario/.test(k)) out.nroAfiliado = v;
     else if (/nacimiento|nac|f\.? ?nac/.test(k)) { const d = parseFecha(v, true); if (d) out.nacimiento = d; }
     else if (/fecha|dia|turno/.test(k)) { const d = parseFecha(v); if (d) out.fecha = d; const h = parseHora(v); if (h) out.hora = h; }
     else if (/hora|horario/.test(k)) { const h = parseHora(v); if (h) out.hora = h; }
@@ -1238,12 +1251,13 @@ function openWhatsApp(text = ''){
       <li>Volvé acá, <b>mantené apretado</b> el recuadro de abajo → <b>Pegar</b>. En la computadora: clic en el recuadro y <b>Ctrl+V</b>.</li></ol>
     <textarea class="i" id="waText" style="min-height:130px" placeholder="Pegá acá el mensaje del paciente…">${esc(text)}</textarea>
     <div id="waHint" class="sub" style="min-height:1.4em;margin-top:6px"></div>
-    <div class="actions sticky">${canRead ? '<button class="btn" id="waPaste">📋 Pegar</button>' : ''}<button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="waGo">Continuar →</button></div>`);
+    <div class="actions sticky"><button class="btn" id="waFoto">📷 Desde captura</button>${canRead ? '<button class="btn" id="waPaste">📋 Pegar</button>' : ''}<button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="waGo">Continuar →</button></div>`);
   const ta = $('#waText');
   if (!text) ta.focus();
   const go = () => { const t = ta.value.trim(); if (!t){ $('#waHint').innerHTML = '<span style="color:var(--danger)">Primero pegá el mensaje del paciente en el recuadro.</span>'; ta.focus(); return; } showWaForm(parseWhatsApp(t), t); };
   ta.addEventListener('paste', () => setTimeout(go, 50));          // al pegar, se analiza solo
   $('#waGo').onclick = go;
+  $('#waFoto').onclick = async () => { const t = await leerFotos($('#waHint')); if (!t || !$('#waText')) return; ta.value = t.trim(); go(); };
   if ($('#waPaste')) $('#waPaste').onclick = async () => {
     try { const t = await navigator.clipboard.readText(); if (!t.trim()) throw 0; ta.value = t; go(); }
     catch(_){ $('#waHint').innerHTML = 'No se pudo leer el portapapeles automáticamente: <b>mantené apretado el recuadro → Pegar</b>.'; ta.focus(); }
@@ -1409,6 +1423,85 @@ const Codecs = {
   charls(){ return this.p.ls || (this.p.ls = this.emscripten('charlswasm_decode.js', 'CharLSWASM', 'charlsjs_decode.js', 'CharLS').catch(e => { this.p.ls = null; throw e; })); },
   j2k(){ return this.p.j2 || (this.p.j2 = this.emscripten('openjpegwasm_decode.js', 'OpenJPEGWASM', 'openjpegjs_decode.js', 'OpenJPEGJS').catch(e => { this.p.j2 = null; throw e; })); },
 };
+/* ===================== Lectura de fotos y capturas (OCR) =====================
+   Tesseract.js corre en el propio dispositivo: la imagen y los datos del paciente no salen del iPad. */
+const OCR = {
+  w: null,
+  async worker(onProg){
+    if (this.w) return this.w;
+    const T = await Codecs.script('ocr-tesseract.min.js', 'Tesseract');
+    this.w = T.createWorker('spa', 1, { workerPath: CODEC_DIR + 'ocr-worker.min.js', corePath: CODEC_DIR.replace(/\/$/, ''), langPath: CODEC_DIR.replace(/\/$/, ''), workerBlobURL: false, gzip: true,
+      logger: m => { if (OCR.prog) OCR.prog(m); } }).catch(e => { this.w = null; throw new Error('No se pudo iniciar la lectura de imágenes (' + (e.message || e) + ').'); });
+    return this.w;
+  },
+  // Achica fotos grandes (más rápido) y las agranda si son chicas (mejor lectura)
+  async imagen(file){ const bmp = await createImageBitmap(file); const lado = Math.max(bmp.width, bmp.height), k = lado > 2400 ? 2400 / lado : lado < 1200 ? 1200 / lado : 1;
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, c.width, c.height); return c; },
+  async leer(files, onProg){
+    OCR.prog = m => { if (onProg && m.status) onProg(m); };
+    const w = await this.worker(); const out = [];
+    for (let i = 0; i < files.length; i++){ OCR.prog = m => { if (onProg && m.status) onProg({ ...m, i, n: files.length }); };
+      const c = await this.imagen(files[i]); const { data } = await w.recognize(c); out.push(data.text || '');
+      // segunda pasada en las franjas oscuras (texto blanco sobre color: logos, encabezado de WhatsApp), invertidas
+      const g = c.getContext('2d'), W = c.width, H = c.height, px = g.getImageData(0, 0, W, H).data, osc = [];
+      for (let y = 0; y < H; y++){ let s = 0; for (let x = 0; x < W; x += 4){ const k = (y * W + x) * 4; s += px[k] * 0.3 + px[k + 1] * 0.59 + px[k + 2] * 0.11; } osc.push(s / Math.ceil(W / 4) < 135); }
+      const franjas = []; for (let y = 0, y0 = -1; y <= H; y++){ if (y < H && osc[y]){ if (y0 < 0) y0 = y; } else if (y0 >= 0){ if (y - y0 > 24) franjas.push([y0, y]); y0 = -1; } }
+      const extra = [], ya = new Set(out.join('\n').split('\n').map(x => norm(x).replace(/\W/g, '')));
+      for (const [y0, y1] of franjas.slice(0, 4)){ const cc = document.createElement('canvas'); cc.width = W; cc.height = y1 - y0 + 16; const gg = cc.getContext('2d');
+        gg.filter = 'grayscale(1) invert(1) contrast(1.6)'; gg.fillStyle = '#000'; gg.fillRect(0, 0, W, cc.height); gg.drawImage(c, 0, y0, W, y1 - y0, 0, 8, W, y1 - y0);
+        const r2 = await w.recognize(cc); for (const x of (r2.data.text || '').split('\n')){ const n = norm(x).replace(/\W/g, ''); if (n.length >= 3 && !ya.has(n)){ extra.push(x); ya.add(n); } } }
+      if (extra.length) out.push(extra.join('\n')); }
+    OCR.prog = null; return out.join('\n');
+  }
+};
+const MES3 = { ene: 1, jan: 1, feb: 2, mar: 3, abr: 4, apr: 4, may: 5, jun: 6, jul: 7, ago: 8, aug: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12, dec: 12 };
+// Datos de un paciente a partir del texto de una foto: DNI (frente y dorso), credencial de obra social, captura de WhatsApp, pedido…
+function parseDocumento(t){
+  const txt = String(t).replace(/[|]/g, 'I').replace(/[ \t]+/g, ' ').replace(/\b(N)\s*[*°º](?=[\s:.])/g, 'Nº');
+  const lines = txt.split(/\n/).map(x => x.trim()).filter(Boolean);
+  const out = { ...parseWhatsApp(txt), sexo: '' };
+  const tras = re => { const i = lines.findIndex(l => re.test(norm(l))); return i >= 0 ? lines.slice(i + 1, i + 4) : []; };
+  const mayus = l => { const v = l.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ' -]/g, '').trim(); return v.length >= 2 && v === v.toUpperCase() && !/\b(SEXO|SEX|NOMBRE|NAME|APELLIDO|SURNAME|ARGENTINA|NACIONALIDAD|REPUBLICA|DOCUMENTO|DNI)\b/.test(v) ? v : ''; };
+  // DNI argentino (tarjeta): etiquetas en castellano / inglés con el dato en la línea siguiente
+  const dniCard = /surname|apellido\s*\//i.test(txt) || /documento\s*\/\s*document/i.test(txt);
+  let v;
+  if (dniCard){
+    if ((v = tras(/apellido\s*\/|surname/).map(mayus).find(Boolean))) out.apellido = titleCase(v);
+    if ((v = tras(/^nombre\s*\/|\/\s*name/).map(mayus).find(Boolean))) out.nombre = titleCase(v);
+    const sx = tras(/sexo|\bsex\b/).join(' '); { const m = sx.match(/(?:^|\s)([FM])(?:\s|$)/); if (m) out.sexo = m[1]; }
+  } else { const m = txt.match(/\bsexo\s*[:.]?\s*(femenino|masculino|[FM])\b/i); if (m) out.sexo = m[1][0].toUpperCase(); }
+  { const m = norm(txt).match(/\b(\d{1,2})\s*(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic|jan|apr|aug|dec)[a-z]*\.?\s*(?:\/\s*[a-z]{3}\.?\s*)?(\d{4})\b/);
+    if (m && +m[3] > 1900 && +m[3] <= new Date().getFullYear()) out.nacimiento = `${m[3]}-${String(MES3[m[2]]).padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  if (!out.nacimiento){ const n = tras(/nacimiento|birth|nac\.?$/).join(' '); const d = n && parseFecha(n, true); if (d && d < isoDate(new Date())) out.nacimiento = d; }
+  if ((v = tras(/documento|document|\bdni\b/).join(' ').match(/\b(\d{1,2}[.,\s]?\d{3}[.,\s]?\d{3})\b/))) out.dni = digits(v[1]);
+  // Dorso del DNI (zona de lectura mecánica): IDARG30123456<… / 7503104F… / GOMEZ<<ANA<MARIA
+  const mrz = lines.map(l => l.replace(/\s/g, '').replace(/[«‹]/g, '<')).filter(l => /<</.test(l));
+  for (const l of mrz){
+    let m = l.match(/^ID[A-Z]{3}(\d{7,8})/); if (m) out.dni = out.dni || m[1];
+    m = l.match(/^(\d{2})(\d{2})(\d{2})\d([MF<])\d{6}/); if (m){ const yy = +m[1], y = yy > new Date().getFullYear() % 100 ? 1900 + yy : 2000 + yy; out.nacimiento = out.nacimiento || `${y}-${m[2]}-${m[3]}`; if (m[4] !== '<') out.sexo = out.sexo || m[4]; }
+    m = l.match(/^([A-Z]+(?:<[A-Z]+)*)<<([A-Z]+(?:<[A-Z]+)*)/); if (m && !/^ID/.test(l)){ out.apellido = out.apellido && dniCard ? out.apellido : titleCase(m[1].replace(/</g, ' ')); out.nombre = out.nombre && dniCard ? out.nombre : titleCase(m[2].replace(/</g, ' ')); }
+  }
+  // Credencial: número de afiliado / socio
+  if (!out.nroAfiliado){ const m = txt.match(/(?:afiliad[oa]|socio|credencial|beneficiario|n[°ºo]\s*de\s*afil\w*)\s*(?:n[°ºo.]*)?\s*[:#]?\s*([0-9][0-9\/ .-]{4,}[0-9])/i); if (m) out.nroAfiliado = m[1].replace(/\s+/g, ''); }
+  if (out.nroAfiliado && digits(out.nroAfiliado) === out.dni && !/afiliad/i.test(txt)) out.nroAfiliado = '';
+  if (!dniCard){ const m = lines.map(l => l.match(/^([A-ZÁÉÍÓÚÜÑ' ]{2,40}),\s*([A-ZÁÉÍÓÚÜÑ' ]{2,40})$/)).find(Boolean);   // credenciales: "APELLIDO, NOMBRE"
+    if (m){ out.apellido = titleCase(m[1]); out.nombre = titleCase(m[2]); } }
+  if (dniCard){ out.fecha = ''; out.hora = ''; out.motivo = ''; }   // en un DNI no hay turno
+  if (out.dni && digits(out.telefono) === out.dni) out.telefono = '';
+  return out;
+}
+// Botón "desde foto": elige imágenes (cámara, fotos o capturas), las lee y devuelve el texto
+function elegirFotos(){ return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true; i.onchange = () => res([...i.files]); i.click(); }); }
+async function leerFotos(statusEl){
+  const files = await elegirFotos(); if (!files.length) return null;
+  const st = t => { if (statusEl) statusEl.innerHTML = t; };
+  st('⏳ Preparando el lector (la primera vez descarga unos 10 MB)…');
+  try {
+    const t = await OCR.leer(files, m => st(`⏳ ${m.status === 'recognizing text' ? `Leyendo${m.n > 1 ? ` imagen ${m.i + 1} de ${m.n}` : ''}… ${Math.round((m.progress || 0) * 100)}%` : 'Preparando el lector…'}`));
+    st(''); if (!t.trim()) { st('No se encontró texto en la imagen. Probá con una foto más nítida y derecha.'); return null; }
+    return t;
+  } catch(e){ st(`<span style="color:var(--danger)">${esc(e.message)}</span>`); return null; }
+}
 const TS = {
   raw: ['1.2.840.10008.1.2', '1.2.840.10008.1.2.1', undefined, ''],
   jpeg: ['1.2.840.10008.1.2.4.50'],
