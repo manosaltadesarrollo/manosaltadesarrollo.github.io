@@ -1075,7 +1075,7 @@ function patientForm(p, title, onSave){
   $('#f_apellido').focus();
   $('#pfFoto').onclick = async () => {
     const t = await leerFotos($('#pfFotoSt')); if (!t || !$('#pf')) return;
-    const d = parseDocumento(t), puestos = [];
+    const d = parseDocumento(t, OCR.geo), puestos = [];
     for (const k of ['apellido', 'nombre', 'dni', 'nacimiento', 'telefono', 'sexo', 'obraSocial', 'nroAfiliado']){ const el = $('#f_' + k); if (!el || !d[k] || el.value.trim()) continue;
       el.value = k === 'dni' ? digits(d[k]) : d[k]; el.classList.add('ocrfill'); puestos.push(k); }
     dniIn.oninput();
@@ -1117,7 +1117,7 @@ function renderTurnos(){
 const OBRAS = ['IPS Salta','PAMI','OSDE','Swiss Medical','Galeno','Medifé','Sancor Salud','OSECAC','IOSFA','Omint','Accord Salud','Prevención Salud','Federada Salud','Jerárquicos Salud','OSPE','OSDEPYM','Unión Personal','Boreal','Particular'];
 const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 /* Palabras que nunca forman parte de un nombre */
-const NO_NOMBRE = new Set(('hola buen buena buenas buenos dia dias tarde tardes noche noches doctor doctora dr dra doc dni documento tel cel celular telefono ' +
+const NO_NOMBRE = new Set(('hospital privado sanatorio clinica instituto centro central hps registro republica ministerio sistema ficha hola buen buena buenas buenos dia dias tarde tardes noche noches doctor doctora dr dra doc dni documento tel cel celular telefono ' +
   'turno turnos el la los las lo un una unos unas con por para que y o a al del de en me mi mis su sus es soy son esta estoy tengo tiene necesito necesita ' +
   'quiero quisiera queria quería quisieramos puedo puede podria hay hoy manana mañana pasado lunes martes miercoles jueves viernes sabado domingo hs horas ' +
   'paciente nuevo nueva control consulta urgente gracias saludos atte favor obra social os prepaga anos años mama mamá papa papá hijo hija esposo esposa ' +
@@ -1260,7 +1260,7 @@ function openWhatsApp(text = ''){
   const go = () => { const t = ta.value.trim(); if (!t){ $('#waHint').innerHTML = '<span style="color:var(--danger)">Primero pegá el mensaje del paciente en el recuadro.</span>'; ta.focus(); return; } showWaForm(parseDocumento(t), t); };
   ta.addEventListener('paste', () => setTimeout(go, 50));          // al pegar, se analiza solo
   $('#waGo').onclick = go;
-  $('#waFoto').onclick = async () => { const t = await leerFotos($('#waHint')); if (!t || !$('#waText')) return; ta.value = t.trim(); go(); };
+  $('#waFoto').onclick = async () => { const t = await leerFotos($('#waHint')); if (!t || !$('#waText')) return; ta.value = t.trim(); showWaForm(parseDocumento(t, OCR.geo), t.trim()); };
   if ($('#waPaste')) $('#waPaste').onclick = async () => {
     try { const t = await navigator.clipboard.readText(); if (!t.trim()) throw 0; ta.value = t; go(); }
     catch(_){ $('#waHint').innerHTML = 'No se pudo leer el portapapeles automáticamente: <b>mantené apretado el recuadro → Pegar</b>.'; ta.focus(); }
@@ -1443,9 +1443,16 @@ const OCR = {
     const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, c.width, c.height); return c; },
   async leer(files, onProg){
     OCR.prog = m => { if (onProg && m.status) onProg(m); };
-    const w = await this.worker(); const out = [];
+    const w = await this.worker(); const out = []; this.geo = [];
     for (let i = 0; i < files.length; i++){ OCR.prog = m => { if (onProg && m.status) onProg({ ...m, i, n: files.length }); };
-      const c = await this.imagen(files[i]); const { data } = await w.recognize(c); out.push(data.text || '');
+      const c = await this.imagen(files[i]);
+      const lim = document.createElement('canvas'); lim.width = c.width; lim.height = c.height; const lg = lim.getContext('2d'); lg.drawImage(c, 0, 0);
+      { const id = lg.getImageData(0, 0, lim.width, lim.height), q = id.data;
+        for (let k = 0; k < q.length; k += 4){ const mx = Math.max(q[k], q[k + 1], q[k + 2]), mn = Math.min(q[k], q[k + 1], q[k + 2]); const y = mx - mn > 70 && mx > 120 ? 255 : q[k] * 0.3 + q[k + 1] * 0.59 + q[k + 2] * 0.11; q[k] = q[k + 1] = q[k + 2] = y; }
+        lg.putImageData(id, 0, 0); }
+      const { data } = await w.recognize(lim, {}, { text: true, blocks: true }); out.push(data.text || '');
+      for (const bl of (data.blocks || [])) for (const pa of (bl.paragraphs || [])) for (const ln of (pa.lines || []))
+        this.geo.push({ p: i, words: (ln.words || []).map(x => ({ t: x.text, b: x.bbox })).filter(x => x.t && x.t.trim()) });
       // segunda pasada en las franjas oscuras (texto blanco sobre color: logos, encabezado de WhatsApp), invertidas
       const g = c.getContext('2d'), W = c.width, H = c.height, px = g.getImageData(0, 0, W, H).data, osc = [];
       for (let y = 0; y < H; y++){ let s = 0; for (let x = 0; x < W; x += 4){ const k = (y * W + x) * 4; s += px[k] * 0.3 + px[k + 1] * 0.59 + px[k + 2] * 0.11; } osc.push(s / Math.ceil(W / 4) < 135); }
@@ -1458,10 +1465,102 @@ const OCR = {
     OCR.prog = null; return out.join('\n');
   }
 };
+/* ---------- Etiquetas de fichas (sirve para capturas de cualquier sistema) ---------- */
+const ETIQ = [
+  ['nombreCompleto', ['apellido y nombres', 'apellido y nombre', 'apellidos y nombres', 'apellidos y nombre', 'nombre y apellido', 'nombres y apellidos', 'nombre y apellidos', 'nombre completo', 'paciente', 'titular', 'beneficiario', 'afiliado titular']],
+  ['apellido', ['apellidos', 'apellido', 'surname', 'last name']],
+  ['nombre', ['nombres', 'nombre', 'name', 'first name', 'nombre de pila']],
+  ['nacimiento', ['fecha de nacimiento', 'fecha nacimiento', 'fecha de nac', 'fecha nac', 'fec de nac', 'fec nac', 'f de nac', 'f de nacimiento', 'f nac', 'fnac', 'f nacimiento', 'nacimiento', 'nacido el', 'date of birth', 'birth date', 'dob']],
+  ['dni', ['numero de documento', 'nro de documento', 'n de documento', 'nro documento', 'n documento', 'nro doc', 'n doc', 'tipo y nro de documento', 'documento', 'dni', 'cuil', 'cuit', 'document', 'doc']],
+  ['sexo', ['sexo', 'genero', 'sex', 'gender']],
+  ['afiliado', ['numero de afiliado', 'nro de afiliado', 'n de afiliado', 'nro afiliado', 'n afiliado', 'nro de socio', 'n de socio', 'nro socio', 'n socio', 'nro de credencial', 'credencial', 'afiliado', 'socio', 'carnet', 'beneficio', 'nro de beneficio']],
+  ['obraSocial', ['obra social', 'cobertura', 'prepaga', 'financiador', 'financiadora', 'cobertura medica', 'os']],
+  ['telefono', ['telefono celular', 'tel celular', 'telefono movil', 'celular', 'movil', 'whatsapp', 'telefono', 'tel', 'cel', 'contacto']],
+];
+const ETQ_FR = ETIQ.flatMap(([c, fs]) => fs.map(f => ({ c, f, tk: f.split(' ').map(t => /^(n|numero)$/.test(t) ? 'nro' : t) }))).sort((a, b) => b.tk.length - a.tk.length);
+const ETQ_DEBIL = new Set(['os', 'tel', 'cel', 'doc', 'name', 'sex', 'socio', 'titular', 'paciente', 'contacto', 'beneficio', 'nacimiento', 'afiliado', 'document']);   // sólo valen al empezar el renglón, con ":" o separadas
+const tokN = w => { const k = norm(w).replace(/[^a-z0-9ñ]/g, ''); return /^(n|ne|no|nro|num|numero|nros)$/.test(k) ? 'nro' : k; };
+function paresEtiquetados(geoLines){
+  const conPos = geoLines.some(l => l.words.some(w => w.b));
+  // palabras con su token normalizado; los signos sueltos ("/", ":") no cuentan como palabra
+  const L = geoLines.map((l, li) => ({ li, p: l.p || 0, w: l.words.map(w => ({ ...w, k: tokN(w.t) })).filter(w => w.k || /:/.test(w.t)) })).filter(l => l.w.length);
+  const H = l => l.w[0].b ? Math.max(8, Math.min(...l.w.map(w => w.b.y1 - w.b.y0)) ) : 0;
+  const occ = [];
+  for (const l of L){ const T = l.w.map(w => w.k);
+    for (let i = 0; i < T.length; i++){
+      let f = null; for (const x of ETQ_FR){ let ok = true; for (let k = 0; k < x.tk.length; k++) if (T[i + k] !== x.tk[k]){ ok = false; break; } if (ok){ f = x; break; } }
+      if (!f) continue;
+      const j = i + f.tk.length, prev = l.w[i - 1], last = l.w[j - 1], next = l.w[j];
+      const dos = /:\s*$/.test(last.t) || (next && /^:/.test(next.t));
+      const sep = !prev || /[:,;|/]\s*$/.test(prev.t) || (conPos && prev.b && l.w[i].b && l.w[i].b.x0 - prev.b.x1 > 1.6 * H(l));
+      if (!sep && !dos) continue;
+      if (ETQ_DEBIL.has(f.f) && !dos && i !== 0 && !(conPos && sep)) continue;
+      occ.push({ l, i, j, c: f.c, f: f.f, b: conPos && l.w[i].b ? { x0: l.w[i].b.x0, y0: Math.min(...l.w.slice(i, j).map(w => w.b.y0)), x1: last.b.x1, y1: Math.max(...l.w.slice(i, j).map(w => w.b.y1)) } : null });
+      i = j - 1; }
+  }
+  const esEtq = (l, k) => occ.find(o => o.l === l && k >= o.i && k < o.j);
+  const limpiar = ws => ws.map(w => w.t).join(' ').replace(/^[\s:.\-–|]+/, '').trim();
+  const pares = [];
+  for (const o of occ){
+    let v = '';
+    if (!o.b){   // texto sin posiciones: lo que sigue en el renglón, o el renglón siguiente
+      const sig = occ.filter(x => x.l === o.l && x.i > o.i).sort((a, b) => a.i - b.i)[0];
+      v = limpiar(o.l.w.slice(o.j, sig ? sig.i : undefined));
+      if (!v && !sig){ const nl = L[L.indexOf(o.l) + 1]; if (nl && !occ.some(x => x.l === nl && x.i === 0)) v = limpiar(nl.w); }
+    } else {
+      const h = o.b.y1 - o.b.y0, cy = (o.b.y0 + o.b.y1) / 2;
+      // la próxima etiqueta a la derecha en el mismo renglón visual (aunque el lector la haya puesto en otro bloque)
+      const der = occ.filter(x => x !== o && x.b && x.l.p === o.l.p && Math.abs((x.b.y0 + x.b.y1) / 2 - cy) < h * 0.7 && x.b.x0 > o.b.x1).sort((a, b) => a.b.x0 - b.b.x0)[0];
+      const xMax = der ? der.b.x0 - 2 : Infinity;
+      const enFila = L.filter(l => l.p === o.l.p).flatMap(l => l.w.map((w, k) => ({ w, l, k }))).filter(({ w, l, k }) => w.b && !esEtq(l, k) && Math.abs((w.b.y0 + w.b.y1) / 2 - cy) < h * 0.7 && w.b.x0 >= o.b.x1 - 2 && w.b.x0 < xMax).sort((a, b) => a.w.b.x0 - b.w.b.x0);
+      v = limpiar(enFila.map(x => x.w));
+      if (!v.replace(/[^\p{L}\p{N}]/gu, '')){   // nada al lado: el dato está debajo (formularios en columna, tablas)
+        const x0 = o.b.x0 - h * 1.2, x1 = der ? der.b.x0 - h * 0.3 : (o.b.x1 + Math.max(h * 30, (o.b.x1 - o.b.x0) * 6));
+        const abajo = L.filter(l => l.p === o.l.p).flatMap(l => l.w.map((w, k) => ({ w, l, k }))).filter(({ w }) => w.b && w.b.y0 > o.b.y1 - h * 0.3 && w.b.y0 - o.b.y1 < h * 5 && (w.b.x0 + w.b.x1) / 2 >= x0 && (w.b.x0 + w.b.x1) / 2 <= x1);
+        if (abajo.length){ const yTop = Math.min(...abajo.map(x => x.w.b.y0)); const fila = abajo.filter(x => x.w.b.y0 < yTop + h * 0.8).sort((a, b) => a.w.b.x0 - b.w.b.x0);
+          if (!esEtq(fila[0].l, fila[0].k)) v = limpiar(fila.filter(x => !esEtq(x.l, x.k)).map(x => x.w)); }
+      }
+    }
+    if (v) pares.push({ c: o.c, f: o.f, v });
+  }
+  return pares;
+}
+// Valida cada dato según el campo y lo pone en la ficha (gana sobre lo deducido del texto libre)
+function aplicarPares(out, pares){
+  const hecho = new Set(), letras = v => v.replace(/^[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/, '').replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ' ,.-].*$/, '').replace(/[\s,.-]+$/, '').trim();
+  const nombreOK = x => x.length >= 2 && x.split(/\s+/).length <= 6 && !NO_NOMBRE.has(norm(x.split(/[\s,]+/)[0]));
+  // "Nombre: Ana María Gómez" sin etiqueta de apellido → es el nombre completo
+  if (!pares.some(x => x.c === 'apellido' || x.c === 'nombreCompleto')) pares = pares.map(x => x.c === 'nombre' && letras(x.v).split(/\s+/).length >= 2 ? { ...x, c: 'nombreCompleto', f: 'nombre y apellido' } : x);
+  for (const { c, f, v } of pares){
+    if (hecho.has(c)) continue; let ok = false;
+    if (c === 'apellido' || c === 'nombre'){ const x = letras(v).replace(/,.*$/, ''); if (nombreOK(x)){ out[c] = titleCase(x); ok = true; } }
+    else if (c === 'nombreCompleto'){ const x = letras(v); if (nombreOK(x) && x.split(/[\s,]+/).filter(Boolean).length >= 2 && !hecho.has('apellido')){
+      let ap, no; const ws = x.replace(/,/g, ' , ').split(/\s+/).filter(Boolean);
+      if (x.includes(',')){ [ap, no] = x.split(',').map(y => y.trim()); }
+      else if (/^nombre/.test(f)){ ap = ws.slice(-1).join(' '); no = ws.slice(0, -1).join(' '); }
+      else if (x === x.toUpperCase() || /^apellido/.test(f)){ let k = 1; while (k < ws.length - 1 && /^(de|del|la|las|los|da|di|van|von|san)$/i.test(ws[k - 1])) k++; ap = ws.slice(0, k).join(' '); no = ws.slice(k).join(' '); }   // sistemas: "APELLIDO NOMBRES"
+      else [ap, no] = splitName(x);
+      if (ap && no){ out.apellido = titleCase(ap); out.nombre = titleCase(no); hecho.add('apellido'); hecho.add('nombre'); ok = true; } } }
+    else if (c === 'dni'){ const cu = v.match(/\b(?:20|23|24|27|30|33|34)[-\s.]?(\d{7,8})[-\s.]?\d\b/), m = v.match(/\b(\d{1,2}[.,\s]?\d{3}[.,\s]?\d{3})\b/);
+      const d = cu && /cuil|cuit/.test(f) ? cu[1] : m ? digits(m[1]) : ''; if (d.length >= 7 && d.length <= 8){ out.dni = d; ok = true; } }
+    else if (c === 'nacimiento'){ let d = ''; const n = norm(v), m = n.match(/\b(\d{1,2})\s*(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic|jan|apr|aug|dec)[a-z]*\.?\s*(?:\/\s*[a-z]{3}\.?\s*)?(\d{4})\b/);
+      if (m) d = `${m[3]}-${String(MES3[m[2]]).padStart(2, '0')}-${m[1].padStart(2, '0')}`; else { const m2 = n.match(/\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{1,2}\s+de\s+[a-z]+\s+(?:de\s+|del\s+)?\d{4}/); if (m2) d = parseFecha(m2[0], true); }
+      if (d && d < isoDate(new Date()) && d > '1900'){ out.nacimiento = d; ok = true; } }
+    else if (c === 'sexo'){ const m = norm(v).match(/^(f|m|fem\w*|masc\w*|mujer|hombre|varon|female|male)\b/); if (m){ out.sexo = /^(f|mujer)/.test(m[1]) ? 'F' : 'M'; ok = true; } }
+    else if (c === 'telefono'){ const m = v.match(/\+?\d[\d\s()-]{6,}\d/); if (m && digits(m[0]).length >= 8){ out.telefono = m[0].trim(); ok = true; } }
+    else if (c === 'afiliado'){ const m = v.match(/[0-9][0-9\/ .-]{3,}[0-9]/) || v.match(/[0-9A-Z][0-9A-Z\/.-]{3,}[0-9A-Z]/); if (m && digits(m[0]).length >= 4){ out.nroAfiliado = m[0].replace(/\s+/g, ''); ok = true; } }
+    else if (c === 'obraSocial'){ const m = v.match(/^(.*?)\s*(?:afiliad\w*|n[°º]?\s*afil\w*|socio|credencial|plan)\b\s*[:#.]?\s*(.*)$/i); let os = (m ? m[1] : v).replace(/\s+[»>|•].*$/, '').replace(/[^\p{L}\p{N} .()\/-]+$/u, '').trim();
+      const n2 = os.match(/^(.*?[A-Za-zÁÉÍÓÚáéíóú].*?)\s*(?:n[°ºoe.]*\s*)?([0-9][0-9\/ .-]{4,}[0-9])$/i); if (n2){ os = n2[1].trim(); if (!out.nroAfiliado) out.nroAfiliado = n2[2].replace(/\s+/g, ''); }
+      if (m && /^\s*[0-9]/.test(m[2]) && !hecho.has('afiliado')){ const a = m[2].match(/[0-9][0-9\/ .-]{3,}[0-9]/); if (a){ out.nroAfiliado = a[0].replace(/\s+/g, ''); hecho.add('afiliado'); } }
+      if (/\p{L}{2,}/u.test(os)){ out.obraSocial = os; ok = true; } }
+    if (ok) hecho.add(c);
+  }
+  return ['apellido', 'nombre', 'dni', 'nacimiento', 'sexo', 'nombreCompleto'].filter(c => hecho.has(c)).length;
+}
 const MES3 = { ene: 1, jan: 1, feb: 2, mar: 3, abr: 4, apr: 4, may: 5, jun: 6, jul: 7, ago: 8, aug: 8, sep: 9, set: 9, oct: 10, nov: 11, dic: 12, dec: 12 };
 // Datos de un paciente a partir del texto de una foto: DNI (frente y dorso), credencial de obra social, captura de WhatsApp, pedido…
-function parseDocumento(t){
-  const txt = String(t).replace(/[|]/g, 'I').replace(/[ \t]+/g, ' ').replace(/\b(N)\s*[*°º](?=[\s:.])/g, 'Nº');
+function parseDocumento(t, geo){
+  const txt = String(t).split('\n').filter(l => !/^\s*\d{1,2}:\d{2}\s+(lun|mar|mi[eé]|jue|vie|s[aá]b|dom)\w*\s+\d{1,2}\b/i.test(l)).join('\n').replace(/[|]/g, 'I').replace(/[ \t]+/g, ' ').replace(/\b(N)\s*[*°º](?=[\s:.])/g, 'Nº');
   const lines = txt.split(/\n/).map(x => x.trim()).filter(Boolean);
   const out = { ...parseWhatsApp(txt), sexo: '' }; let nacTxt = '';
   const tras = re => { const i = lines.findIndex(l => re.test(norm(l))); return i >= 0 ? lines.slice(i + 1, i + 4) : []; };
@@ -1500,6 +1599,10 @@ function parseDocumento(t){
   // Credencial: número de afiliado / socio
   if (!out.nroAfiliado){ const m = txt.match(/(?:afiliad[oa]|socio|credencial|beneficiario|n[°ºo]\s*de\s*afil\w*)\s*(?:n[°ºo.]*)?\s*[:#]?\s*([0-9][0-9\/ .-]{4,}[0-9])/i); if (m) out.nroAfiliado = m[1].replace(/\s+/g, ''); }
   if (out.nroAfiliado && digits(out.nroAfiliado) === out.dni && !/afiliad/i.test(txt)) out.nroAfiliado = '';
+  // Fichas de cualquier sistema: etiquetas conocidas y el dato al lado, debajo o en la columna de una tabla
+  const pares = paresEtiquetados(geo && geo.length ? geo : lines.map(l => ({ words: l.split(/\s+/).filter(Boolean).map(t => ({ t, b: null })) })));
+  const usados = aplicarPares(out, dniCard ? pares.filter(x => !/^(apellido|nombre|nombreCompleto)$/.test(x.c)) : pares);   // en el DNI ya se leyó arriba
+  if (usados >= 3 && !/\b(turno|cita|consulta para|a las|hs\b|horario)/i.test(txt)){ out.fecha = ''; out.hora = ''; out.motivo = ''; }   // es una ficha, no un mensaje con turno
   if (!dniCard){ const m = lines.map(l => l.match(/^([A-ZÁÉÍÓÚÜÑ' ]{2,40}),\s*([A-ZÁÉÍÓÚÜÑ' ]{2,40})$/)).find(Boolean);   // credenciales: "APELLIDO, NOMBRE"
     if (m){ out.apellido = titleCase(m[1]); out.nombre = titleCase(m[2]); } }
   if (dniCard){ out.fecha = ''; out.hora = ''; out.motivo = ''; }   // en un DNI no hay turno
