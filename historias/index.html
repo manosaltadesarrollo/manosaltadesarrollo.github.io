@@ -88,6 +88,8 @@ textarea.i{resize:vertical;min-height:90px}
 details summary{cursor:pointer;font-weight:600}
 a{color:var(--pri)}
 #print{display:none}
+.dxbox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--pri2);border-left:5px solid var(--pri)}.dxbox.vacio{background:transparent;border:1px dashed var(--line);border-left:5px solid var(--line)}
+.dxlbl{font-size:12px;font-weight:700;color:var(--pri);text-transform:uppercase;letter-spacing:.04em}.dxtxt{font-size:17px;font-weight:700;margin-top:2px}
 .fotobox{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border:1px dashed var(--pri);border-radius:12px;padding:10px 12px;margin-bottom:12px}.fotobox>.sub:last-child{flex-basis:100%}
 .ocrfill{background:#fff7d6 !important;border-color:#e0b100 !important}
 .ocrtxt{white-space:pre-wrap;font-size:12px;max-height:160px;overflow:auto;background:var(--bg);padding:6px;border-radius:8px}
@@ -941,6 +943,7 @@ function patientLi(p, extra=''){
   const le = lastEvo(p);
   return `<li data-pid="${p.id}"><div class="avatar">${esc(initials(p))}</div><div class="grow">
     <div class="name">${esc(fullName(p))} ${p.alergias ? '<span class="pill danger">Alergia</span>' : ''}</div>
+    ${p.diagnostico ? `<div class="sub" style="color:var(--pri);font-weight:600">🩺 ${esc(docCap(p.diagnostico))}</div>` : ''}
     <div class="sub">${[p.dni ? 'DNI ' + esc(fmtDNI(p.dni)) : '', esc(p.obraSocial), edad(p.nacimiento) || edadAprox(p), le ? 'Últ. evol. ' + fmtDT(le).slice(0,10) : 'Sin evoluciones'].filter(Boolean).join(' · ')}</div></div>${extra}</li>`;
 }
 function turnoLi(t, p){
@@ -989,6 +992,8 @@ function renderPatient(){
     <div class="grow"><div class="name" style="font-size:21px">${esc(fullName(p))}</div>
     <div class="sub">${[p.dni ? 'DNI ' + esc(fmtDNI(p.dni)) : '', p.nacimiento ? fmtDate(p.nacimiento) + ' (' + edad(p.nacimiento) + ')' : edadAprox(p), ({F:'Femenino',M:'Masculino'})[p.sexo] || '', esc(p.obraSocial) + (p.nroAfiliado ? ' Nº ' + esc(p.nroAfiliado) : '')].filter(Boolean).join(' · ')}</div>
     ${p.telefono ? `<div class="sub">📞 <a href="tel:${esc(tel)}">${esc(p.telefono)}</a> · <a href="https://wa.me/${esc(waNum)}" target="_blank" rel="noopener">WhatsApp</a>${p.telefono2 ? ` · otro: <a href="tel:${esc(digits(p.telefono2))}">${esc(p.telefono2)}</a>` : ''}</div>` : ''}</div></div>
+    <div class="dxbox ${dxDe(p) ? '' : 'vacio'}"><div class="grow"><span class="dxlbl">🩺 Diagnóstico</span>${dxDe(p) ? `<div class="dxtxt">${esc(docCap(dxDe(p)))}</div>` : '<div class="sub">Sin diagnóstico cargado</div>'}</div>
+      <button class="btn sm" data-act="dx">${dxDe(p) ? '✏️' : '＋ Agregar'}</button>${dxDe(p) ? '<button class="btn sm pri" data-act="cert">📝 Certificado</button><button class="btn sm pri" data-act="kine">🏃 Kinesio</button>' : ''}</div>
     ${p.alergias ? `<div class="alert danger" style="margin:12px 0 0">⚠️ ALERGIAS: ${esc(p.alergias)}</div>` : ''}
     ${(p.antecedentes || p.medicacion) ? `<details style="margin-top:12px" open><summary>Antecedentes y medicación</summary>
       ${p.antecedentes ? `<div style="white-space:pre-wrap;margin-top:6px">${esc(p.antecedentes)}</div>` : ''}
@@ -1063,6 +1068,7 @@ function patientForm(p, title, onSave){
     ${F('telefono','Teléfono / WhatsApp','tel')}${F('obraSocial','Obra social / prepaga','text','list="osList"')}
     ${F('nroAfiliado','Nº de afiliado')}${F('alergias','Alergias','text','placeholder="Ninguna conocida"')}
     ${F('telefono2','Otro teléfono','tel')}<label class="f"><span>Sexo</span><select class="i" id="f_sexo">${[['', '—'], ['F', 'Femenino'], ['M', 'Masculino'], ['X', 'Otro']].map(([v, t]) => `<option value="${v}" ${p.sexo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+    <label class="f"><span>Diagnóstico principal (sale en certificados y pedidos)</span><input class="i" id="f_diagnostico" value="${esc(p.diagnostico||'')}" placeholder="Ej: fractura de radio distal derecho"></label>
     <label class="f"><span>Medicación habitual</span><input class="i" id="f_medicacion" value="${esc(p.medicacion||'')}"></label>
     <label class="f"><span>Antecedentes</span><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="f_antecedentes">${esc(p.antecedentes||'')}</textarea><div class="interim" id="interim-f_antecedentes"></div></div><button type="button" class="mic" data-act="mic" data-target="f_antecedentes">${MIC_SVG}</button></div></label>
     <div id="dupWarn"></div>
@@ -1083,7 +1089,7 @@ function patientForm(p, title, onSave){
       `<details style="margin-top:4px"><summary>Texto leído</summary><div class="ocrtxt">${esc(t)}</div></details>`;
   };
   $('#pf').onsubmit = async e => { e.preventDefault(); Dict.stop();
-    for (const k of ['apellido','nombre','dni','nacimiento','telefono','telefono2','sexo','obraSocial','nroAfiliado','alergias','medicacion','antecedentes']) p[k] = $('#f_'+k).value.trim();
+    for (const k of ['apellido','nombre','dni','nacimiento','telefono','telefono2','sexo','obraSocial','nroAfiliado','alergias','medicacion','antecedentes','diagnostico']) p[k] = $('#f_'+k).value.trim();
     p.apellido = titleCase(p.apellido); p.nombre = titleCase(p.nombre); p.dni = digits(p.dni) || p.dni;
     await savePatient(p); closeModal(); onSave(p); };
 }
@@ -2483,7 +2489,7 @@ async function certificadoModal(prev){
   const pf = (await DB.getMeta('perfil')) || {}, lugar = (await DB.getMeta('ciudadCert')) || 'Salta';
   const hoy = isoDate(new Date()), esART = /\bART\b|riesgos? del trabajo/i.test(p.obraSocial || '');
   const ult = (p.certificados || []).slice(-1)[0] || {};
-  const c0 = prev || { fecha: hoy, dx: ult.dx || '', tto: '', ind: esART ? 'reposo' : 'reposo', dias: '', desde: hoy, alta: hoy, art: esART ? p.obraSocial : '', siniestro: ult.siniestro || '' };
+  const c0 = prev || { fecha: hoy, dx: dxDe(p), tto: '', ind: esART ? 'reposo' : 'reposo', dias: '', desde: hoy, alta: hoy, art: esART ? p.obraSocial : '', siniestro: ult.siniestro || '' };
   const certs = (p.certificados || []).slice().reverse();
   openModal('🖨️ Imprimir o compartir', `
     ${docTabs('cert')}
@@ -2491,14 +2497,14 @@ async function certificadoModal(prev){
     <form id="ctF">
       <div class="grid2"><label class="f"><span>Fecha de atención</span><input class="i" type="date" id="ctFecha" value="${c0.fecha}"></label>
         <label class="f"><span>Lugar</span><input class="i" id="ctLugar" value="${esc(lugar)}"></label></div>
-      <label class="f"><span>Diagnóstico / patología</span><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="ctDx" style="min-height:64px" placeholder="Ej: fractura de radio distal derecho">${esc(c0.dx)}</textarea><div class="interim" id="interim-ctDx"></div></div><button type="button" class="mic" data-act="mic" data-target="ctDx">${MIC_SVG}</button></div></label>
-      <label class="f"><span>Tratamiento indicado (opcional)</span><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="ctTto" style="min-height:52px" placeholder="Ej: inmovilización con yeso antebraquipalmar y analgésicos">${esc(c0.tto)}</textarea><div class="interim" id="interim-ctTto"></div></div><button type="button" class="mic" data-act="mic" data-target="ctTto">${MIC_SVG}</button></div></label>
       <div class="pdfopts" style="margin-bottom:10px">
         <label class="pillopt"><input type="radio" name="ctInd" value="reposo" ${c0.ind === 'reposo' ? 'checked' : ''}> Reposo laboral por <input class="i" type="number" min="1" max="365" id="ctDias" value="${esc(c0.dias)}" style="width:80px;padding:4px 8px;margin:0 6px"> días, desde <input class="i" type="date" id="ctDesde" value="${c0.desde || hoy}" style="width:auto;padding:4px 8px;margin-left:6px"></label>
         <label class="pillopt"><input type="radio" name="ctInd" value="continuar" ${c0.ind === 'continuar' ? 'checked' : ''}> Puede continuar con sus tareas habituales</label>
         <label class="pillopt"><input type="radio" name="ctInd" value="alta" ${c0.ind === 'alta' ? 'checked' : ''}> Alta laboral: reintegro a partir del <input class="i" type="date" id="ctAlta" value="${c0.alta || hoy}" style="width:auto;padding:4px 8px;margin-left:6px"></label>
         <label class="pillopt"><input type="radio" name="ctInd" value="nada" ${c0.ind === 'nada' ? 'checked' : ''}> Sin indicación laboral</label>
       </div>
+      <label class="f"><span>Diagnóstico / patología</span><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="ctDx" style="min-height:64px" placeholder="Ej: fractura de radio distal derecho">${esc(c0.dx)}</textarea><div class="interim" id="interim-ctDx"></div></div><button type="button" class="mic" data-act="mic" data-target="ctDx">${MIC_SVG}</button></div></label>
+      <label class="f"><span>Tratamiento indicado (opcional)</span><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="ctTto" style="min-height:52px" placeholder="Ej: inmovilización con yeso antebraquipalmar y analgésicos">${esc(c0.tto)}</textarea><div class="interim" id="interim-ctTto"></div></div><button type="button" class="mic" data-act="mic" data-target="ctTto">${MIC_SVG}</button></div></label>
       <div class="grid2"><label class="f"><span>Cobertura / ART (opcional)</span><input class="i" id="ctArt" value="${esc(c0.art || '')}" placeholder="Ej: ART Swiss Medical"></label>
         <label class="f"><span>Nº de siniestro (opcional)</span><input class="i" id="ctSin" value="${esc(c0.siniestro || '')}"></label></div>
       <div class="sub" style="margin:4px 0 6px">Vista previa:</div><div class="certprev" id="ctPrev"></div>
@@ -2515,6 +2521,7 @@ async function certificadoModal(prev){
   $('#ctDias').onfocus = () => { $('input[name=ctInd][value=reposo]').checked = true; prevw(); };
   $('#ctAlta').onfocus = () => { $('input[name=ctInd][value=alta]').checked = true; prevw(); };
   wireDocTabs();
+  if (c0.dx && !prev && c0.ind === 'reposo') setTimeout(() => { if ($('#ctDias')) $('#ctDias').focus(); }, 50);   // sólo falta poner los días
   $('#ctFirma').onclick = e => { e.preventDefault(); perfilModal(false, () => certificadoModal(leer())); };
   document.querySelectorAll('[data-cert]').forEach(li => li.onclick = () => { const x = p.certificados[+li.dataset.cert]; certificadoModal({ ...x }); });
   $('#ctF').onsubmit = async e => { e.preventDefault(); Dict.stop();
@@ -2527,6 +2534,7 @@ async function certificadoModal(prev){
       const blob = await generarCertificado(p, c, pf);
       // queda registrado en la ficha (respaldo médico-legal)
       const resumen = c.ind === 'reposo' ? `Reposo ${c.dias} días desde ${fmtDate(c.desde)}` : c.ind === 'continuar' ? 'Continúa tareas habituales' : c.ind === 'alta' ? `Alta laboral desde ${fmtDate(c.alta)}` : 'Sin indicación laboral';
+      if (!p.diagnostico && c.dx) p.diagnostico = c.dx;   // primer diagnóstico: queda como principal de la ficha
       p.certificados = p.certificados || []; p.certificados.push({ id: uid(), ...c, resumen, autor: firmaActual(pf), creado: Date.now() });
       await savePatient(p);
       await guardarDocs(p, [{ blob, name: pdfName('Certificado', p), label: 'Certificado médico · ' + resumen }], pf);
@@ -2543,6 +2551,31 @@ function wireDocTabs(){ document.querySelectorAll('#ov [data-tab]').forEach(t =>
 const KINE_TIPOS = ['fisiokinesioterapia', 'terapia ocupacional', 'fisiokinesioterapia y terapia ocupacional'];
 const KINE_REG = [['mano', 'f'], ['muñeca', 'f'], ['dedos de la mano', 'm'], ['antebrazo', 'm'], ['codo', 'm'], ['hombro', 'm'], ['miembro superior', 'm']];
 const KINE_BIL = { 'mano': 'ambas manos', 'muñeca': 'ambas muñecas', 'dedos de la mano': 'dedos de ambas manos', 'antebrazo': 'ambos antebrazos', 'codo': 'ambos codos', 'hombro': 'ambos hombros', 'miembro superior': 'ambos miembros superiores' };
+// Diagnóstico principal de la ficha (o el último usado en un documento)
+const dxDe = p => (p.diagnostico || '').trim() || ((p.pedidos || []).slice(-1)[0] || {}).dx || ((p.certificados || []).slice(-1)[0] || {}).dx || '';
+// Región y lado para kinesiología a partir del diagnóstico ("fractura de radio distal derecho" → muñeca derecha)
+function sectorDeDx(dx){
+  const n = norm(dx || ''); if (!n) return null;
+  const R = [['dedos de la mano', /\b(dedo|dedos|falange|interfalang|gatillo|resorte|mallet|boutonniere|cuello de cisne|pulgar|indice|anular|menique|tenorrafia flexor|flexor|polea|metacarpofalang)/],
+    ['mano', /\b(tunel carpiano|dupuytren|guyon|metacarp)/],
+    ['muñeca', /\b(muneca|radio distal|escafoides|carpo|semilunar|quervain|radiocarpian|colles|smith|cubito distal|tfcc|fibrocartilago)/],
+    ['mano', /\b(mano|metacarp|tunel carpiano|carpiano|dupuytren|palma|palmar|guyon)/],
+    ['codo', /\b(codo|epicondil|epitroclea|olecranon|cabeza radial|cubital|biceps distal|supracondil)/],
+    ['antebrazo', /\b(antebrazo|diafisis de radio|diafisis de cubito|ambos huesos|monteggia|galeazzi)/],
+    ['hombro', /\b(hombro|manguito|supraespinoso|clavicula|humero proximal|acromio|glenohumeral|subacromial|escapula)/],
+    ['miembro superior', /\b(miembro superior|brazo|humero|plexo braquial)/]];
+  const r = (R.find(([, re]) => re.test(n)) || [])[0]; if (!r) return null;
+  const lado = /bilateral|ambos|ambas/.test(n) ? 'bil' : /derech/.test(n) ? 'der' : /izquierd/.test(n) ? 'izq' : '';
+  return { reg: r, lado };
+}
+async function dxModal(){
+  const p = byId(App.current); if (!p) return;
+  openModal('🩺 Diagnóstico principal', `<form id="dxF"><p class="sub" style="margin-top:0">Queda destacado en la ficha y sale ya cargado en certificados, pedidos de kinesiología y de cirugía.</p>
+    <div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="dxT" style="min-height:70px" placeholder="Ej: fractura de radio distal derecho">${esc(p.diagnostico || dxDe(p))}</textarea><div class="interim" id="interim-dxT"></div></div><button type="button" class="mic" data-act="mic" data-target="dxT">${MIC_SVG}</button></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri">Guardar</button></div></form>`);
+  $('#dxT').focus();
+  $('#dxF').onsubmit = async e => { e.preventDefault(); Dict.stop(); p.diagnostico = $('#dxT').value.trim(); await savePatient(p); closeModal(); renderPatient(); toast('Diagnóstico guardado', true); };
+}
 function sectorTexto(reg, lado){ if (lado === 'bil' && KINE_BIL[reg]) return KINE_BIL[reg];
   if (reg === 'dedos de la mano') return lado === 'der' ? 'dedos de la mano derecha' : lado === 'izq' ? 'dedos de la mano izquierda' : reg;
   const fem = (KINE_REG.find(r => r[0] === reg) || [reg, 'f'])[1] === 'f';
@@ -2628,7 +2661,8 @@ async function kineModal(prev){
   const pf = (await DB.getMeta('perfil')) || {}, lugar = (await DB.getMeta('ciudadCert')) || 'Salta', hoy = isoDate(new Date());
   const ult = (p.pedidos || []).filter(x => x.tipoDoc === 'kine').slice(-1)[0] || {};
   const ultCert = (p.certificados || []).slice(-1)[0] || {};
-  const k0 = prev || { fecha: hoy, tipo: ult.tipo || KINE_TIPOS[0], reg: ult.reg || 'mano', lado: ult.lado || 'der', sector: ult.sector || '', sesiones: ult.sesiones || 8, dx: ult.dx || ultCert.dx || '', obs: '' };
+  const dx0 = dxDe(p), sd = sectorDeDx(dx0), mismo = ult.dx && norm(ult.dx) === norm(dx0);
+  const k0 = prev || { fecha: hoy, tipo: ult.tipo || KINE_TIPOS[0], reg: mismo ? ult.reg : (sd ? sd.reg : ult.reg || 'mano'), lado: mismo ? ult.lado : (sd ? sd.lado : ult.lado || 'der'), sector: mismo ? ult.sector || '' : '', sesiones: ult.sesiones || 8, dx: dx0 || ultCert.dx || '', obs: '' };
   const peds = (p.pedidos || []).filter(x => x.tipoDoc === 'kine').slice().reverse();
   openModal('🖨️ Imprimir o compartir', `
     ${docTabs('kine')}
@@ -2672,6 +2706,7 @@ async function kineModal(prev){
     const b = $('#kGo'); b.disabled = true; b.textContent = 'Generando…';
     try {
       const blob = await generarPedidoKine(p, k, pf);
+      if (!p.diagnostico && k.dx) p.diagnostico = k.dx;
       p.pedidos = p.pedidos || []; p.pedidos.push({ id: uid(), tipoDoc: 'kine', ...k, autor: firmaActual(pf), creado: Date.now() });
       await savePatient(p);
       await guardarDocs(p, [{ blob, name: pdfName('Pedido_kinesio', p), label: `Pedido de ${k.tipo} · ${+k.sesiones} sesiones de ${k.sector}` }], pf);
@@ -2962,7 +2997,7 @@ async function cirPedidoModal(prev){
   cargarPDFLib().catch(() => {});
   const pf = (await DB.getMeta('perfil')) || {}, lugarFirma = (await DB.getMeta('ciudadCert')) || 'Salta', hoy = isoDate(new Date());
   const ult = (p.pedidos || []).filter(x => x.tipoDoc === 'cirugia').slice(-1)[0] || {}, cert = (p.certificados || []).slice(-1)[0] || {};
-  const k = prev ? JSON.parse(JSON.stringify(prev)) : { fecha: hoy, dx: ult.dx || cert.dx || '', lado: ult.lado || 'der', practicas: JSON.parse(JSON.stringify(ult.practicas || [])), materiales: ult.materiales || '', anestesia: ult.anestesia || 'Regional / plexual', modalidad: ult.modalidad || 'ambulatoria', dias: ult.dias || 1, institucion: ult.institucion || (await DB.getMeta('ultimoLugarCir')) || 'Hospital Privado Salta', cobertura: p.obraSocial || '', siniestro: ult.siniestro || cert.siniestro || '', fund: '' };
+  const k = prev ? JSON.parse(JSON.stringify(prev)) : { fecha: hoy, dx: dxDe(p) || cert.dx || '', lado: (sectorDeDx(dxDe(p)) || {}).lado || ult.lado || 'der', practicas: JSON.parse(JSON.stringify(ult.practicas || [])), materiales: ult.materiales || '', anestesia: ult.anestesia || 'Regional / plexual', modalidad: ult.modalidad || 'ambulatoria', dias: ult.dias || 1, institucion: ult.institucion || (await DB.getMeta('ultimoLugarCir')) || 'Hospital Privado Salta', cobertura: p.obraSocial || '', siniestro: ult.siniestro || cert.siniestro || '', fund: '' };
   const peds = (p.pedidos || []).filter(x => x.tipoDoc === 'cirugia').slice().reverse();
   openModal('🖨️ Imprimir o compartir', `
     ${docTabs('cir')}
@@ -3026,6 +3061,7 @@ async function cirPedidoModal(prev){
       if (k.materiales && esIPS(k.cobertura)) docs.push({ blob: await generarFormIPS(p, k, pf), name: pdfName('IPS_elementos', p), label: 'Formulario IPS · Solicitud de elementos médico-aplicables' });
       k.preEcg = $('#qEcg').checked; k.preLab = $('#qLab').checked;
       for (const [on, tipo] of [[k.preEcg, 'ecg'], [k.preLab, 'lab']]) if (on) docs.push({ blob: await generarPedidoPrequirurgico(p, k, pf, tipo), name: pdfName(PREQX[tipo].archivo, p), label: PREQX[tipo].label });
+      if (!p.diagnostico && k.dx) p.diagnostico = k.dx;
       p.pedidos = p.pedidos || []; p.pedidos.push({ id: uid(), tipoDoc: 'cirugia', ...JSON.parse(JSON.stringify(k)), autor: firmaActual(pf), creado: Date.now() });
       await savePatient(p);
       await guardarDocs(p, docs, pf);
@@ -3230,6 +3266,9 @@ document.addEventListener('click', async e => {
       if (/^\d[\d.]{6,}$/.test(q)) pre.dni = digits(q); else if (q) { const [ap, no] = splitName(q.includes(',') ? q : q.split(' ').length > 1 ? q.split(' ').slice(1).join(' ') + ', ' + q.split(' ')[0] : q); pre.apellido = titleCase(q.split(' ').length > 1 && !q.includes(',') ? q.split(' ')[0] : ap); pre.nombre = titleCase(q.split(' ').length > 1 && !q.includes(',') ? q.split(' ').slice(1).join(' ') : no); }
       patientForm(newPatient(pre), 'Nuevo paciente', p => { App.lastQuery = ''; go('patient', p.id); }); break; }
     case 'openp': closeModal(); go('patient', el.dataset.pid); break;
+    case 'dx': dxModal(); break;
+    case 'cert': certificadoModal(); break;
+    case 'kine': kineModal(); break;
     case 'editp': patientForm(byId(App.current), 'Datos del paciente', () => renderPatient()); break;
     case 'newturno': turnoForm(byId(App.current)); break;
     case 'saveevo': saveEvo(); break;
