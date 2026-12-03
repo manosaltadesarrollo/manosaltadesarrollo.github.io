@@ -88,6 +88,7 @@ textarea.i{resize:vertical;min-height:90px}
 details summary{cursor:pointer;font-weight:600}
 a{color:var(--pri)}
 #print{display:none}
+.evodx{color:var(--pri);margin-top:4px}
 .dxbox{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--pri2);border-left:5px solid var(--pri)}.dxbox.vacio{background:transparent;border:1px dashed var(--line);border-left:5px solid var(--line)}
 .dxlbl{font-size:12px;font-weight:700;color:var(--pri);text-transform:uppercase;letter-spacing:.04em}.dxtxt{font-size:17px;font-weight:700;margin-top:2px}
 .fotobox{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border:1px dashed var(--pri);border-radius:12px;padding:10px 12px;margin-bottom:12px}.fotobox>.sub:last-child{flex-basis:100%}
@@ -993,8 +994,8 @@ function renderPatient(){
     <div class="grow"><div class="name" style="font-size:21px">${esc(fullName(p))}</div>
     <div class="sub">${[p.dni ? 'DNI ' + esc(fmtDNI(p.dni)) : '', p.nacimiento ? fmtDate(p.nacimiento) + ' (' + edad(p.nacimiento) + ')' : edadAprox(p), ({F:'Femenino',M:'Masculino'})[p.sexo] || '', esc(p.obraSocial) + (p.nroAfiliado ? ' Nº ' + esc(p.nroAfiliado) : '')].filter(Boolean).join(' · ')}</div>
     ${p.telefono ? `<div class="sub">📞 <a href="tel:${esc(tel)}">${esc(p.telefono)}</a> · <a href="https://wa.me/${esc(waNum)}" target="_blank" rel="noopener">WhatsApp</a>${p.telefono2 ? ` · otro: <a href="tel:${esc(digits(p.telefono2))}">${esc(p.telefono2)}</a>` : ''}</div>` : ''}</div></div>
-    <div class="dxbox ${dxDe(p) ? '' : 'vacio'}"><div class="grow"><span class="dxlbl">🩺 Diagnóstico</span>${p.dxAuto ? '<span class="sub"> · tomado de la evolución, revisalo</span>' : ''}${dxDe(p) ? `<div class="dxtxt">${esc(docCap(dxDe(p)))}</div>` : '<div class="sub">Sin diagnóstico cargado</div>'}
-      ${p.dxSugerido ? `<div class="sub" style="margin-top:4px">En la última evolución: <b>${esc(docCap(p.dxSugerido))}</b> · <a href="#" data-act="dxusar">usar este</a> · <a href="#" data-act="dxno">no</a></div>` : ''}</div>
+    <div class="dxbox ${dxDe(p) ? '' : 'vacio'}"><div class="grow"><span class="dxlbl">🩺 Diagnóstico</span>${p.dxAuto ? '<span class="sub"> · tomado de la última evolución</span>' : ''}${dxDe(p) ? `<div class="dxtxt">${esc(docCap(dxDe(p)))}</div>` : '<div class="sub">Sin diagnóstico cargado</div>'}
+      ${p.dxAuto && p.dxAnterior ? `<div class="sub" style="margin-top:4px">Antes: ${esc(docCap(p.dxAnterior))} · <a href="#" data-act="dxvolver">volver al anterior</a> · <a href="#" data-act="dxok">está bien</a></div>` : ''}</div>
       <button class="btn sm" data-act="dx">${dxDe(p) ? '✏️' : '＋ Agregar'}</button>${dxDe(p) ? '<button class="btn sm pri" data-act="cert">📝 Certificado</button><button class="btn sm pri" data-act="kine">🏃 Kinesio</button>' : ''}</div>
     ${p.alergias ? `<div class="alert danger" style="margin:12px 0 0">⚠️ ALERGIAS: ${esc(p.alergias)}</div>` : ''}
     ${(p.antecedentes || p.medicacion) ? `<details style="margin-top:12px" open><summary>Antecedentes y medicación</summary>
@@ -1005,7 +1006,7 @@ function renderPatient(){
     <h2>Nueva evolución · ${fmtDT(Date.now())}</h2>
     <div class="row" style="align-items:flex-start">
       <div class="grow dictbox"><textarea class="i" id="evoText" placeholder="Tocá el micrófono y dictá, o escribí…">${esc(draft)}</textarea>
-      <div class="interim" id="interim-evoText"></div></div>
+      <div class="interim" id="interim-evoText"></div><div class="sub evodx" id="evoDx"></div></div>
       <button class="mic" data-act="mic" data-target="evoText" title="Dictar por voz">${MIC_SVG}</button>
     </div>
     <details class="nun-evo" id="evoNunD" ${(App.evoPract[p.id] || []).length ? 'open' : ''}><summary>➕ Práctica realizada (código NUN)${(App.evoPract[p.id] || []).length ? ' · ' + App.evoPract[p.id].length : ''}</summary><div id="evoNun"></div></details>
@@ -1022,7 +1023,8 @@ function renderPatient(){
     ${turnos.length ? `<ul class="list">${turnos.map(t => `<li style="cursor:default"><div class="grow"><div class="name">${diaSemana(t.fecha)} ${fmtDate(t.fecha)} ${esc(t.hora||'')}</div><div class="sub">${esc(t.motivo||'')}</div></div>
       ${estadoBtn(t, p)}</li>`).join('')}</ul>` : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">Sin turnos.</div>`}
   </div>`;
-  $('#evoText').oninput = e => { App.drafts[p.id] = e.target.value; };
+  const pintaDx = () => { const d = dxDeTexto($('#evoText').value); $('#evoDx').innerHTML = d ? `🩺 Diagnóstico detectado: <b>${esc(docCap(d))}</b> · se anota en el casillero de diagnóstico al guardar` : ''; };
+  $('#evoText').oninput = e => { App.drafts[p.id] = e.target.value; pintaDx(); }; pintaDx();
   App.evoPract[p.id] = App.evoPract[p.id] || [];
   let nunIni = false;
   const abrirNun = () => { if (nunIni) return; nunIni = true; nunWidget($('#evoNun'), App.evoPract[p.id], s2 => { App.evoPract[p.id] = s2; $('#evoNunD summary').textContent = '➕ Práctica realizada (código NUN)' + (s2.length ? ' · ' + s2.length : ''); }); };
@@ -1041,8 +1043,7 @@ async function saveEvo(){
   p.evoluciones.push({ id: uid(), fecha: Date.now(), texto: txt, autor: firmaActual(pf), ...(pr.length ? { practicas: pr } : {}) });
   delete App.drafts[p.id]; delete App.evoPract[p.id]; p.borrador = '';
   const dx = dxDeTexto(txt); let aviso = 'Evolución guardada';
-  if (dx && !p.diagnostico){ p.diagnostico = dx; p.dxAuto = true; delete p.dxSugerido; aviso = 'Evolución guardada · 🩺 diagnóstico cargado'; }
-  else if (dx && norm(dx) !== norm(p.diagnostico)) p.dxSugerido = dx;
+  if (dx && norm(dx) !== norm(p.diagnostico || '')){ if (p.diagnostico) p.dxAnterior = p.diagnostico; else delete p.dxAnterior; p.diagnostico = dx; p.dxAuto = true; delete p.dxSugerido; aviso = 'Evolución guardada · 🩺 diagnóstico anotado'; }
   await savePatient(p); toast(aviso, true); renderPatient();
 }
 function editEvo(eid){
@@ -1059,6 +1060,7 @@ function editEvo(eid){
     const nt = $('#evoEdit').value.trim(); if (!nt || nt === e.texto) return closeModal();
     e.ediciones = e.ediciones || []; e.ediciones.push({ texto: e.texto, hasta: Date.now(), autor: e.autor || null, corrigio: firmaActual(await DB.getMeta('perfil')) });
     e.texto = nt; e.editado = Date.now();
+    { const ult = (p.evoluciones || []).slice(-1)[0], d = ult === e && dxDeTexto(nt); if (d && norm(d) !== norm(p.diagnostico || '')){ if (p.diagnostico) p.dxAnterior = p.diagnostico; p.diagnostico = d; p.dxAuto = true; } }   // corrección de la última evolución
     await savePatient(p); closeModal(); renderPatient(); toast('Corrección guardada');
   };
 }
@@ -2594,7 +2596,7 @@ async function dxModal(){
     <div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="dxT" style="min-height:70px" placeholder="Ej: fractura de radio distal derecho">${esc(p.diagnostico || dxDe(p))}</textarea><div class="interim" id="interim-dxT"></div></div><button type="button" class="mic" data-act="mic" data-target="dxT">${MIC_SVG}</button></div>
     <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button class="btn pri">Guardar</button></div></form>`);
   $('#dxT').focus();
-  $('#dxF').onsubmit = async e => { e.preventDefault(); Dict.stop(); p.diagnostico = $('#dxT').value.trim(); delete p.dxAuto; delete p.dxSugerido; await savePatient(p); closeModal(); renderPatient(); toast('Diagnóstico guardado', true); };
+  $('#dxF').onsubmit = async e => { e.preventDefault(); Dict.stop(); p.diagnostico = $('#dxT').value.trim(); delete p.dxAuto; delete p.dxSugerido; delete p.dxAnterior; await savePatient(p); closeModal(); renderPatient(); toast('Diagnóstico guardado', true); };
 }
 function sectorTexto(reg, lado){ if (lado === 'bil' && KINE_BIL[reg]) return KINE_BIL[reg];
   if (reg === 'dedos de la mano') return lado === 'der' ? 'dedos de la mano derecha' : lado === 'izq' ? 'dedos de la mano izquierda' : reg;
@@ -3287,7 +3289,7 @@ document.addEventListener('click', async e => {
       patientForm(newPatient(pre), 'Nuevo paciente', p => { App.lastQuery = ''; go('patient', p.id); }); break; }
     case 'openp': closeModal(); go('patient', el.dataset.pid); break;
     case 'dx': dxModal(); break;
-    case 'dxusar': case 'dxno': { const p = byId(App.current); if (a === 'dxusar') p.diagnostico = p.dxSugerido; delete p.dxSugerido; delete p.dxAuto; savePatient(p).then(() => renderPatient()); break; }
+    case 'dxvolver': case 'dxok': { const p = byId(App.current); if (a === 'dxvolver') p.diagnostico = p.dxAnterior; delete p.dxAnterior; delete p.dxAuto; delete p.dxSugerido; savePatient(p).then(() => renderPatient()); break; }
     case 'cert': certificadoModal(); break;
     case 'kine': kineModal(); break;
     case 'editp': patientForm(byId(App.current), 'Datos del paciente', () => renderPatient()); break;
