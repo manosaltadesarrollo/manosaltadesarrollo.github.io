@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Diccionario de evidencia científica</title>
 <meta name="description" content="Definiciones para repasar: diseños de estudio, niveles de evidencia (Oxford CEBM, JBJS, GRADE, SIGN y otros), odds ratio, riesgo relativo, NNT, valor p, intervalos de confianza, sesgos y más.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.anthropic.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#694997">
 <meta name="robots" content="noindex, nofollow">
@@ -72,6 +72,16 @@ td:first-child{font-weight:800;white-space:nowrap}
 .tarjeta .pista{color:var(--muted);font-size:14px;margin-top:18px}
 .barra{height:8px;background:var(--gris2);border-radius:99px;overflow:hidden;margin:10px 0}
 .barra div{height:100%;background:linear-gradient(90deg,var(--acc),var(--pri))}
+.interp{background:var(--ok2);color:var(--ink);border-left:4px solid var(--ok);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:15px}
+button.preg{border:0;background:none;color:var(--pri);font-weight:600;font-size:13px;cursor:pointer;padding:6px 0 0}
+textarea.i{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);outline:none;font:inherit;color:inherit;resize:vertical}
+textarea.i:focus{border-color:var(--pri)}
+#ia-chat{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.msg{border-radius:14px;padding:10px 14px;max-width:92%}
+.msg.yo{align-self:flex-end;background:var(--pri);color:var(--pri-ink);white-space:pre-wrap}
+.msg.ia{align-self:flex-start;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow)}
+.msg.ia p{margin:6px 0}.msg.ia h4{margin:12px 0 4px;color:var(--pri)}.msg.ia ul,.msg.ia ol{margin:4px 0;padding-left:22px}
+.ia-form{position:sticky;bottom:8px}
 footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font-size:13px}
 @media print{header.top,.no-print,footer{display:none!important}body{background:#fff}.term,.card{box-shadow:none;break-inside:avoid}}
 </style>
@@ -86,6 +96,7 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
     <button type="button" class="on" data-vista="terminos">Términos</button>
     <button type="button" data-vista="escalas">Niveles de evidencia</button>
     <button type="button" data-vista="repaso">Repaso</button>
+    <button type="button" data-vista="preguntar">💬 Preguntar a la IA</button>
   </div>
 
   <section id="v-terminos">
@@ -122,10 +133,33 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
     </div>
     <p class="sub" style="text-align:center">Tocá la tarjeta para ver la definición. Tu progreso se guarda en este navegador. <button class="btn" id="rep-reset" type="button" style="padding:3px 10px;font-size:13px">Reiniciar</button></p>
   </section>
+  <section id="v-preguntar" class="hidden">
+    <div class="card">
+      <p style="margin-top:0">Preguntá lo que quieras sobre evidencia científica, escalas o estadística. La IA responde con un ejemplo de traumatología y te explica cómo interpretar el resultado, usando las definiciones de este diccionario.</p>
+      <div class="chips" id="ia-ejemplos">
+        <button type="button" class="chip" data-q="Explicame cómo sería un estudio clasificado con ROBINS-I como riesgo serio y qué significa para la práctica.">ROBINS-I "serio"</button>
+        <button type="button" class="chip" data-q="¿Qué diferencia hay entre odds ratio y riesgo relativo? Dame un ejemplo con fracturas de radio distal.">OR vs. RR</button>
+        <button type="button" class="chip" data-q="¿Cómo interpreto un intervalo de confianza del 95 % que cruza el 1?">IC que cruza el 1</button>
+        <button type="button" class="chip" data-q="¿Qué significa que una revisión tenga confianza críticamente baja con AMSTAR 2?">AMSTAR 2 críticamente baja</button>
+        <button type="button" class="chip" data-q="Un ensayo muestra una diferencia de 5 puntos en el DASH con p = 0,01. ¿Es relevante?">DASH y relevancia clínica</button>
+      </div>
+    </div>
+    <div id="ia-chat"></div>
+    <p class="sub" id="ia-vacio">Escribí tu pregunta abajo o tocá un ejemplo. También podés usar “💬 Preguntar a la IA sobre esto” en cualquier término.</p>
+    <form class="card ia-form" id="ia-form">
+      <textarea class="i" id="ia-q" rows="3" placeholder="Ej.: Explicame cómo sería un estudio clasificado con ROBINS-I y qué significa…"></textarea>
+      <div class="row" style="justify-content:space-between;margin-top:8px">
+        <button type="button" class="btn" id="ia-borrar">Nueva conversación</button>
+        <button type="submit" class="btn pri" id="ia-enviar">Preguntar</button>
+      </div>
+      <p class="sub" id="ia-estado" aria-live="polite" style="margin:8px 0 0"></p>
+      <p class="sub" style="margin:4px 0 0">Usa tu clave de API de Anthropic (la de la app). Las respuestas de la IA pueden tener errores: verificá los datos importantes.</p>
+    </form>
+  </section>
 </main>
 <footer>
   Definiciones de referencia para repaso, adaptadas de las publicaciones originales de cada escala y guía (Oxford CEBM, JBJS, GRADE Working Group, SIGN, ACC/AHA, USPSTF, AAOS, Cochrane y red EQUATOR). Los valores orientativos (MCID, AUC, I²) varían según la población y el método: verificá la fuente al citarlos.
 </footer>
-<script type="module" src="glosario-ui.js?v=20261205l"></script>
+<script type="module" src="glosario-ui.js?v=20261205m"></script>
 </body>
 </html>

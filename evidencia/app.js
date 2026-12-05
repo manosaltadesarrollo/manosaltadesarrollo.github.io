@@ -1,17 +1,17 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205l';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205l';
-import * as Biblio from './almacen.js?v=20261205l';
-import * as Acceso from './acceso.js?v=20261205l';
-import { generarPresentacion } from './presentacion.js?v=20261205l';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205l';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205l';
+} from './guias.js?v=20261205m';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205m';
+import * as Biblio from './almacen.js?v=20261205m';
+import * as Acceso from './acceso.js?v=20261205m';
+import { generarPresentacion } from './presentacion.js?v=20261205m';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205m';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205m';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261205l';
+} from './servicios.js?v=20261205m';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -33,6 +33,9 @@ try {
   if (plana) { keySesion = plana; localStorage.setItem(LS_KEY_C, JSON.stringify(await Acceso.cifrar(plana))); localStorage.removeItem(LS.key); }
   else if (localStorage.getItem(LS_KEY_C)) keySesion = await Acceso.descifrar(JSON.parse(localStorage.getItem(LS_KEY_C)));
 } catch { localStorage.removeItem(LS_KEY_C); }
+const LS_KEY_S = 'evidencia.apikey.s'; // copia cifrada para esta pestaña (la usa el diccionario)
+const copiarClaveSesion = (k) => { if (!k) { sessionStorage.removeItem(LS_KEY_S); return; } Acceso.cifrar(k).then((c) => sessionStorage.setItem(LS_KEY_S, JSON.stringify(c))).catch(() => {}); };
+copiarClaveSesion(keySesion);
 document.getElementById('btn-salir')?.addEventListener('click', () => Acceso.salir());
 
 // ---------------------------------------------------------------------------
@@ -1265,6 +1268,7 @@ $('#cfg-guardar').onclick = (e) => {
   e.preventDefault();
   const k = $('#cfg-key').value.trim();
   keySesion = k;
+  copiarClaveSesion(k);
   if ($('#cfg-recordar').checked && k) Acceso.cifrar(k).then((c) => localStorage.setItem(LS_KEY_C, JSON.stringify(c))); else localStorage.removeItem(LS_KEY_C);
   localStorage.setItem(LS.modelo, $('#cfg-modelo').value);
   localStorage.setItem(LS.acceso, $('#cfg-acceso').checked ? '1' : '0');
@@ -1274,6 +1278,7 @@ $('#cfg-guardar').onclick = (e) => {
 $('#cfg-borrar').onclick = (e) => {
   e.preventDefault();
   keySesion = '';
+  copiarClaveSesion('');
   localStorage.removeItem(LS.key);
   localStorage.removeItem(LS_KEY_C);
   $('#cfg-key').value = '';

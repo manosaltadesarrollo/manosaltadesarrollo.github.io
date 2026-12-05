@@ -59,6 +59,12 @@ export async function descifrar(x) {
   return new TextDecoder().decode(p);
 }
 export const hayLlave = () => !!LLAVE;
+// Recupera la llave si en esta pestaña ya se ingresó con la clave (sin mostrar la pantalla de acceso).
+export async function restaurarSesion() {
+  const ses = sessionStorage.getItem(SES);
+  if (!ses || !verificadorActivo()) return false;
+  try { await activar(deB64(ses)); return true; } catch { return false; }
+}
 
 export function salir() {
   try { sessionStorage.removeItem(SES); } catch { /* nada */ }
