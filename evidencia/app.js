@@ -2,9 +2,10 @@ import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
 } from './guias.js';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js';
 import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js';
 import {
-  identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
+  enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, mensajeError,
 } from './servicios.js';
 
@@ -31,6 +32,118 @@ $('#form-id').addEventListener('submit', async (ev) => {
   if (!v) return;
   await desdeIdentificador(v);
 });
+
+// ---------------------------------------------------------------------------
+// ResearchRabbit: importar una colección exportada (RIS / BibTeX / CSV)
+// ---------------------------------------------------------------------------
+let COL = null;
+
+$('#in-col').addEventListener('change', async (ev) => {
+  const f = ev.target.files[0];
+  ev.target.value = '';
+  if (!f) return;
+  aviso('');
+  try {
+    const items = leerColeccion(await f.text(), f.name);
+    if (!items.length) return aviso('El archivo no contiene artículos.', 'warn');
+    cargando(`Completando datos de ${items.length} artículos…`);
+    await enriquecer(items, (n, t) => cargando(`Completando datos en Europe PMC… ${n} de ${t}`));
+    items.forEach((x, i) => { clasificar(x, i); x.col = true; });
+    COL = { nombre: f.name.replace(/\.(ris|bib|csv|txt)$/i, ''), items, filtro: 'todos', orden: 'nivel' };
+    renderColeccion();
+    $('#coleccion').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    aviso(e.message || String(e));
+  } finally { cargando(''); }
+});
+
+function clasificar(x, i) {
+  x.rank = i;
+  const det = detectarDiseno({ pubTypes: x.pubTypes || [], mesh: x.mesh || [], titulo: x.titulo, texto: x.resumen || '' });
+  x.disenoId = det.id;
+  x.disenoNombre = DISENOS[det.id].nombre;
+  x.nivel = niveles(det.id, detectarPregunta(det.id, x.resumen || '', x.titulo));
+}
+
+function ordenar(items, orden) {
+  if (orden === 'nivel') return [...items].sort((a, b) => (ORDEN_NIVEL[a.disenoId] ?? 99) - (ORDEN_NIVEL[b.disenoId] ?? 99) || a.rank - b.rank);
+  if (orden === 'anio') return [...items].sort((a, b) => (+b.anio || 0) - (+a.anio || 0));
+  return items;
+}
+
+function itemHTML(x) {
+  const clave = x.pmid || x.doi || x.titulo;
+  return `<li>
+    <div class="nv-mini j${esc(String(x.nivel.jbjs).replace(/[^IV].*/, ''))}" title="Nivel JBJS estimado">${esc(String(x.nivel.jbjs).split('-')[0])}</div>
+    <div class="grow">
+      <div class="name">${esc(x.titulo)}</div>
+      <div class="sub">${esc(x.autores)} · <em>${esc(x.revista)}</em> ${esc(x.anio)}</div>
+      <div class="sub"><span class="pill gris">${esc(DISENOS[x.disenoId].nombre)}</span> CEBM ${esc(x.nivel.cebm)}</div>
+    </div>
+    <div class="acciones">
+      ${x.pmid ? `<a class="btn sm" href="https://pubmed.ncbi.nlm.nih.gov/${esc(x.pmid)}/" target="_blank" rel="noopener">PubMed</a>` : x.doi ? `<a class="btn sm" href="https://doi.org/${esc(x.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
+      <button class="btn sm pri" ${x.col ? `data-col="${x.rank}"` : `data-an="${esc(clave)}"`}>Analizar</button>
+    </div></li>`;
+}
+
+async function analizarItem(x) {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  aviso('');
+  cargando('Buscando el artículo…');
+  try {
+    const art = await buscarArticulo(x.pmid || x.doi || x.titulo);
+    let texto = '';
+    if (art.pmcid && art.accesoAbierto) { cargando('Descargando texto completo (acceso abierto)…'); texto = await textoCompleto(art.pmcid).catch(() => ''); }
+    art.texto = texto;
+    iniciar(art, texto ? 'texto completo (Europe PMC, acceso abierto)' : 'título y resumen', null);
+  } catch {
+    // No está indexado: usar los datos del archivo exportado
+    const { col, rank, nivel, disenoId, disenoNombre, ...datos } = x;
+    iniciar({ ...datos, texto: '', mesh: datos.mesh || [], pubTypes: datos.pubTypes || [] }, datos.resumen ? 'título y resumen (del archivo importado)' : 'solo el título (del archivo importado)', null);
+    aviso('El artículo no se encontró en Europe PMC: se analizó con los datos del archivo. Para un análisis completo subí su PDF.', 'warn');
+  } finally { cargando(''); }
+}
+
+function renderColeccion() {
+  const el = $('#coleccion');
+  if (!COL) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const cuenta = {};
+  COL.items.forEach((x) => { const k = String(x.nivel.jbjs).replace(/[^IV].*/, '') || '—'; cuenta[k] = (cuenta[k] || 0) + 1; });
+  const orden = ['I', 'II', 'III', 'IV', 'V', '—'];
+  const total = COL.items.length;
+  const items = ordenar(COL.items.filter(FILTROS[COL.filtro][1]), COL.orden);
+  el.innerHTML = `
+    <h2>Colección de ResearchRabbit — ${esc(COL.nombre)}</h2>
+    <p class="sub">${total} artículos. Nivel de evidencia estimado según el tipo de publicación indexado; tocá “Analizar” para la lectura crítica de cada uno.</p>
+    <div class="mapa">${orden.filter((k) => cuenta[k]).map((k) => `<div class="j${k}" style="flex:${cuenta[k]}" title="Nivel ${k}: ${cuenta[k]}">${k === '—' ? 's/n' : k} · ${cuenta[k]}</div>`).join('')}</div>
+    <div class="row chips">
+      ${Object.entries(FILTROS).map(([k, [t, f]]) => `<button class="chip ${COL.filtro === k ? 'on' : ''}" data-cf="${k}">${t} (${COL.items.filter(f).length})</button>`).join('')}
+      <select class="i sm" id="col-orden"><option value="nivel" ${COL.orden === 'nivel' ? 'selected' : ''}>Ordenar por nivel de evidencia</option><option value="relevancia" ${COL.orden === 'relevancia' ? 'selected' : ''}>Orden del archivo</option><option value="anio" ${COL.orden === 'anio' ? 'selected' : ''}>Más recientes primero</option></select>
+    </div>
+    <ul class="list sim">${items.map(itemHTML).join('') || '<li class="sub">Sin artículos para este filtro.</li>'}</ul>
+    <div class="row" style="justify-content:flex-end;margin-top:10px">
+      <button class="btn sm" id="col-cerrar" type="button">Cerrar colección</button>
+      <button class="btn sm" id="col-bib" type="button">Exportar con niveles (BibTeX)</button>
+      <button class="btn sm pri" id="col-ris" type="button">Exportar con niveles (RIS)</button>
+    </div>`;
+  $$('#coleccion [data-cf]').forEach((b) => b.onclick = () => { COL.filtro = b.dataset.cf; renderColeccion(); });
+  $('#col-orden').onchange = (e) => { COL.orden = e.target.value; renderColeccion(); };
+  $('#col-cerrar').onclick = () => { COL = null; renderColeccion(); };
+  $('#col-ris').onclick = () => descargar(`${COL.nombre}-niveles.ris`, aRIS(ordenar(COL.items, 'nivel')), 'application/x-research-info-systems');
+  $('#col-bib').onclick = () => descargar(`${COL.nombre}-niveles.bib`, aBibTeX(ordenar(COL.items, 'nivel')), 'application/x-bibtex');
+  $$('[data-col]', el).forEach((b) => b.onclick = () => analizarItem(COL.items[+b.dataset.col]));
+}
+
+// Artículo analizado, con su clasificación y conclusión, listo para ResearchRabbit
+function articuloExportable() {
+  const a = E.articulo, nv = niveles(E.disenoId, E.pregunta);
+  const lcIA = E.ia?.resultado?.lectura_critica;
+  const sx = sintesis(E.lc.clave, E.lc.resp);
+  const nota = [lcIA?.veredicto && 'Lectura crítica: ' + lcIA.veredicto, E.lc.conclusion && 'Mi conclusión: ' + E.lc.conclusion].filter(Boolean).join(' | ');
+  return { ...a, nivel: nv, disenoNombre: DISENOS[E.disenoId].nombre, validez: sx.validez, nota };
+}
+const nombreArchivo = (s) => (s || 'articulo').normalize('NFD').replace(/[^\w\s-]/g, '').trim().split(/\s+/).slice(0, 6).join('-').toLowerCase();
 
 $('#form-url').addEventListener('submit', (ev) => {
   ev.preventDefault();
@@ -288,6 +401,7 @@ function renderLectura() {
 function render() {
   $('#resultado').classList.remove('hidden');
   renderFicha();
+  bindFicha();
   renderNivel();
   renderLectura();
   renderLista();
@@ -320,7 +434,14 @@ function renderFicha() {
       ${(a.pubTypes || []).filter((p) => !/journal article|research support|english abstract/i.test(p)).slice(0, 4).map((p) => `<span class="pill gris">${esc(p)}</span>`).join('')}
     </div>
     ${E.fuenteTexto === 'título y resumen' ? '<div class="alert warn" style="margin-top:10px">Solo se dispone del resumen: la evaluación de la guía de reporte será parcial. Para un análisis completo subí el PDF o pegá el texto completo.</div>' : ''}
+    <div class="row no-print" style="margin-top:10px"><span class="sub">Enviar a ResearchRabbit / Zotero:</span>
+      <button class="btn sm" id="exp-art-ris" type="button">RIS</button><button class="btn sm" id="exp-art-bib" type="button">BibTeX</button></div>
     ${a.resumen ? `<details class="resumen"><summary>Ver resumen</summary><p>${esc(a.resumen).replace(/\n/g, '<br>')}</p></details>` : ''}`;
+}
+
+function bindFicha() {
+  $('#exp-art-ris').onclick = () => descargar(nombreArchivo(E.articulo.titulo) + '.ris', aRIS([articuloExportable()]), 'application/x-research-info-systems');
+  $('#exp-art-bib').onclick = () => descargar(nombreArchivo(E.articulo.titulo) + '.bib', aBibTeX([articuloExportable()]), 'application/x-bibtex');
 }
 
 function renderNivel() {
@@ -654,7 +775,12 @@ function renderSimilares() {
           <button class="btn sm pri" data-an="${esc(x.pmid ? x.pmid : x.doi)}">Analizar</button>
         </div>
       </li>`).join('') || '<li class="sub">Sin resultados para este filtro.</li>'}</ul>
+    <div class="row no-print" style="justify-content:flex-end"><span class="sub">Exportar este artículo y los similares mostrados a ResearchRabbit:</span>
+      <button class="btn sm" id="sim-bib" type="button">BibTeX</button><button class="btn sm pri" id="sim-ris" type="button">RIS</button></div>
     <p class="sub">El nivel de cada resultado es una estimación según el tipo de publicación indexado; analizalo para confirmarlo.</p>`;
+  const lote = () => [articuloExportable(), ...items.slice(0, 40).map((x) => ({ ...x, disenoNombre: DISENOS[x.disenoId].nombre }))];
+  $('#sim-ris').onclick = () => descargar('similares-' + nombreArchivo(E.articulo.titulo) + '.ris', aRIS(lote()), 'application/x-research-info-systems');
+  $('#sim-bib').onclick = () => descargar('similares-' + nombreArchivo(E.articulo.titulo) + '.bib', aBibTeX(lote()), 'application/x-bibtex');
   $$('#similares .chip').forEach((b) => b.onclick = () => { E.filtro = b.dataset.f; renderSimilares(); });
   $('#orden').onchange = (e) => { E.orden = e.target.value; renderSimilares(); };
   $$('#similares [data-an]').forEach((b) => b.onclick = () => { $('#in-id').value = b.dataset.an; desdeIdentificador(b.dataset.an); window.scrollTo({ top: 0, behavior: 'smooth' }); });

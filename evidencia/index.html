@@ -81,6 +81,10 @@ select.est.cumple,.est-tag.cumple{color:var(--ok)}select.est.parcial,.est-tag.pa
 .est-tag{font-weight:700;font-size:14px}
 select.lc-si{color:var(--ok)}select.lc-no{color:var(--danger)}
 .origen{font-size:12px;color:var(--pri);margin-top:2px}
+.mapa{display:flex;height:30px;border-radius:8px;overflow:hidden;margin:10px 0;font-size:13px;font-weight:700;color:#fff}
+.mapa div{display:grid;place-items:center;min-width:44px;white-space:nowrap}
+.mapa [class="j—"]{background:#8a8494}
+.pasos{padding-left:20px}
 .g-gris{background:var(--gris2);color:var(--muted)}
 .alert ul{margin:4px 0 0;padding-left:20px}
 .grade-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
@@ -130,6 +134,7 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
       <button type="button" class="on" data-tab="tab-id">DOI / PMID / título</button>
       <button type="button" data-tab="tab-pdf">PDF (archivo o link)</button>
       <button type="button" data-tab="tab-texto">Pegar texto</button>
+      <button type="button" data-tab="tab-rr">ResearchRabbit</button>
     </div>
     <div class="tab" id="tab-id">
       <form class="row" id="form-id">
@@ -153,8 +158,22 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
       <textarea class="i" id="in-texto" placeholder="Pegá el texto completo del artículo (o al menos título y resumen)…"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn pri" id="btn-texto" type="button">Analizar texto</button></div>
     </div>
+    <div class="tab hidden" id="tab-rr">
+      <label class="drop">
+        <input type="file" id="in-col" accept=".ris,.bib,.bibtex,.csv,.txt" hidden>
+        <b>Importar una colección de ResearchRabbit</b><br><span class="sub">Archivo RIS, BibTeX o CSV</span>
+      </label>
+      <ol class="sub pasos">
+        <li>En <a href="https://app.researchrabbit.ai" target="_blank" rel="noopener">ResearchRabbit</a>, abrí la colección y exportala como RIS, BibTeX o CSV.</li>
+        <li>Importala acá: cada artículo se clasifica por diseño y nivel de evidencia, y podés hacer la lectura crítica de cualquiera.</li>
+        <li>Para devolver la clasificación a ResearchRabbit, usá “Exportar con niveles” e importá ese archivo en su biblioteca (los niveles quedan como palabras clave).</li>
+      </ol>
+      <p class="sub">También podés exportar a ResearchRabbit cada artículo analizado y sus similares (botones RIS / BibTeX), para seguir explorando sus redes de citas allí.</p>
+    </div>
     <div id="aviso" class="alert hidden"></div>
   </section>
+
+  <section class="card hidden" id="coleccion"></section>
 
   <div id="resultado" class="hidden">
     <section class="card" id="ficha"></section>

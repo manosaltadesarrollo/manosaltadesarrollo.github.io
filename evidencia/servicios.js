@@ -109,6 +109,29 @@ export async function buscarArticulo(entrada) {
   return mapEPMC(res[0]);
 }
 
+// Completa datos (tipo de publicación, MeSH, resumen) de una lista de
+// artículos importados, consultando Europe PMC por DOI o PMID en lotes.
+export async function enriquecer(items, onProgreso) {
+  const pend = items.filter((x) => x.doi || x.pmid);
+  for (let i = 0; i < pend.length; i += 15) {
+    const lote = pend.slice(i, i + 15);
+    const q = lote.map((x) => (x.pmid ? `EXT_ID:${x.pmid}` : `DOI:"${x.doi.replace(/"/g, '')}"`)).join(' OR ');
+    try {
+      const j = await getJSON(`${EPMC}/search?query=${encodeURIComponent(q)}&resultType=core&format=json&pageSize=50`);
+      for (const r of j.resultList?.result || []) {
+        const m = mapEPMC(r);
+        const x = lote.find((y) => (y.pmid && y.pmid === m.pmid) || (y.doi && m.doi && y.doi.toLowerCase() === m.doi.toLowerCase()));
+        if (!x) continue;
+        x.pubTypes = m.pubTypes; x.mesh = m.mesh;
+        x.pmid ||= m.pmid; x.pmcid ||= m.pmcid; x.doi ||= m.doi;
+        x.resumen ||= m.resumen; x.revista ||= m.revista; x.anio ||= m.anio; x.citas = m.citas;
+      }
+    } catch { /* se sigue con los datos del archivo */ }
+    onProgreso?.(Math.min(i + 15, pend.length), pend.length);
+  }
+  return items;
+}
+
 // Texto completo (solo artículos de acceso abierto en PubMed Central / Europe PMC)
 export async function textoCompleto(pmcid) {
   if (!pmcid) return '';
