@@ -1,7 +1,7 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261205j';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205j';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261205k';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205k';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
@@ -113,7 +113,7 @@ export function cuestionarioTexto(c, { conRespuestas = false, markdown = false, 
     });
     if (conRespuestas) {
       L.push(markdown ? '*Respuestas:*' : 'Respuestas:');
-      c.preguntas.forEach((p, i) => L.push(`${i + 1}. ${letraCorrecta(p[k])} — ${p[k].explicacion}`));
+      c.preguntas.forEach((p, i) => L.push(`${i + 1}. ${letraCorrecta(p[k])} — ${p[k].explicacion}${p[k].cita ? ` Fuente: «${p[k].cita}»` : ''}`));
       L.push('');
     }
   };

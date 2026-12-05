@@ -1,17 +1,17 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205j';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205j';
-import * as Biblio from './almacen.js?v=20261205j';
-import * as Acceso from './acceso.js?v=20261205j';
-import { generarPresentacion } from './presentacion.js?v=20261205j';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205j';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205j';
+} from './guias.js?v=20261205k';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205k';
+import * as Biblio from './almacen.js?v=20261205k';
+import * as Acceso from './acceso.js?v=20261205k';
+import { generarPresentacion } from './presentacion.js?v=20261205k';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205k';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205k';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261205j';
+} from './servicios.js?v=20261205k';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -675,6 +675,85 @@ function renderIA() {
 // Pretest y postest
 // ---------------------------------------------------------------------------
 let abortCuest = null;
+// ── De dónde sale cada pregunta: citas resaltadas en el texto del artículo ────
+// Normaliza para comparar (minúsculas, sin tildes, comillas y guiones unificados,
+// espacios colapsados, palabras cortadas con guion al final de línea unidas) y
+// guarda, para cada carácter normalizado, su posición en el texto original.
+function normalizarConMapa(t) {
+  let out = '';
+  const map = [];
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (/\s/.test(ch)) {
+      if (!out.length || out.endsWith(' ')) continue;
+      out += ' '; map.push(i); continue;
+    }
+    if (ch === '-' && /\p{L}/u.test(t[i - 1] || '') && /\s/.test(t[i + 1] || '')) {
+      let j = i + 1;
+      while (j < t.length && /\s/.test(t[j])) j++;
+      if (/\p{Ll}/u.test(t[j] || '')) { i = j - 1; continue; }
+    }
+    const n = ch.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+      .replace(/[“”«»„″]/g, '"').replace(/[‘’´`′]/g, "'").replace(/[‐-―−]/g, '-');
+    for (const c of n) { out += c; map.push(i); }
+  }
+  return { out, map };
+}
+const normalizarCita = (s) => normalizarConMapa(String(s || '').replace(/^[\s"“”«»'‘’]+|[\s"“”«»'‘’]+$/g, '')).out.trim();
+
+// Busca la cita en el texto: completa, o el tramo más largo antes de unos puntos
+// suspensivos, o sus primeras palabras. Devuelve [inicio, fin] en el texto original.
+function ubicarCita(N, cita) {
+  const c = normalizarCita(cita);
+  if (c.split(' ').length < 3) return null;
+  const rango = (i, len) => [N.map[i], N.map[i + len - 1] + 1];
+  let i = N.out.indexOf(c);
+  if (i >= 0) return rango(i, c.length);
+  const tramos = c.split(/\s*(?:\.\.\.|…|\[\.\.\.\])\s*/).filter((x) => x.split(' ').length >= 5).sort((a, b) => b.length - a.length);
+  for (const t of tramos) { i = N.out.indexOf(t); if (i >= 0) return rango(i, t.length); }
+  const pal = c.split(' ');
+  for (const n of [14, 10, 7]) {
+    if (pal.length <= n) continue;
+    const t = pal.slice(0, n).join(' ');
+    i = N.out.indexOf(t);
+    if (i >= 0) return rango(i, t.length);
+  }
+  return null;
+}
+
+function textoFuente(a) {
+  const res = a.resumen || a.resumenAprox || '';
+  return [res && 'RESUMEN\n' + res, a.texto && 'TEXTO COMPLETO\n' + a.texto].filter(Boolean).join('\n\n');
+}
+
+// Arma el texto con las citas resaltadas. Devuelve { html, ubicadas: Set de ids }.
+function textoResaltado(a, c) {
+  const texto = textoFuente(a);
+  if (!texto) return null;
+  const N = normalizarConMapa(texto);
+  const rangos = [];
+  c.preguntas.forEach((p, i) => ['pre', 'post'].forEach((k) => {
+    const r = p[k].cita && ubicarCita(N, p[k].cita);
+    if (r) rangos.push({ ini: r[0], fin: r[1], k, n: i + 1, id: `fuente-${k}-${i + 1}` });
+  }));
+  // segmentos con el conjunto de citas que los cubren (pueden superponerse)
+  const cortes = [...new Set([0, texto.length, ...rangos.flatMap((r) => [r.ini, r.fin])])].sort((x, y) => x - y);
+  let html = '';
+  const abiertas = new Set();
+  for (let j = 0; j < cortes.length - 1; j++) {
+    const a0 = cortes[j], a1 = cortes[j + 1];
+    const cubren = rangos.filter((r) => r.ini <= a0 && r.fin >= a1);
+    const trozo = esc(texto.slice(a0, a1));
+    if (!cubren.length) { html += trozo; continue; }
+    const pre = cubren.some((r) => r.k === 'pre'), post = cubren.some((r) => r.k === 'post');
+    const ids = cubren.filter((r) => r.ini === a0 && !abiertas.has(r.id));
+    ids.forEach((r) => abiertas.add(r.id));
+    const etiquetas = ids.map((r) => `<span class="fancla" id="${r.id}"></span><sup class="fet ${r.k}">${r.k === 'pre' ? 'Pre' : 'Post'} ${r.n}</sup>`).join('');
+    html += `<mark class="fuente ${pre && post ? 'ambos' : pre ? 'pre' : 'post'}">${etiquetas}${trozo}</mark>`;
+  }
+  return { html, ubicadas: new Set(rangos.map((r) => r.id)) };
+}
+
 const LS_NIVEL = 'evidencia.cuest.nivel';
 const nivelCuest = () => (NIVELES_CUESTIONARIO[localStorage.getItem(LS_NIVEL)] ? localStorage.getItem(LS_NIVEL) : 'basico');
 const selectorNivel = () => `<label class="f nivel-cuest"><span>Dificultad (según el público)</span><select class="i" id="cuest-nivel">${Object.entries(NIVELES_CUESTIONARIO).map(([k, v]) => `<option value="${k}"${k === nivelCuest() ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
@@ -696,9 +775,10 @@ function renderCuestionario() {
     return;
   }
   const ver = el.dataset.ver === '1';
-  const bloque = (k, titulo) => `<div><h3>${titulo}</h3><ol class="cuest">${c.preguntas.map((p) => {
+  const TR = textoResaltado(E.articulo, c);
+  const bloque = (k, titulo) => `<div><h3>${titulo}</h3><ol class="cuest">${c.preguntas.map((p, i) => {
     const q = p[k];
-    return `<li><div class="cq">${q.vf ? '<span class="pill">V o F</span> ' : ''}${esc(q.enunciado)}</div><ol class="cop${q.vf ? ' vf' : ''}" type="A">${q.opciones.map((o, j) => `<li class="${ver && j === q.correcta ? 'ok' : ''}">${esc(o)}</li>`).join('')}</ol>${ver ? `<div class="sub cexp"><b>${esc(letraCorrecta(q))}.</b> ${esc(q.explicacion)}</div>` : ''}</li>`;
+    return `<li><div class="cq">${q.vf ? '<span class="pill">V o F</span> ' : ''}${esc(q.enunciado)}</div><ol class="cop${q.vf ? ' vf' : ''}" type="A">${q.opciones.map((o, j) => `<li class="${ver && j === q.correcta ? 'ok' : ''}">${esc(o)}</li>`).join('')}</ol>${ver ? `<div class="sub cexp"><b>${esc(letraCorrecta(q))}.</b> ${esc(q.explicacion)}</div>` : ''}${TR?.ubicadas.has(`fuente-${k}-${i + 1}`) ? `<button type="button" class="vfuente ${k}" data-fuente="fuente-${k}-${i + 1}">📍 Ver en el texto</button>` : q.cita && ver ? `<div class="sub cexp">Fuente: «${esc(q.cita)}»</div>` : ''}</li>`;
   }).join('')}</ol></div>`;
   el.innerHTML = intro + `<div class="row no-print" style="margin-bottom:6px">
       <label class="row sub" style="gap:6px"><input type="checkbox" id="cuest-ver" ${ver ? 'checked' : ''}> Mostrar respuestas</label>
@@ -710,8 +790,20 @@ function renderCuestionario() {
       <button class="btn sm" id="btn-cuest-otra" type="button">Volver a generar</button>
     </div>
     <div class="row no-print" style="margin-top:8px;align-items:flex-end">${selectorNivel()}<span class="sub">Nivel de estas preguntas: <b>${esc(NIVELES_CUESTIONARIO[c.nivel || 'basico'] || '')}</b>. Para cambiarlo, elegí otro y tocá “Volver a generar”.</span></div>
+    ${TR ? `<details class="fuentes"${el.dataset.fuentes === '1' ? ' open' : ''}><summary>Texto del artículo con las fuentes de las preguntas resaltadas (${TR.ubicadas.size} de ${c.preguntas.length * 2})</summary>
+      <p class="sub"><mark class="fuente pre">Amarillo: pretest</mark> <mark class="fuente post">Verde: postest</mark> <mark class="fuente ambos">las dos</mark>. Tocá “📍 Ver en el texto” en una pregunta para ir a su frase. Si una pregunta no tiene marca, su cita no se encontró textual en el texto (con “Mostrar respuestas” ves la cita).</p>
+      <div class="textofuente">${TR.html}</div></details>` : c.preguntas.some((p) => p.pre.cita) ? '<p class="sub">No hay texto del artículo guardado para resaltar las fuentes; con “Mostrar respuestas” ves la cita de cada pregunta.</p>' : ''}
     <div class="meet no-print" id="meet"></div>
     <p class="sub">Cada pregunta del postest evalúa el mismo tema que la del pretest con otra redacción, para comparar cuánto se aprendió. Revisá las preguntas antes de usarlas.</p>`;
+  const det = $('details.fuentes', el);
+  if (det) det.ontoggle = () => { el.dataset.fuentes = det.open ? '1' : ''; };
+  $$('[data-fuente]', el).forEach((b) => b.onclick = () => {
+    det.open = true; el.dataset.fuentes = '1';
+    const m = document.getElementById(b.dataset.fuente)?.closest('mark');
+    if (!m) return;
+    m.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    m.classList.remove('destello'); void m.offsetWidth; m.classList.add('destello');
+  });
   $('#cuest-ver').onchange = (e) => { el.dataset.ver = e.target.checked ? '1' : ''; renderCuestionario(); };
   const copiar = async (conRespuestas) => {
     try { await navigator.clipboard.writeText(cuestionarioTexto(c, { conRespuestas })); aviso('Preguntas copiadas al portapapeles.', 'ok'); setTimeout(() => aviso(''), 2500); }

@@ -386,7 +386,7 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
 // ---------------------------------------------------------------------------
 // Pretest y postest: 5 pares de preguntas de opción múltiple sobre el artículo
 // ---------------------------------------------------------------------------
-const PREG = obj({ enunciado: s, opciones: arr(s), correcta: { type: 'integer', description: 'Número de la opción correcta (1 a 4; en verdadero o falso: 1 = Verdadero, 2 = Falso)' }, explicacion: s });
+const PREG = obj({ enunciado: s, opciones: arr(s), correcta: { type: 'integer', description: 'Número de la opción correcta (1 a 4; en verdadero o falso: 1 = Verdadero, 2 = Falso)' }, explicacion: s, cita: s });
 export const ESQUEMA_CUESTIONARIO = obj({ preguntas: arr(obj({ tema: s, tipo: cat('tipo'), pre: PREG, post: PREG })) });
 
 // Nivel de dificultad del pretest y postest según el público del ateneo.
@@ -434,7 +434,8 @@ Tipos ("tipo", el mismo para la pre y la post de cada par):
 Reglas generales:
 - "correcta" es el número de la opción correcta (en verdadero o falso: 1 = Verdadero, 2 = Falso).
 - Basate solo en el artículo y en el análisis provisto; no inventes datos.
-- Español rioplatense neutro, claro.`;
+- "cita": la frase del artículo de donde sale la respuesta correcta, COPIADA TEXTUALMENTE del resumen o del texto completo provistos: entre 8 y 35 palabras seguidas, en el idioma original (aunque sea inglés), sin traducir, sin cambiar ni agregar palabras, sin comillas y sin puntos suspensivos. Si la respuesta surge del análisis y no de una frase concreta (p. ej. el nivel de evidencia), copiá la frase del artículo que describe el diseño o los métodos. Si no tenés el texto del artículo, dejala vacía.
+- Español rioplatense neutro, claro (salvo la cita, que va en el idioma original).`;
 
 export async function generarCuestionario({ apiKey, modelo, articulo, analisis, nivel = 'basico', signal }) {
   if (!PUBLICO[nivel]) nivel = 'basico';
@@ -452,7 +453,7 @@ export async function generarCuestionario({ apiKey, modelo, articulo, analisis, 
     system: sistemaCuestionario(nivel),
     output_config: sinFormato ? { effort: 'medium' } : { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA_CUESTIONARIO } },
     messages: [{ role: 'user', content: `<articulo>\nTítulo: ${articulo.titulo || ''}\n${articulo.autores ? 'Autores: ' + articulo.autores + '\n' : ''}${articulo.revista ? 'Revista: ' + articulo.revista + ' ' + (articulo.anio || '') + '\n' : ''}` +
-      (articulo.resumen ? `\nResumen:\n${articulo.resumen}\n` : '') + (texto ? `\nTexto completo:\n${texto}\n` : '') + '</articulo>\n\n' +
+      (articulo.resumen || articulo.resumenAprox ? `\nResumen:\n${articulo.resumen || articulo.resumenAprox}\n` : '') + (texto ? `\nTexto completo:\n${texto}\n` : '') + '</articulo>\n\n' +
       `<analisis_critico>\n${JSON.stringify(contexto)}\n</analisis_critico>\n\nArmá el pretest y el postest.` +
       (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido (sin texto antes ni después) con esta estructura:\n' + JSON.stringify(formaDe(ESQUEMA_CUESTIONARIO)) : '') }],
   });
@@ -475,12 +476,12 @@ export async function generarCuestionario({ apiKey, modelo, articulo, analisis, 
       // la correcta según el texto de la opción elegida, si el modelo la escribió
       const elegida = limpias[Math.min(Math.max(q.correcta, 1), limpias.length || 1) - 1] || '';
       const falso = /^f/i.test(elegida) || (!elegida && q.correcta === 2);
-      return { enunciado: q.enunciado, opciones: ['Verdadero', 'Falso'], correcta: falso ? 1 : 0, explicacion: q.explicacion, vf: true };
+      return { enunciado: q.enunciado, opciones: ['Verdadero', 'Falso'], correcta: falso ? 1 : 0, explicacion: q.explicacion, cita: q.cita, vf: true };
     }
     const ops = limpias.slice(0, 4);
     const ok = Math.min(Math.max(q.correcta, 1), ops.length) - 1;
     const orden = ops.map((_, i) => i).sort(() => Math.random() - 0.5);
-    return { enunciado: q.enunciado, opciones: orden.map((i) => ops[i]), correcta: orden.indexOf(ok), explicacion: q.explicacion };
+    return { enunciado: q.enunciado, opciones: orden.map((i) => ops[i]), correcta: orden.indexOf(ok), explicacion: q.explicacion, cita: q.cita };
   };
   const esVF = (p) => p.tipo === 'verdadero_falso' || (p.pre.opciones.length === 2 && /^v/i.test(p.pre.opciones[0] || ''));
   const preguntas = j.preguntas.filter((p) => esVF(p) || (p.pre.opciones.length >= 2 && p.post.opciones.length >= 2)).slice(0, 5)
