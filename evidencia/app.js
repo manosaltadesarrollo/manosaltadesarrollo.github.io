@@ -1,17 +1,17 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205g';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta } from './exportar.js?v=20261205g';
-import * as Biblio from './almacen.js?v=20261205g';
-import * as Acceso from './acceso.js?v=20261205g';
-import { generarPresentacion } from './presentacion.js?v=20261205g';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205g';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205g';
+} from './guias.js?v=20261205h';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptFormularios } from './exportar.js?v=20261205h';
+import * as Biblio from './almacen.js?v=20261205h';
+import * as Acceso from './acceso.js?v=20261205h';
+import { generarPresentacion } from './presentacion.js?v=20261205h';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205h';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205h';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, mensajeError,
-} from './servicios.js?v=20261205g';
+} from './servicios.js?v=20261205h';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -704,6 +704,19 @@ function renderCuestionario() {
       <button class="btn" id="btn-cuest-copiar-r" type="button">Copiar con respuestas</button>
       <button class="btn sm" id="btn-cuest-otra" type="button">Volver a generar</button>
     </div>
+    <div class="meet no-print">
+      <h3>Para el ateneo por Google Meet</h3>
+      <p class="sub">Crea dos formularios de Google (pretest y postest) en modo cuestionario, con las respuestas correctas y el puntaje, y una hoja de cálculo que compara a cada participante. Se hace una vez por ateneo, mejor desde la computadora.</p>
+      <button class="btn pri" id="btn-cuest-forms" type="button">Copiar código para crear los formularios</button>
+      <ol class="pasos">
+        <li>Tocá el botón de arriba: copia un código con tus preguntas.</li>
+        <li>Abrí <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> con tu cuenta de Google (se abre un proyecto nuevo).</li>
+        <li>Borrá lo que aparece en el editor, pegá el código y tocá <b>Ejecutar</b>.</li>
+        <li>La primera vez Google pide permiso: <b>Revisar permisos</b> → tu cuenta → <b>Configuración avanzada</b> → <b>Ir a…</b> → <b>Permitir</b>. Es tu propio código: le da permiso para crear formularios y hojas en tu Drive.</li>
+        <li>Abajo, en el <b>Registro de ejecución</b>, aparecen los dos enlaces (forms.gle/…) para pegar en el chat de Meet. También quedan en la hoja “Respuestas pretest y postest” de tu Drive.</li>
+      </ol>
+      <p class="sub">Durante el ateneo: pegá el enlace del pretest al comienzo y el del postest al final. En cada formulario, la pestaña <b>Respuestas</b> muestra los gráficos en vivo para compartir pantalla. La hoja <b>Comparación</b> calcula la nota de cada uno y la mejora promedio. Si no querés que vean las respuestas correctas del pretest al enviarlo: en ese formulario, <b>Configuración → Cuestionarios</b> → desmarcá “Respuestas correctas”.</p>
+    </div>
     <p class="sub">Cada pregunta del postest evalúa el mismo tema que la del pretest con otra redacción, para comparar cuánto se aprendió. Revisá las preguntas antes de usarlas.</p>`;
   $('#cuest-ver').onchange = (e) => { el.dataset.ver = e.target.checked ? '1' : ''; renderCuestionario(); };
   const copiar = async (conRespuestas) => {
@@ -712,6 +725,11 @@ function renderCuestionario() {
   };
   $('#btn-cuest-copiar').onclick = () => copiar(false);
   $('#btn-cuest-copiar-r').onclick = () => copiar(true);
+  $('#btn-cuest-forms').onclick = async () => {
+    const codigo = scriptFormularios(c, E.articulo.titulo);
+    try { await navigator.clipboard.writeText(codigo); aviso('Código copiado. Pegalo en script.google.com y tocá Ejecutar.', 'ok'); setTimeout(() => aviso(''), 4000); }
+    catch { descargar('formularios-pretest-postest.gs.txt', codigo, 'text/plain'); aviso('No se pudo copiar: descargué el código en un archivo de texto para que lo abras y lo copies.', 'warn'); }
+  };
   $('#btn-cuest-otra').onclick = () => { if (confirm('¿Reemplazar estas preguntas por otras nuevas?')) { E.cuestionario = null; renderCuestionario(); correrCuestionario(); } };
 }
 
