@@ -205,27 +205,38 @@ export async function buscarPubMed(consulta, max = 40) {
 // ---------------------------------------------------------------------------
 // Claude
 // ---------------------------------------------------------------------------
-const JUICIO = ['bajo', 'algunas_preocupaciones', 'alto', 'critico', 'no_determinable'];
+// Valores permitidos de los campos categóricos. No se declaran como "enum" en el
+// esquema (eso hace que la API rechace la gramática por tamaño): se indican en la
+// descripción y se normalizan al recibir la respuesta.
+const VALORES = {
+  tipo_pregunta: ['tratamiento', 'diagnostico', 'pronostico', 'dano_etiologia', 'economico', 'cualitativo', 'otro'],
+  diseno_id: ['sr_ma_rct', 'sr', 'rct', 'nonrand_trial', 'cohort_prosp', 'cohort_retro', 'case_control', 'cross_sectional', 'diag_accuracy', 'prognostic_model', 'case_series', 'case_report', 'guideline', 'econ', 'qualitative', 'narrative_review', 'animal', 'expert_opinion', 'protocol', 'qi'],
+  estado: ['cumple', 'parcial', 'no_cumple', 'no_aplica', 'no_determinable'],
+  juicio: ['bajo', 'algunas_preocupaciones', 'alto', 'critico', 'no_determinable'],
+  certeza_inicial: ['alta', 'baja', 'no_aplica'],
+  certeza_final: ['alta', 'moderada', 'baja', 'muy_baja', 'no_aplica'],
+  efecto: ['baja_uno', 'baja_dos', 'sube_uno', 'sube_dos', 'sin_cambio'],
+  plantilla: ['ensayo', 'revision', 'cohorte', 'casos_controles', 'diagnostico', 'serie', 'prediccion', 'cualitativo', 'economico', 'guia', 'opinion', 'preclinico'],
+  respuesta: ['si', 'no', 'no_se'],
+  validez: ['alta', 'moderada', 'baja', 'comprometida'],
+};
 const s = { type: 'string' };
+const cat = (k) => ({ type: 'string', description: 'Uno de: ' + VALORES[k].join(', ') });
 const obj = (props) => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });
 const arr = (items) => ({ type: 'array', items });
 
 export const ESQUEMA = obj({
   resumen: s,
   pico: obj({ poblacion: s, intervencion_exposicion: s, comparador: s, desenlaces: s }),
-  tipo_pregunta: { type: 'string', enum: ['tratamiento', 'diagnostico', 'pronostico', 'dano_etiologia', 'economico', 'cualitativo', 'otro'] },
+  tipo_pregunta: cat('tipo_pregunta'),
   diseno: s,
-  diseno_id: { type: 'string', enum: ['sr_ma_rct', 'sr', 'rct', 'nonrand_trial', 'cohort_prosp', 'cohort_retro', 'case_control', 'cross_sectional', 'diag_accuracy', 'prognostic_model', 'case_series', 'case_report', 'guideline', 'econ', 'qualitative', 'narrative_review', 'animal', 'expert_opinion', 'protocol', 'qi'] },
+  diseno_id: cat('diseno_id'),
   nivel_cebm: obj({ nivel: s, justificacion: s }),
   nivel_jbjs: obj({ nivel: s, tipo: s, justificacion: s }),
   guia_reporte: obj({ nombre: s, motivo: s }),
-  checklist: arr(obj({ seccion: s, item: s, estado: { type: 'string', enum: ['cumple', 'parcial', 'no_cumple', 'no_aplica', 'no_determinable'] }, evidencia: s, comentario: s })),
-  riesgo_sesgo: obj({ herramienta: s, global: { type: 'string', enum: JUICIO }, dominios: arr(obj({ dominio: s, juicio: { type: 'string', enum: JUICIO }, justificacion: s })) }),
-  grade: obj({
-    certeza_inicial: { type: 'string', enum: ['alta', 'baja', 'no_aplica'] },
-    certeza_final: { type: 'string', enum: ['alta', 'moderada', 'baja', 'muy_baja', 'no_aplica'] },
-    factores: arr(obj({ factor: s, efecto: { type: 'string', enum: ['baja_uno', 'baja_dos', 'sube_uno', 'sube_dos', 'sin_cambio'] }, justificacion: s })),
-  }),
+  checklist: arr(obj({ seccion: s, item: s, estado: cat('estado'), evidencia: s, comentario: s })),
+  riesgo_sesgo: obj({ herramienta: s, global: cat('juicio'), dominios: arr(obj({ dominio: s, juicio: cat('juicio'), justificacion: s })) }),
+  grade: obj({ certeza_inicial: cat('certeza_inicial'), certeza_final: cat('certeza_final'), factores: arr(obj({ factor: s, efecto: cat('efecto'), justificacion: s })) }),
   resultados_clave: arr(obj({ desenlace: s, resultado: s, interpretacion: s })),
   estadistica: s,
   fortalezas: arr(s),
@@ -234,16 +245,42 @@ export const ESQUEMA = obj({
   aplicabilidad_clinica: s,
   conclusion: s,
   lectura_critica: obj({
-    plantilla: { type: 'string', enum: ['ensayo', 'revision', 'cohorte', 'casos_controles', 'diagnostico', 'serie', 'prediccion', 'cualitativo', 'economico', 'guia', 'opinion', 'preclinico'] },
-    respuestas: arr(obj({ numero: { type: 'integer' }, respuesta: { type: 'string', enum: ['si', 'no', 'no_se'] }, justificacion: s })),
-    validez: { type: 'string', enum: ['alta', 'moderada', 'baja', 'comprometida'] },
-    importancia_resultados: s,
-    aplicabilidad: s,
-    veredicto: s,
+    plantilla: cat('plantilla'),
+    respuestas: arr(obj({ numero: { type: 'integer' }, respuesta: cat('respuesta'), justificacion: s })),
+    validez: cat('validez'), importancia_resultados: s, aplicabilidad: s, veredicto: s,
   }),
   consulta_pubmed: s,
   terminos_mesh: arr(s),
 });
+
+// Ejemplo de la forma del JSON, para pedirlo por instrucciones si la API no acepta el esquema.
+function formaDe(sch) {
+  if (sch.type === 'object') return Object.fromEntries(Object.entries(sch.properties).map(([k, v]) => [k, formaDe(v)]));
+  if (sch.type === 'array') return [formaDe(sch.items)];
+  if (sch.type === 'integer') return 0;
+  return sch.description ? `<${sch.description}>` : '<texto>';
+}
+
+// Ajusta la respuesta al esquema: valores categóricos válidos y campos completos.
+const clave = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+function normalizar(sch, v, k) {
+  if (sch.type === 'object') { const o = v && typeof v === 'object' && !Array.isArray(v) ? v : {}; return Object.fromEntries(Object.entries(sch.properties).map(([p, sp]) => [p, normalizar(sp, o[p], p)])); }
+  if (sch.type === 'array') return Array.isArray(v) ? v.map((x) => normalizar(sch.items, x, k)) : [];
+  if (sch.type === 'integer') return Number.parseInt(v, 10) || 0;
+  if (sch.description) {
+    const lista = VALORES[{ global: 'juicio' }[k] || k] || [];
+    const c = clave(v);
+    return lista.includes(c) ? c : lista.find((x) => c.startsWith(x) || x.startsWith(c)) || (lista.includes('no_determinable') ? 'no_determinable' : lista.includes('no_se') ? 'no_se' : lista.at(-1) || c);
+  }
+  return v == null ? '' : String(v);
+}
+function extraerJSON(texto) {
+  const t = texto.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '');
+  try { return JSON.parse(t); } catch { /* buscar el objeto */ }
+  const i = t.indexOf('{'), j = t.lastIndexOf('}');
+  if (i < 0 || j <= i) throw new Error('La respuesta del modelo no tuvo el formato esperado. Probá de nuevo.');
+  return JSON.parse(t.slice(i, j + 1));
+}
 
 const SISTEMA = `Sos un metodólogo experto en medicina basada en la evidencia y en lectura crítica de artículos científicos, con especial conocimiento de cirugía de mano, ortopedia y traumatología. Analizás artículos para médicos especialistas.
 
@@ -286,7 +323,7 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
       `<plantilla clave="${k}" nombre="${pl.nombre}">\n` + pl.preguntas.map((p, i) => `${i + 1}. [${p.bloque}] ${p.texto}`).join('\n') + '\n</plantilla>').join('\n') +
       `\n</plantillas_lectura_critica>\nLa detección automática sugiere la plantilla "${plantillaSugerida}"; usá la que corresponda al diseño que identifiques.\n`
     : '';
-  const armar = (usarUrl) => {
+  const armar = (usarUrl, sinFormato = false) => {
     const alcance = pdfBase64 ? 'Se adjunta el PDF completo del artículo.'
       : usarUrl ? 'Se adjunta el PDF completo del artículo (descargado desde su enlace).'
       : articulo.texto ? 'Se provee el texto completo del artículo.'
@@ -298,17 +335,19 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
       (articulo.resumen ? `\n<resumen>\n${articulo.resumen}\n</resumen>\n` : '') +
       (!pdfBase64 && !usarUrl && articulo.texto ? `\n<texto_completo>\n${articulo.texto}\n</texto_completo>\n` : '') +
       plantilla +
-      '\nHacé la lectura crítica de este artículo y devolvé el resultado en el formato JSON solicitado.' });
+      '\nHacé la lectura crítica de este artículo y devolvé el resultado en el formato JSON solicitado.' +
+      (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido (sin texto antes ni después, sin bloques de código) con exactamente esta estructura; donde dice "Uno de:" usá uno de esos valores literales:\n' + JSON.stringify(formaDe(ESQUEMA)) : '') });
     return {
       model: modelo || 'claude-opus-5-5',
       max_tokens: 32000,
       system: SISTEMA,
-      output_config: { effort: 'high', format: { type: 'json_schema', schema: ESQUEMA } },
+      output_config: sinFormato ? { effort: 'high' } : { effort: 'high', format: { type: 'json_schema', schema: ESQUEMA } },
       messages: [{ role: 'user', content }],
     };
   };
   // Si ya hay texto completo local, no hace falta que Claude descargue el PDF.
   let usarUrl = !pdfBase64 && !!articulo.pdfUrl && !articulo.texto;
+  let sinFormato = false;
   let base = armar(usarUrl);
 
   const correr = async (conFallback) => {
@@ -320,17 +359,19 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
   };
 
   let msg, conFallback = true, pdfNoAccesible = false;
-  for (let intento = 0; intento < 3 && !msg; intento++) {
+  for (let intento = 0; intento < 4 && !msg; intento++) {
     try {
       msg = await correr(conFallback);
     } catch (e) {
       if (!(e instanceof Anthropic.BadRequestError)) throw e;
       // Si la cuenta o la plataforma no aceptan el parámetro de respaldo, repetir sin él.
       if (conFallback && /fallback/i.test(e.message)) { conFallback = false; continue; }
+      // Si la API no acepta el esquema de salida estructurada, pedir el JSON por instrucciones.
+      if (!sinFormato && /grammar|schema|json_schema|output_config|format/i.test(e.message)) { sinFormato = true; base = armar(usarUrl, true); continue; }
       // Si no se pudo descargar el PDF del enlace, seguir con el texto disponible.
       if (usarUrl) {
         if (!articulo.resumen && !articulo.texto) throw new Error('No se pudo descargar el PDF desde el enlace (puede requerir suscripción o inicio de sesión). Descargalo y subilo como archivo.');
-        usarUrl = false; pdfNoAccesible = true; base = armar(false); continue;
+        usarUrl = false; pdfNoAccesible = true; base = armar(false, sinFormato); continue;
       }
       throw e;
     }
@@ -338,7 +379,7 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
   if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó analizar este contenido.' + (msg.stop_details?.explanation ? ' ' + msg.stop_details.explanation : ''));
   if (msg.stop_reason === 'max_tokens') throw new Error('La respuesta se cortó por longitud. Probá de nuevo o con un texto más corto.');
   const texto = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-  return { resultado: JSON.parse(texto), modelo: msg.model, uso: msg.usage, pdfNoAccesible, leyoPdf: !!pdfBase64 || usarUrl };
+  return { resultado: normalizar(ESQUEMA, extraerJSON(texto)), modelo: msg.model, uso: msg.usage, pdfNoAccesible, leyoPdf: !!pdfBase64 || usarUrl };
 }
 
 export function mensajeError(e) {
