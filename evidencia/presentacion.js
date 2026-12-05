@@ -34,7 +34,7 @@ const MARCA = {
   flecha: ['flecha.png', 311 / 384], mano: ['mano.png', 200 / 357], movimiento: ['movimiento.png', 385 / 362],
 };
 // Si se completa instagram (p. ej. '@usuario'), aparece en la diapositiva de cierre.
-const CONTACTO = { web: 'cirugiademanosalta.com', whatsapp: '+54 9 387 551-5111', mail: 'cirugiademanosalta@gmail.com', instagram: '' };
+const CONTACTO = { web: 'cirugiademanosalta.com', whatsapp: '+54 9 387 551-5111', mail: 'cirugiademanosalta@gmail.com', instagram: '@drjuarezcesca' };
 async function cargarImagen(ruta) {
   try {
     const r = await fetch(new URL(ruta, import.meta.url));
