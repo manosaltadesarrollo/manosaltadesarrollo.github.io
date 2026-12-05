@@ -389,9 +389,37 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
 const PREG = obj({ enunciado: s, opciones: arr(s), correcta: { type: 'integer', description: 'Número de la opción correcta (1 a 4; en verdadero o falso: 1 = Verdadero, 2 = Falso)' }, explicacion: s });
 export const ESQUEMA_CUESTIONARIO = obj({ preguntas: arr(obj({ tema: s, tipo: cat('tipo'), pre: PREG, post: PREG })) });
 
-const SISTEMA_CUESTIONARIO = `Sos docente de medicina basada en la evidencia y cirugía de mano. Preparás un pretest y un postest breves para un ateneo o journal club sobre un artículo científico, dirigido a residentes de cirugía de mano, ortopedia y traumatología.
+// Nivel de dificultad del pretest y postest según el público del ateneo.
+export const NIVELES_CUESTIONARIO = {
+  basico: 'Básico · residentes de traumatología general',
+  intermedio: 'Intermedio · residentes avanzados o fellows de mano',
+  avanzado: 'Avanzado · especialistas en cirugía de mano',
+};
+const PUBLICO = {
+  basico: `PÚBLICO Y DIFICULTAD: nivel BÁSICO. Residentes de ortopedia y traumatología general, NO especialistas en mano: conocen la anatomía y la patología traumatológica general, pero no la terminología ni las técnicas propias de la cirugía de mano, y tienen nociones básicas de lectura crítica.
+- Si usás un término propio de la mano (p. ej. TFCC, varianza cubital, ángulo de Viegas, Eaton-Littler, DASH/PRWE), explicalo entre paréntesis en pocas palabras, o evitalo si no es necesario.
+- Preguntá por conceptos generales de evidencia: qué tipo de estudio es, si es de nivel alto o bajo, si el resultado fue significativo o no y a favor de qué, qué limita las conclusiones, si alcanza para cambiar la práctica.
+- Una sola idea por pregunta, lenguaje directo, sin dobles negaciones ni trampas. Distractores claramente equivocados para quien entendió el concepto.
+- Enunciados de hasta 25 palabras; opciones de hasta 10 palabras. Sin cálculos ni números para recordar.
+- "explicacion": 1-2 frases simples, como se lo explicarías a un residente de primer o segundo año.`,
+  intermedio: `PÚBLICO Y DIFICULTAD: nivel INTERMEDIO. Residentes avanzados de ortopedia y traumatología o fellows de cirugía de mano: manejan la terminología de mano y los conceptos de lectura crítica (IC 95 %, OR/RR, sesgos principales, niveles de evidencia).
+- Podés usar terminología de mano sin explicarla.
+- Preguntá por la interpretación: qué significa el IC o el OR reportado, qué sesgo concreto afecta al estudio, por qué tiene ese nivel de evidencia, a qué pacientes se aplica.
+- Distractores plausibles (errores frecuentes de interpretación), sin trampas ni dobles negaciones.
+- Enunciados de hasta 30 palabras; opciones de hasta 12 palabras. Sin cálculos.
+- "explicacion": 1-2 frases que justifican la respuesta con el dato del artículo.`,
+  avanzado: `PÚBLICO Y DIFICULTAD: nivel AVANZADO. Especialistas en cirugía de mano con buena formación en medicina basada en la evidencia.
+- Usá terminología técnica de mano y de metodología sin explicarla.
+- Preguntá por detalles finos: sesgos específicos del diseño, diferencia mínima clínicamente importante, certeza GRADE, potencia, análisis por intención de tratar, comparación con la evidencia previa, aplicabilidad a subgrupos.
+- Distractores plausibles y cercanos a la respuesta correcta (sin trampas ni dobles negaciones).
+- Enunciados de hasta 40 palabras; opciones de hasta 15 palabras. Podés incluir los datos numéricos del artículo en el enunciado.
+- "explicacion": 1-3 frases con el dato del artículo y el razonamiento.`,
+};
+const sistemaCuestionario = (nivel) => `Sos docente de medicina basada en la evidencia, ortopedia y cirugía de mano. Preparás un pretest y un postest breves para un ateneo o journal club sobre un artículo científico.
 
-Armá exactamente 5 pares de preguntas. Cada par evalúa el mismo concepto ("tema"): la pregunta "pre" se toma antes de presentar el artículo y la "post" después; la del postest evalúa el mismo concepto con otra redacción, de modo que no se responda de memoria.
+${PUBLICO[nivel] || PUBLICO.basico}
+
+Armá exactamente 5 pares de preguntas. Cada par evalúa el mismo concepto ("tema"): la pregunta "pre" se toma antes de presentar el artículo y la "post" después; la del postest evalúa el mismo concepto con otra redacción, de modo que no se responda de memoria. La pre y la post de cada par tienen la misma dificultad.
 Temas, uno por par y en este orden:
 1. Qué pregunta o qué diseño tiene el estudio.
 2. Su nivel de evidencia.
@@ -401,19 +429,15 @@ Temas, uno por par y en este orden:
 
 Tipos ("tipo", el mismo para la pre y la post de cada par):
 - "verdadero_falso" en 2 o 3 de los 5 pares: el enunciado es una afirmación corta y las opciones son exactamente ["Verdadero", "Falso"]. Repartí: que no todas sean verdaderas ni todas falsas.
-- "multiple" en el resto: 4 opciones, una sola correcta.
+- "multiple" en el resto: 4 opciones, una sola correcta, sin letra ni número al comienzo. Nada de "todas las anteriores" ni "ninguna de las anteriores".
 
-Las preguntas tienen que ser SIMPLES:
-- Una sola idea por pregunta, lenguaje directo, sin dobles negaciones ni trampas.
-- Enunciados de hasta 25 palabras; opciones de hasta 10 palabras, sin letra ni número al comienzo.
-- Sin cálculos ni datos numéricos difíciles de recordar; preguntá por conceptos (p. ej., "el resultado fue a favor de…", "el IC incluye el 1, entonces…").
-- Distractores claramente distintos de la respuesta correcta. Nada de "todas las anteriores" ni "ninguna de las anteriores".
+Reglas generales:
 - "correcta" es el número de la opción correcta (en verdadero o falso: 1 = Verdadero, 2 = Falso).
-- "explicacion": 1-2 frases simples que justifican la respuesta con el dato del artículo.
 - Basate solo en el artículo y en el análisis provisto; no inventes datos.
 - Español rioplatense neutro, claro.`;
 
-export async function generarCuestionario({ apiKey, modelo, articulo, analisis, signal }) {
+export async function generarCuestionario({ apiKey, modelo, articulo, analisis, nivel = 'basico', signal }) {
+  if (!PUBLICO[nivel]) nivel = 'basico';
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
   const r = analisis || {};
   const contexto = {
@@ -425,7 +449,7 @@ export async function generarCuestionario({ apiKey, modelo, articulo, analisis, 
   const armar = (sinFormato) => ({
     model: modelo || 'claude-opus-5-5',
     max_tokens: 8000,
-    system: SISTEMA_CUESTIONARIO,
+    system: sistemaCuestionario(nivel),
     output_config: sinFormato ? { effort: 'medium' } : { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA_CUESTIONARIO } },
     messages: [{ role: 'user', content: `<articulo>\nTítulo: ${articulo.titulo || ''}\n${articulo.autores ? 'Autores: ' + articulo.autores + '\n' : ''}${articulo.revista ? 'Revista: ' + articulo.revista + ' ' + (articulo.anio || '') + '\n' : ''}` +
       (articulo.resumen ? `\nResumen:\n${articulo.resumen}\n` : '') + (texto ? `\nTexto completo:\n${texto}\n` : '') + '</articulo>\n\n' +
@@ -462,7 +486,7 @@ export async function generarCuestionario({ apiKey, modelo, articulo, analisis, 
   const preguntas = j.preguntas.filter((p) => esVF(p) || (p.pre.opciones.length >= 2 && p.post.opciones.length >= 2)).slice(0, 5)
     .map((p) => { const vf = esVF(p); return { tema: p.tema, tipo: vf ? 'verdadero_falso' : 'multiple', pre: mezclar(p.pre, vf), post: mezclar(p.post, vf) }; });
   if (!preguntas.length) throw new Error('No se pudieron generar las preguntas. Probá de nuevo.');
-  return { preguntas, modelo: msg.model, fecha: new Date().toISOString() };
+  return { preguntas, nivel, modelo: msg.model, fecha: new Date().toISOString() };
 }
 
 export function mensajeError(e) {
