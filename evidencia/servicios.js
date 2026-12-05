@@ -2,6 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
+import { figurasDeXML } from './figuras.js?v=20261205n';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -133,10 +134,13 @@ export async function enriquecer(items, onProgreso) {
 }
 
 // Texto completo (solo artículos de acceso abierto en PubMed Central / Europe PMC)
-export async function textoCompleto(pmcid) {
-  if (!pmcid) return '';
+export async function textoCompleto(pmcid) { return (await articuloPMC(pmcid)).texto; }
+
+// Texto completo y figuras (Europe PMC, acceso abierto)
+export async function articuloPMC(pmcid) {
+  if (!pmcid) return { texto: '', figuras: [] };
   const r = await fetch(`${EPMC}/${pmcid}/fullTextXML`);
-  if (!r.ok) return '';
+  if (!r.ok) return { texto: '', figuras: [] };
   const xml = new DOMParser().parseFromString(await r.text(), 'application/xml');
   const partes = [];
   const recorrer = (nodo) => {
@@ -154,7 +158,9 @@ export async function textoCompleto(pmcid) {
   const body = xml.querySelector('body');
   if (body) recorrer(body);
   for (const sel of ['ack', 'fn-group', 'notes']) xml.querySelectorAll('back > ' + sel).forEach((n) => partes.push('\n## ' + (n.querySelector('title')?.textContent || sel) + '\n' + n.textContent.replace(/\s+/g, ' ').trim()));
-  return partes.join('\n').trim();
+  let figuras = [];
+  try { figuras = figurasDeXML(xml, pmcid); } catch { /* sin figuras */ }
+  return { texto: partes.join('\n').trim(), figuras };
 }
 
 // PMID a partir de DOI (para buscar similares cuando el artículo vino de otra fuente)
@@ -252,6 +258,7 @@ export const ESQUEMA = obj({
   }),
   consulta_pubmed: s,
   terminos_mesh: arr(s),
+  figuras_clave: arr(obj({ etiqueta: s, que_muestra: s, por_que_importa: s })),
 });
 
 // Ejemplo de la forma del JSON, para pedirlo por instrucciones si la API no acepta el esquema.
@@ -306,9 +313,10 @@ Reglas:
 - En "alertas" señalá spin, conflictos de interés, desenlaces subrogados, cambios de desenlace, análisis de subgrupos no preespecificados, retractaciones.
 - "consulta_pubmed": una consulta de PubMed (con términos MeSH y [tiab]) para encontrar estudios similares, preferentemente de mayor nivel de evidencia.
 - "lectura_critica": elegí la plantilla de lectura crítica provista que corresponde al diseño del estudio (indicá su clave en "plantilla") y respondé cada una de sus preguntas (estilo CASPe), en el mismo orden y con su número, con "si", "no" o "no_se" y una justificación breve basada en el artículo. "validez" es tu juicio global de validez interna ("comprometida" si falla alguna pregunta de eliminación). "veredicto" es la conclusión de la lectura crítica en 2-4 frases: si el estudio es confiable, qué aporta y si debería cambiar la práctica.
+- "figuras_clave": elegí hasta 4 figuras del artículo que más ayuden a entender el estudio y fijar el concepto (p. ej., radiografías o fotos de la técnica, el diagrama de flujo de participantes, el gráfico del resultado principal). En "etiqueta" poné su número ("Figura 2"); en "que_muestra", qué se ve concretamente (1-2 frases); en "por_que_importa", qué concepto o resultado ayuda a entender o qué hay que mirar en ella (1-2 frases). No incluyas tablas. Si el artículo no tiene figuras o no podés verlas, dejá la lista vacía.
 - Escribí todo en español, claro y conciso.`;
 
-export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, plantillas = {}, plantillaSugerida = '', onProgreso, signal }) {
+export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, figuras = [], plantillas = {}, plantillaSugerida = '', onProgreso, signal }) {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
   const meta = [
     articulo.titulo && `Título: ${articulo.titulo}`,
@@ -332,9 +340,19 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
     const content = [];
     if (pdfBase64) content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdfBase64 } });
     else if (usarUrl) content.push({ type: 'document', source: { type: 'url', url: articulo.pdfUrl } });
+    // Sin el PDF, se adjuntan las figuras como imágenes (con su leyenda) para que la IA las vea.
+    const conImagenes = !pdfBase64 && !usarUrl && !sinImagenes;
+    if (conImagenes) figuras.filter((f) => f.src).slice(0, 8).forEach((f) => {
+      const m = /^data:(image\/(?:jpeg|png|gif|webp));base64,(.*)$/.exec(f.src);
+      const source = m ? { type: 'base64', media_type: m[1], data: m[2] } : /^https:/.test(f.src) ? { type: 'url', url: f.src } : null;
+      if (!source) return;
+      content.push({ type: 'text', text: `${f.etiqueta}${f.leyenda ? ': ' + f.leyenda : ''}` }, { type: 'image', source });
+    });
+    const listaFiguras = figuras.length ? `\n<figuras_del_articulo>\n${figuras.map((f) => `- ${f.etiqueta}${f.leyenda ? ': ' + f.leyenda.slice(0, 300) : ''}`).join('\n')}\n</figuras_del_articulo>\n` : '';
     content.push({ type: 'text', text: `${alcance}\n\n<metadatos>\n${meta}\n</metadatos>\n` +
       (articulo.resumen ? `\n<resumen>\n${articulo.resumen}\n</resumen>\n` : '') +
       (!pdfBase64 && !usarUrl && articulo.texto ? `\n<texto_completo>\n${articulo.texto}\n</texto_completo>\n` : '') +
+      listaFiguras +
       plantilla +
       '\nHacé la lectura crítica de este artículo y devolvé el resultado en el formato JSON solicitado.' +
       (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido (sin texto antes ni después, sin bloques de código) con exactamente esta estructura; donde dice "Uno de:" usá uno de esos valores literales:\n' + JSON.stringify(formaDe(ESQUEMA)) : '') });
@@ -348,7 +366,7 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
   };
   // Si ya hay texto completo local, no hace falta que Claude descargue el PDF.
   let usarUrl = !pdfBase64 && !!articulo.pdfUrl && !articulo.texto;
-  let sinFormato = false;
+  let sinFormato = false, sinImagenes = false;
   let base = armar(usarUrl);
 
   const correr = async (conFallback) => {
@@ -369,6 +387,8 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
       if (conFallback && /fallback/i.test(e.message)) { conFallback = false; continue; }
       // Si la API no acepta el esquema de salida estructurada, pedir el JSON por instrucciones.
       if (!sinFormato && /grammar|schema|json_schema|output_config|format/i.test(e.message)) { sinFormato = true; base = armar(usarUrl, true); continue; }
+      // Si una imagen remota no se pudo descargar, seguir sin imágenes.
+      if (!sinImagenes && figuras.length && /image|url|download|fetch/i.test(e.message) && !usarUrl) { sinImagenes = true; base = armar(usarUrl, sinFormato); continue; }
       // Si no se pudo descargar el PDF del enlace, seguir con el texto disponible.
       if (usarUrl) {
         if (!articulo.resumen && !articulo.texto) throw new Error('No se pudo descargar el PDF desde el enlace (puede requerir suscripción o inicio de sesión). Descargalo y subilo como archivo.');
