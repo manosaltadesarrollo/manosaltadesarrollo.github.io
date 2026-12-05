@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Diccionario de evidencia científica</title>
+<meta name="description" content="Definiciones para repasar: diseños de estudio, niveles de evidencia (Oxford CEBM, JBJS, GRADE, SIGN y otros), odds ratio, riesgo relativo, NNT, valor p, intervalos de confianza, sesgos y más.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#694997">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#f6f4f9;--card:#fff;--ink:#1f1a2b;--muted:#6b6478;--line:#e6e1ee;--pri:#694997;--pri-ink:#fff;--pri2:#f0ebf6;--acc:#da5d30;--warn:#93370d;--warn2:#fff4e5;--ok:#067647;--ok2:#e7f6ec;--danger:#b42318;--danger2:#fdecea;--gris2:#f1f0f4;--rad:14px;--shadow:0 1px 2px rgba(40,20,70,.05),0 1px 3px rgba(40,20,70,.08)}
+@media (prefers-color-scheme: dark){:root{--bg:#141119;--card:#1e1a26;--ink:#ece8f2;--muted:#a59db3;--line:#322b3e;--pri:#b49ad9;--pri-ink:#1a1325;--pri2:#2b2338;--acc:#ef7a4f;--warn:#fdb022;--warn2:#3a2a10;--ok:#47cd89;--ok2:#11301f;--danger:#f97066;--danger2:#3a1715;--gris2:#2a2533;--shadow:none}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--pri)}
+.hidden{display:none!important}
+header.top{position:sticky;top:0;z-index:20;background:var(--card);padding:8px 16px;padding-top:max(8px,env(safe-area-inset-top));display:flex;align-items:center;gap:8px;border-bottom:3px solid var(--acc);box-shadow:var(--shadow)}
+header.top h1{font-size:16px;margin:0;flex:1;font-weight:700;color:var(--pri);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top a{background:var(--pri2);color:var(--pri);border-radius:10px;padding:8px 12px;font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap}
+main{max-width:920px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--rad);padding:16px 18px;margin-bottom:14px;box-shadow:var(--shadow)}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 14px;cursor:pointer;font-weight:600;color:var(--muted)}
+.tabs button.on{background:var(--pri);border-color:var(--pri);color:var(--pri-ink)}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 14px;cursor:pointer;font-weight:600}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--pri-ink)}
+.btn.ok{background:var(--ok2);color:var(--ok);border-color:transparent}
+.btn.warn{background:var(--warn2);color:var(--warn);border-color:transparent}
+input.i,select.i{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);outline:none}
+input.i:focus,select.i:focus{border-color:var(--pri)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sub{color:var(--muted);font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:5px 12px;cursor:pointer;font-size:14px}
+.chip.on{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
+.az{display:flex;flex-wrap:wrap;gap:2px;margin-top:10px}
+.az a{width:28px;text-align:center;border-radius:6px;padding:2px 0;text-decoration:none;font-weight:600;font-size:14px}
+.az a:hover{background:var(--pri2)}
+.az span{width:28px;text-align:center;color:var(--line);font-size:14px;padding:2px 0}
+h2.grupo{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:22px 0 8px}
+.term{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px;box-shadow:var(--shadow);scroll-margin-top:70px}
+.term:target{outline:3px solid var(--acc)}
+.term h3{margin:0;font-size:18px;color:var(--pri)}
+.term .sig{color:var(--muted);font-size:14px;margin-left:6px;font-weight:500}
+.term .cat{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.term p{margin:6px 0 0}
+.term .ej{background:var(--gris2);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:15px}
+.term .ojo{background:var(--warn2);color:var(--warn);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:15px}
+.term .ver{font-size:14px;margin-top:8px;color:var(--muted)}
+mark{background:#ffe7a3;color:inherit;border-radius:3px}
+.escala{scroll-margin-top:70px}
+.escala h3{margin:0;color:var(--pri);font-size:20px}
+.tabla-wrap{overflow-x:auto;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+th,td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top;text-align:left}
+th{background:var(--pri2);color:var(--pri);font-weight:700}
+td:first-child{font-weight:800;white-space:nowrap}
+.n1,.nI{color:#067647}.n2,.nII{color:#3b8a3e}.n3,.nIII{color:#b7791f}.n4,.nIV{color:#c4532a}.n5,.nV{color:#b42318}
+.indice{display:flex;gap:6px;flex-wrap:wrap}
+.indice a{background:var(--pri2);border-radius:99px;padding:5px 12px;text-decoration:none;font-weight:600;font-size:14px}
+/* repaso */
+.tarjeta{min-height:260px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;cursor:pointer;border:2px solid var(--pri2);border-radius:18px;padding:24px;background:var(--card);user-select:none}
+.tarjeta .tt{font-size:28px;font-weight:800;color:var(--pri)}
+.tarjeta .ts{color:var(--muted);margin-top:4px}
+.tarjeta .td{margin-top:16px;text-align:left;max-width:680px}
+.tarjeta .pista{color:var(--muted);font-size:14px;margin-top:18px}
+.barra{height:8px;background:var(--gris2);border-radius:99px;overflow:hidden;margin:10px 0}
+.barra div{height:100%;background:linear-gradient(90deg,var(--acc),var(--pri))}
+footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font-size:13px}
+@media print{header.top,.no-print,footer{display:none!important}body{background:#fff}.term,.card{box-shadow:none;break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Diccionario de evidencia científica</h1>
+  <a href="./">← Lectura crítica</a>
+</header>
+<main>
+  <div class="tabs no-print" role="tablist">
+    <button type="button" class="on" data-vista="terminos">Términos</button>
+    <button type="button" data-vista="escalas">Niveles de evidencia</button>
+    <button type="button" data-vista="repaso">Repaso</button>
+  </div>
+
+  <section id="v-terminos">
+    <div class="card no-print">
+      <input class="i" id="buscar" type="search" placeholder="Buscar: odds ratio, NNT, sesgo, kappa…" autocomplete="off">
+      <div class="chips" id="cats"></div>
+      <div class="az" id="az"></div>
+      <p class="sub" id="cuenta" style="margin:10px 0 0"></p>
+    </div>
+    <div id="lista"></div>
+  </section>
+
+  <section id="v-escalas" class="hidden">
+    <div class="card">
+      <p style="margin-top:0">Hay muchas escalas de niveles de evidencia. Todas ordenan los diseños según cuánto protegen contra los sesgos, pero difieren en los detalles. Las dos más usadas en cirugía de mano y ortopedia son <b>Oxford CEBM 2011</b> y <b>JBJS</b>; <b>GRADE</b> no clasifica estudios sueltos sino el conjunto de la evidencia para cada desenlace.</p>
+      <div class="indice" id="indice-escalas"></div>
+    </div>
+    <div id="escalas"></div>
+  </section>
+
+  <section id="v-repaso" class="hidden">
+    <div class="card">
+      <div class="row">
+        <select class="i" id="rep-cat" style="flex:1;min-width:220px"></select>
+        <label class="row sub" style="gap:6px"><input type="checkbox" id="rep-pend"> Solo los que me cuesta</label>
+      </div>
+      <div class="barra"><div id="rep-barra" style="width:0"></div></div>
+      <p class="sub" id="rep-estado" style="margin:0"></p>
+    </div>
+    <div class="tarjeta" id="tarjeta" tabindex="0" role="button" aria-live="polite"></div>
+    <div class="row" style="justify-content:center;margin-top:14px">
+      <button class="btn warn" id="rep-no" type="button">Repasar de nuevo</button>
+      <button class="btn ok" id="rep-si" type="button">Lo sabía</button>
+    </div>
+    <p class="sub" style="text-align:center">Tocá la tarjeta para ver la definición. Tu progreso se guarda en este navegador. <button class="btn" id="rep-reset" type="button" style="padding:3px 10px;font-size:13px">Reiniciar</button></p>
+  </section>
+</main>
+<footer>
+  Definiciones de referencia para repaso, adaptadas de las publicaciones originales de cada escala y guía (Oxford CEBM, JBJS, GRADE Working Group, SIGN, ACC/AHA, USPSTF, AAOS, Cochrane y red EQUATOR). Los valores orientativos (MCID, AUC, I²) varían según la población y el método: verificá la fuente al citarlos.
+</footer>
+<script type="module" src="glosario-ui.js"></script>
+</body>
+</html>

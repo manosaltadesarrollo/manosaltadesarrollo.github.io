@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lectura crítica de artículos — nivel de evidencia y guías de reporte</title>
+<meta name="description" content="Interpretá un artículo científico según su nivel de evidencia (Oxford CEBM, JBJS), evaluá su reporte con CONSORT, PRISMA, STROBE, STARD y otras guías, y encontrá artículos similares.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#694997">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--bg:#f6f4f9;--card:#fff;--ink:#1f1a2b;--muted:#6b6478;--line:#e6e1ee;--pri:#694997;--pri-ink:#fff;--pri2:#f0ebf6;--acc:#da5d30;--danger:#b42318;--danger2:#fdecea;--warn:#93370d;--warn2:#fff4e5;--ok:#067647;--ok2:#e7f6ec;--info:#1d4f91;--info2:#eaf1fb;--gris2:#f1f0f4;--rad:14px;--shadow:0 1px 2px rgba(40,20,70,.05),0 1px 3px rgba(40,20,70,.08)}
+@media (prefers-color-scheme: dark){:root{--bg:#141119;--card:#1e1a26;--ink:#ece8f2;--muted:#a59db3;--line:#322b3e;--pri:#b49ad9;--pri-ink:#1a1325;--pri2:#2b2338;--acc:#ef7a4f;--danger:#f97066;--danger2:#3a1715;--warn:#fdb022;--warn2:#3a2a10;--ok:#47cd89;--ok2:#11301f;--info:#84adff;--info2:#172640;--gris2:#2a2533;--shadow:none}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,textarea,select{font:inherit;color:inherit}
+a{color:var(--pri)}
+.hidden{display:none!important}
+header.top{position:sticky;top:0;z-index:20;background:var(--card);padding:8px 16px;padding-top:max(8px,env(safe-area-inset-top));display:flex;align-items:center;gap:8px;border-bottom:3px solid var(--acc);box-shadow:var(--shadow)}
+header.top h1{font-size:16px;margin:0;flex:1;font-weight:700;color:var(--pri);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top a.hbtn{background:var(--pri2);color:var(--pri);border-radius:10px;padding:8px 12px;font-size:15px;font-weight:600;text-decoration:none;min-height:38px;display:inline-flex;align-items:center}
+header.top button{background:var(--pri2);border:0;color:var(--pri);border-radius:10px;padding:8px 12px;cursor:pointer;font-size:15px;font-weight:600;min-height:38px}
+main{max-width:920px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--rad);padding:16px 18px;margin-bottom:14px;box-shadow:var(--shadow)}
+.card h2{font-size:14px;margin:0 0 12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.card h3{font-size:16px;margin:20px 0 8px}
+.intro{color:var(--muted);margin:0 0 14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.sub{color:var(--muted);font-size:14px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 14px;cursor:pointer;font-weight:600;color:var(--muted)}
+.tabs button.on{background:var(--pri);border-color:var(--pri);color:var(--pri-ink)}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 14px;cursor:pointer;font-weight:600;text-decoration:none;color:var(--ink);display:inline-block}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--pri-ink)}
+.btn.danger{color:var(--danger)}
+.btn.sm{padding:5px 10px;font-size:14px}
+input.i,textarea.i,select.i{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);outline:none}
+select.i.sm{width:auto;padding:6px 8px;font-size:14px}
+input.i:focus,textarea.i:focus,select.i:focus{border-color:var(--pri)}
+textarea.i{resize:vertical;min-height:180px;font-size:14px}
+label.f{display:block;margin-bottom:10px}
+label.f span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px;font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+@media (max-width:620px){.grid2{grid-template-columns:1fr}}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:28px;text-align:center;cursor:pointer;display:block}
+.drop.over{border-color:var(--pri);background:var(--pri2)}
+.alert{border-radius:10px;padding:10px 12px;margin:8px 0;font-size:15px}
+.alert.danger{background:var(--danger2);color:var(--danger);font-weight:600}
+.alert.warn{background:var(--warn2);color:var(--warn)}
+.alert.ok{background:var(--ok2);color:var(--ok)}
+.alert.info{background:var(--info2);color:var(--info)}
+.pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;background:var(--pri2);color:var(--pri);font-weight:600;white-space:nowrap}
+.pill.ok{background:var(--ok2);color:var(--ok)}.pill.warn{background:var(--warn2);color:var(--warn)}.pill.danger{background:var(--danger2);color:var(--danger)}.pill.gris{background:var(--gris2);color:var(--muted)}
+.titulo-art{font-size:19px;font-weight:700;line-height:1.3;margin-bottom:4px}
+.enlaces a{margin-right:4px}
+details.resumen{margin-top:10px}details.resumen summary{cursor:pointer;color:var(--pri);font-weight:600}
+details.resumen p{font-size:15px}
+.niveles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+@media (max-width:620px){.niveles{grid-template-columns:1fr}}
+.nivel-box{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:12px}
+.nivel-num,.nv-mini{flex:none;width:56px;height:56px;border-radius:12px;display:grid;place-items:center;font-size:24px;font-weight:800;color:#fff;background:#8a8494}
+.nv-mini{width:40px;height:40px;font-size:17px;border-radius:10px}
+.c1,.jI{background:#067647}.c2,.jII{background:#3b8a3e}.c3,.jIII{background:#b7791f}.c4,.jIV{background:#c4532a}.c5,.jV{background:#b42318}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}
+.kv div{background:var(--gris2);border-radius:10px;padding:8px 12px}
+.kv span{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.kv small{display:block;color:var(--muted)}
+.medidor{height:10px;background:var(--gris2);border-radius:99px;overflow:hidden}
+.medidor div{height:100%;background:linear-gradient(90deg,var(--acc),var(--pri))}
+table.tabla{width:100%;border-collapse:collapse;font-size:15px}
+table.tabla td,table.tabla th{border-bottom:1px solid var(--line);padding:8px 6px;vertical-align:top;text-align:left}
+table.tabla tr.sec td{background:var(--pri2);color:var(--pri);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+table.pico th{width:32%;color:var(--muted);font-weight:600}
+td.estado{width:150px;text-align:right}
+.evid{font-size:13px;color:var(--muted);font-style:italic;margin-top:2px;word-break:break-word}
+.evid.nf{font-style:normal;opacity:.75}
+select.est.cumple,.est-tag.cumple{color:var(--ok)}select.est.parcial,.est-tag.parcial{color:var(--warn)}select.est.no_cumple,.est-tag.no_cumple{color:var(--danger)}
+.est-tag{font-weight:700;font-size:14px}
+select.lc-si{color:var(--ok)}select.lc-no{color:var(--danger)}
+.origen{font-size:12px;color:var(--pri);margin-top:2px}
+.mapa{display:flex;height:30px;border-radius:8px;overflow:hidden;margin:10px 0;font-size:13px;font-weight:700;color:#fff}
+.mapa div{display:grid;place-items:center;min-width:44px;white-space:nowrap}
+.mapa [class="j—"]{background:#8a8494}
+.pasos{padding-left:20px}
+.g-gris{background:var(--gris2);color:var(--muted)}
+.alert ul{margin:4px 0 0;padding-left:20px}
+.grade-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.grade-grid label{font-size:13px;font-weight:600;color:var(--muted)}
+.grade-res{margin-top:12px;border-radius:10px;padding:12px}
+.g-alta{background:var(--ok2);color:var(--ok)}.g-moderada{background:var(--info2);color:var(--info)}.g-baja{background:var(--warn2);color:var(--warn)}.g-muy_baja{background:var(--danger2);color:var(--danger)}
+.conclusion{background:var(--pri2);border-left:4px solid var(--pri);padding:12px 14px;border-radius:8px;margin-bottom:10px}
+.list{list-style:none;margin:10px 0 0;padding:0}
+.list li{display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line)}
+.list li .name{font-weight:600;line-height:1.3}
+#hist-lista li{cursor:pointer}#hist-lista li:hover{background:var(--pri2)}
+.acciones{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:center}
+.chips{margin:10px 0}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:5px 12px;cursor:pointer;font-size:14px}
+.chip.on{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
+.spinner{width:20px;height:20px;border:3px solid var(--pri2);border-top-color:var(--pri);border-radius:50%;animation:g 1s linear infinite;display:inline-block;vertical-align:middle}
+@keyframes g{to{transform:rotate(360deg)}}
+#cargando{position:fixed;inset:0;background:rgba(20,10,40,.35);display:grid;place-items:center;z-index:50}
+#cargando>div{background:var(--card);padding:18px 22px;border-radius:14px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+#ia-prog{margin-top:12px;display:flex;gap:10px;align-items:center}
+dialog{border:0;border-radius:16px;padding:0;max-width:560px;width:calc(100% - 24px);background:var(--card);color:var(--ink);box-shadow:0 20px 50px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(20,10,40,.45)}
+dialog .cab{display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+dialog .cab h2{flex:1;margin:0;font-size:17px}
+dialog .cuerpo{padding:16px 18px;max-height:70vh;overflow:auto}
+.cerrar{border:0;background:none;font-size:22px;cursor:pointer;color:var(--muted)}
+footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font-size:13px}
+@media (max-width:480px){header.top h1{font-size:14px}header.top a.hbtn,header.top button{padding:8px 9px;font-size:14px}}
+@media print{
+  header.top,#entrada,.no-print,#ia button,#similares form,#similares .chips,.acciones,footer,#aviso{display:none!important}
+  body{background:#fff;color:#000}.card{box-shadow:none;border:1px solid #ccc;break-inside:avoid-page}
+  select.i{border:0;appearance:none;-webkit-appearance:none;padding:0;background:none}
+  details.resumen{display:none}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Lectura crítica de artículos</h1>
+  <a class="hbtn" href="glosario.html">Diccionario</a>
+  <button id="btn-hist" type="button">Historial</button>
+  <button id="btn-cfg" type="button">Configuración</button>
+</header>
+<main>
+  <section class="card" id="entrada">
+    <h2>Artículo a analizar</h2>
+    <p class="intro">Hace la <b>lectura crítica</b> de un artículo (validez, resultados y aplicabilidad), lo interpreta según su <b>nivel de evidencia</b> (Oxford CEBM 2011 y JBJS), lo evalúa con la <b>guía de reporte</b> que corresponde a su diseño (CONSORT 2025, PRISMA 2020, STROBE, STARD, TRIPOD+AI, CARE…) y busca <b>artículos similares</b> en PubMed.</p>
+    <div class="tabs">
+      <button type="button" class="on" data-tab="tab-id">DOI / PMID / título</button>
+      <button type="button" data-tab="tab-pdf">PDF (archivo o link)</button>
+      <button type="button" data-tab="tab-texto">Pegar texto</button>
+      <button type="button" data-tab="tab-rr">ResearchRabbit</button>
+    </div>
+    <div class="tab" id="tab-id">
+      <form class="row" id="form-id">
+        <input class="i grow" id="in-id" placeholder="DOI, PMID, título o link (10.1016/j.jhsa.2019.04.011 · 31185372 · https://…/articulo.pdf)" autocomplete="off">
+        <button class="btn pri">Analizar</button>
+      </form>
+      <p class="sub">Si el artículo es de acceso abierto se descarga el texto completo; si no, se analiza el resumen (para un análisis completo, subí el PDF).</p>
+    </div>
+    <div class="tab hidden" id="tab-pdf">
+      <label class="drop" id="drop">
+        <input type="file" id="in-pdf" accept="application/pdf,.pdf" hidden>
+        <b>Arrastrá el PDF acá o tocá para elegirlo</b><br><span class="sub">El PDF se procesa en tu navegador; solo se envía a Claude si pedís el análisis con IA.</span>
+      </label>
+      <form class="row" id="form-url" style="margin-top:12px">
+        <input class="i grow" id="in-url" type="url" placeholder="…o pegá el link al PDF (revista, PubMed Central, Google Drive, Dropbox, arXiv, medRxiv)" autocomplete="off">
+        <button class="btn pri">Analizar link</button>
+      </form>
+      <p class="sub">Si el sitio no deja descargar el PDF desde el navegador, el análisis con IA lo lee directamente desde el link (debe ser de acceso público, sin inicio de sesión).</p>
+    </div>
+    <div class="tab hidden" id="tab-texto">
+      <textarea class="i" id="in-texto" placeholder="Pegá el texto completo del artículo (o al menos título y resumen)…"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn pri" id="btn-texto" type="button">Analizar texto</button></div>
+    </div>
+    <div class="tab hidden" id="tab-rr">
+      <label class="drop">
+        <input type="file" id="in-col" accept=".ris,.bib,.bibtex,.csv,.txt" hidden>
+        <b>Importar una colección de ResearchRabbit</b><br><span class="sub">Archivo RIS, BibTeX o CSV</span>
+      </label>
+      <ol class="sub pasos">
+        <li>En <a href="https://app.researchrabbit.ai" target="_blank" rel="noopener">ResearchRabbit</a>, abrí la colección y exportala como RIS, BibTeX o CSV.</li>
+        <li>Importala acá: cada artículo se clasifica por diseño y nivel de evidencia, y podés hacer la lectura crítica de cualquiera.</li>
+        <li>Para devolver la clasificación a ResearchRabbit, usá “Exportar con niveles” e importá ese archivo en su biblioteca (los niveles quedan como palabras clave).</li>
+      </ol>
+      <p class="sub">También podés exportar a ResearchRabbit cada artículo analizado y sus similares (botones RIS / BibTeX), para seguir explorando sus redes de citas allí.</p>
+    </div>
+    <div id="aviso" class="alert hidden"></div>
+  </section>
+
+  <section class="card hidden" id="coleccion"></section>
+
+  <div id="resultado" class="hidden">
+    <section class="card" id="ficha"></section>
+    <section class="card" id="nivel"></section>
+    <section class="card" id="lectura"></section>
+    <section class="card" id="ia"></section>
+    <section class="card" id="lista"></section>
+    <section class="card" id="alertas"></section>
+    <section class="card" id="grade"></section>
+    <section class="card" id="similares"></section>
+    <section class="card no-print" id="exportar">
+      <h2>Usar esta lectura</h2>
+      <div class="row">
+        <button class="btn pri" id="btn-diapos" type="button">Armar diapositivas (PowerPoint)</button>
+        <button class="btn" id="btn-notebook" type="button">Exportar para NotebookLM</button>
+        <button class="btn" id="btn-copiar" type="button">Copiar informe</button>
+        <button class="btn" id="btn-imprimir" type="button">Imprimir / guardar PDF</button>
+      </div>
+      <p class="sub"><b>Diapositivas:</b> presentación 16:9 para ateneo o journal club (pregunta, diseño, nivel de evidencia, resultados, lectura crítica, sesgos, alertas, conclusión y lecturas recomendadas), editable en PowerPoint, Keynote o Google Slides. Con el análisis con IA queda mucho más completa.<br>
+      <b>NotebookLM:</b> descarga la lectura crítica en Markdown; subila como fuente en <a href="https://notebooklm.google.com" target="_blank" rel="noopener">NotebookLM</a> junto al PDF del artículo. Para varios artículos de un tema, usá “Dossier para NotebookLM” en el Historial.</p>
+    </section>
+  </div>
+</main>
+<footer>
+  Herramienta de apoyo para la lectura crítica; no reemplaza el juicio del lector. Datos bibliográficos de Europe PMC y PubMed (NCBI). Niveles: Oxford CEBM 2011 y <em>Journal of Bone &amp; Joint Surgery</em>. Guías: red EQUATOR.
+</footer>
+
+<div id="cargando" class="hidden"><div><div class="spinner"></div><span id="cargando-txt"></span></div></div>
+
+<dialog id="dlg-hist">
+  <div class="cab"><h2>Historial</h2><button class="cerrar" type="button" aria-label="Cerrar">×</button></div>
+  <div class="cuerpo"><div class="row"><p class="sub grow">Guardado solo en este navegador.</p><button class="btn sm pri" id="hist-dossier" type="button" title="Todas las lecturas guardadas en un solo documento, ordenadas por nivel de evidencia">Dossier para NotebookLM</button></div><ul class="list" id="hist-lista"></ul></div>
+</dialog>
+
+<dialog id="dlg-cfg">
+  <div class="cab"><h2>Configuración</h2><button class="cerrar" type="button" aria-label="Cerrar">×</button></div>
+  <div class="cuerpo">
+    <p class="sub">El análisis con IA usa la API de Anthropic con tu propia clave. Se crea en <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (el uso se factura a tu cuenta). La clave se envía directamente desde tu navegador a api.anthropic.com.</p>
+    <label class="f"><span>Clave de API de Anthropic</span><input class="i" id="cfg-key" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+    <label class="row" style="margin-bottom:12px"><input type="checkbox" id="cfg-recordar"> <span>Recordar en este dispositivo (no lo marques en computadoras compartidas)</span></label>
+    <label class="f"><span>Modelo</span>
+      <select class="i" id="cfg-modelo">
+        <option value="claude-opus-5-5">Claude Opus 5.5 (recomendado, máxima calidad)</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (más rápido y económico)</option>
+      </select></label>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn danger" id="cfg-borrar" type="button">Borrar clave</button>
+      <button class="btn pri" id="cfg-guardar" type="button">Guardar</button>
+    </div>
+  </div>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
