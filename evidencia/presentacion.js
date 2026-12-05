@@ -1,7 +1,7 @@
 // Genera una presentación PowerPoint (.pptx) con la lectura crítica de un
 // artículo, lista para un ateneo o journal club. Usa PptxGenJS (vendor/).
-import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261205j';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205j';
+import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261205k';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205k';
 
 const C = { pri: '694997', pri2: 'F0EBF6', acc: 'DA5D30', ink: '1F1A2B', muted: '6B6478', line: 'E6E1EE', bg: 'FFFFFF', ok: '067647', ok2: 'E7F6EC', warn: '93370D', warn2: 'FFF4E5', danger: 'B42318', danger2: 'FDECEA', gris2: 'F1F0F4' };
 const NIVEL_COLOR = { 1: '067647', 2: '3B8A3E', 3: 'B7791F', 4: 'C4532A', 5: 'B42318', I: '067647', II: '3B8A3E', III: 'B7791F', IV: 'C4532A', V: 'B42318' };
@@ -122,7 +122,7 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
         s.addText(o[0], { x: x + 0.45, y: y + 0.55, w: 1.1, h: 1.1, fontSize: 36, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT });
         s.addText(o, { x: x + 1.85, y, w: 3.9, h: 2.2, fontSize: 30, bold: true, color: C.ink, valign: 'middle', fontFace: FONT });
       });
-      s.addNotes(`Respuesta correcta: ${q.opciones[q.correcta]}\n${q.explicacion}`);
+      s.addNotes(`Respuesta correcta: ${q.opciones[q.correcta]}\n${q.explicacion}${q.cita ? `\nFuente: «${q.cita}»` : ''}`);
       return;
     }
     q.opciones.slice(0, 4).forEach((o, j) => {
@@ -132,7 +132,7 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
       s.addText(LETRA[j], { x: x + 0.2, y: y + 0.45, w: 0.75, h: 0.75, fontSize: 24, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT });
       s.addText(corto(o, 160), { x: x + 1.1, y, w: 4.7, h: 1.65, fontSize: o.length > 110 ? 15 : 18, color: C.ink, valign: 'middle', fontFace: FONT });
     });
-    s.addNotes(`Respuesta correcta: ${LETRA[q.correcta]}) ${q.opciones[q.correcta]}\n${q.explicacion}`);
+    s.addNotes(`Respuesta correcta: ${LETRA[q.correcta]}) ${q.opciones[q.correcta]}\n${q.explicacion}${q.cita ? `\nFuente: «${q.cita}»` : ''}`);
   });
 
   // 1. Portada -----------------------------------------------------------------
