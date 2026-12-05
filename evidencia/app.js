@@ -1,0 +1,633 @@
+import {
+  DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
+  detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
+} from './guias.js';
+import {
+  buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
+  analizarConClaude, mensajeError,
+} from './servicios.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LS = { key: 'evidencia.apikey', modelo: 'evidencia.modelo', hist: 'evidencia.historial' };
+
+let E = null; // estado del análisis actual
+let abortIA = null;
+let keySesion = '';
+
+// ---------------------------------------------------------------------------
+// Entrada
+// ---------------------------------------------------------------------------
+$$('.tabs button').forEach((b) => b.addEventListener('click', () => {
+  $$('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $$('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== b.dataset.tab));
+}));
+
+$('#form-id').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const v = $('#in-id').value.trim();
+  if (!v) return;
+  await desdeIdentificador(v);
+});
+
+$('#btn-texto').addEventListener('click', async () => {
+  const t = $('#in-texto').value.trim();
+  if (t.length < 200) return aviso('Pegá al menos el resumen completo del artículo (más de 200 caracteres).', 'warn');
+  await desdeTexto(t, null);
+});
+
+$('#in-pdf').addEventListener('change', async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  ev.target.value = '';
+  await desdePDF(f);
+});
+const drop = $('#drop');
+['dragover', 'dragenter'].forEach((n) => drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((n) => drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) desdePDF(f); });
+
+function cargando(msg) {
+  $('#cargando').classList.toggle('hidden', !msg);
+  $('#cargando-txt').textContent = msg || '';
+}
+function aviso(msg, tipo = 'danger') {
+  const el = $('#aviso');
+  el.className = 'alert ' + tipo;
+  el.textContent = msg;
+  el.classList.toggle('hidden', !msg);
+  if (msg) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function desdeIdentificador(v) {
+  aviso('');
+  cargando('Buscando el artículo…');
+  try {
+    const art = await buscarArticulo(v);
+    let texto = '';
+    if (art.pmcid && art.accesoAbierto) {
+      cargando('Descargando texto completo (acceso abierto)…');
+      texto = await textoCompleto(art.pmcid).catch(() => '');
+    }
+    art.texto = texto;
+    iniciar(art, texto ? 'texto completo (Europe PMC, acceso abierto)' : 'título y resumen', null);
+  } catch (e) {
+    aviso(e.message || 'No se pudo obtener el artículo.');
+  } finally { cargando(''); }
+}
+
+async function desdeTexto(t, pdfBase64, nombreArchivo) {
+  aviso('');
+  // Separar título (primera línea significativa) y resumen aproximado
+  const lineas = t.split(/\n/).map((l) => l.trim()).filter(Boolean);
+  let titulo = lineas.find((l) => l.length > 25 && l.length < 300 && !/^(doi|https?:|vol|issn|copyright|©|received|accepted|original article|research article|journal)/i.test(l)) || (nombreArchivo || 'Artículo sin título');
+  const n = norm(t);
+  const iAbs = n.search(/\b(abstract|resumen|summary)\b/);
+  const iIntro = n.search(/\b(introduction|introduccion|background|antecedentes)\b/);
+  let resumen = '';
+  if (iAbs >= 0) resumen = t.slice(iAbs, iIntro > iAbs ? Math.min(iIntro, iAbs + 4000) : iAbs + 2500);
+  else resumen = t.slice(0, 2500);
+  const art = { fuente: pdfBase64 ? 'PDF' : 'Texto pegado', titulo, autores: '', revista: '', anio: '', doi: '', pmid: '', pmcid: '', resumen: '', texto: t, pubTypes: [], mesh: [] };
+  art.resumenAprox = resumen;
+  // Si el texto contiene un DOI, completar metadatos desde Europe PMC
+  const doi = /(10\.\d{4,9}\/[^\s"<>]+)/.exec(t);
+  if (doi) {
+    cargando('Se encontró un DOI: completando metadatos…');
+    try {
+      const m = await buscarArticulo(doi[1].replace(/[.,;)]+$/, ''));
+      Object.assign(art, { titulo: m.titulo || titulo, autores: m.autores, revista: m.revista, anio: m.anio, doi: m.doi, pmid: m.pmid, pmcid: m.pmcid, resumen: m.resumen, pubTypes: m.pubTypes, mesh: m.mesh, keywords: m.keywords, citas: m.citas, accesoAbierto: m.accesoAbierto });
+    } catch { /* se sigue solo con el texto */ }
+    cargando('');
+  }
+  iniciar(art, pdfBase64 ? 'PDF completo' : 'texto pegado', pdfBase64);
+}
+
+async function desdePDF(f) {
+  if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) return aviso('El archivo debe ser un PDF.');
+  aviso('');
+  cargando('Leyendo el PDF…');
+  try {
+    const buf = await f.arrayBuffer();
+    const pdfjs = await import('./vendor/pdf.min.js');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.js', import.meta.url).href;
+    const doc = await pdfjs.getDocument({ data: buf.slice(0) }).promise;
+    const paginas = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      cargando(`Leyendo el PDF… página ${i} de ${doc.numPages}`);
+      const tc = await (await doc.getPage(i)).getTextContent();
+      paginas.push(tc.items.map((it) => it.str + (it.hasEOL ? '\n' : ' ')).join(''));
+    }
+    const texto = paginas.join('\n\n').replace(/[ \t]+/g, ' ').replace(/-\n(\w)/g, '$1');
+    if (texto.replace(/\s/g, '').length < 300) aviso('El PDF parece escaneado (sin texto). El análisis automático será limitado; el análisis con IA sí puede leerlo.', 'warn');
+    // Claude acepta PDF de hasta 32 MB por solicitud (el base64 ocupa ~33 % más)
+    let b64 = null;
+    if (f.size < 22 * 1024 * 1024) b64 = await aBase64(buf);
+    await desdeTexto(texto, b64, f.name.replace(/\.pdf$/i, ''));
+  } catch (e) {
+    aviso('No se pudo leer el PDF: ' + (e.message || e));
+  } finally { cargando(''); }
+}
+
+function aBase64(buf) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(new Blob([buf], { type: 'application/pdf' }));
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Análisis automático
+// ---------------------------------------------------------------------------
+function iniciar(art, fuenteTexto, pdfBase64) {
+  if (abortIA) abortIA.abort();
+  const det = detectarDiseno({ pubTypes: art.pubTypes, mesh: art.mesh, titulo: art.titulo, texto: (art.resumen || '') + '\n' + (art.texto || '') });
+  const textoTotal = (art.resumen || '') + '\n' + (art.texto || '');
+  E = {
+    id: Date.now().toString(36),
+    fecha: new Date().toISOString(),
+    articulo: art,
+    fuenteTexto,
+    pdfBase64,
+    deteccion: det,
+    disenoId: det.id,
+    pregunta: detectarPregunta(det.id, textoTotal, art.titulo),
+    datos: extraerDatos(textoTotal),
+    grade: {},
+    ia: null,
+    similares: null,
+    filtro: 'todos',
+    orden: 'relevancia',
+  };
+  recalcularLista();
+  render();
+  cargarSimilares();
+  guardarHistorial();
+  $('#resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function recalcularLista() {
+  const guia = MAPA[E.disenoId].guia;
+  const a = E.articulo;
+  E.guia = guia;
+  E.lista = evaluarLista(listaPara(guia), { titulo: a.titulo, resumen: a.resumen || a.resumenAprox || '', texto: a.texto || '' })
+    .map(({ rx, ...x }) => x);
+}
+
+function render() {
+  $('#resultado').classList.remove('hidden');
+  renderFicha();
+  renderNivel();
+  renderLista();
+  renderAlertas();
+  renderGrade();
+  renderIA();
+  renderSimilares();
+}
+
+function renderFicha() {
+  const a = E.articulo;
+  const links = [
+    a.doi && `<a href="https://doi.org/${esc(a.doi)}" target="_blank" rel="noopener">DOI ${esc(a.doi)}</a>`,
+    a.pmid && `<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(a.pmid)}/" target="_blank" rel="noopener">PubMed ${esc(a.pmid)}</a>`,
+    a.pmcid && `<a href="https://europepmc.org/article/PMC/${esc(a.pmcid)}" target="_blank" rel="noopener">Texto completo ${esc(a.pmcid)}</a>`,
+  ].filter(Boolean).join(' · ');
+  const retract = (a.pubTypes || []).some((p) => /retract/i.test(p));
+  $('#ficha').innerHTML = `
+    <h2>Artículo</h2>
+    <div class="titulo-art">${esc(a.titulo)}</div>
+    ${a.autores ? `<div class="sub">${esc(a.autores)}</div>` : ''}
+    ${a.revista || a.anio ? `<div class="sub"><em>${esc(a.revista)}</em> ${esc(a.anio)}</div>` : ''}
+    <div class="sub enlaces">${links}</div>
+    <div class="row" style="margin-top:8px">
+      <span class="pill">Analizado sobre: ${esc(E.fuenteTexto)}</span>
+      ${a.accesoAbierto ? '<span class="pill ok">Acceso abierto</span>' : ''}
+      ${a.citas != null ? `<span class="pill">${esc(a.citas)} citas</span>` : ''}
+      ${retract ? '<span class="pill danger">RETRACTADO</span>' : ''}
+      ${(a.pubTypes || []).filter((p) => !/journal article|research support|english abstract/i.test(p)).slice(0, 4).map((p) => `<span class="pill gris">${esc(p)}</span>`).join('')}
+    </div>
+    ${E.fuenteTexto === 'título y resumen' ? '<div class="alert warn" style="margin-top:10px">Solo se dispone del resumen: la evaluación de la guía de reporte será parcial. Para un análisis completo subí el PDF o pegá el texto completo.</div>' : ''}
+    ${a.resumen ? `<details class="resumen"><summary>Ver resumen</summary><p>${esc(a.resumen).replace(/\n/g, '<br>')}</p></details>` : ''}`;
+}
+
+function renderNivel() {
+  const nv = niveles(E.disenoId, E.pregunta);
+  const d = DISENOS[E.disenoId];
+  const m = MAPA[E.disenoId];
+  const g = GUIAS[m.guia];
+  const datos = E.datos;
+  $('#nivel').innerHTML = `
+    <h2>Diseño y nivel de evidencia</h2>
+    <div class="grid2">
+      <label class="f"><span>Diseño del estudio</span>
+        <select class="i" id="sel-diseno">${Object.entries(DISENOS).map(([k, v]) => `<option value="${k}" ${k === E.disenoId ? 'selected' : ''}>${esc(v.nombre)}</option>`).join('')}</select></label>
+      <label class="f"><span>Tipo de pregunta</span>
+        <select class="i" id="sel-pregunta">${Object.entries(PREGUNTAS).map(([k, v]) => `<option value="${k}" ${k === E.pregunta ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+    </div>
+    <div class="sub">Detección automática (confianza ${esc(E.deteccion.confianza)}): ${E.deteccion.razones.map(esc).join(' ')} ${E.disenoId !== E.deteccion.id ? '<b>Modificado manualmente.</b>' : ''}</div>
+    <div class="niveles">
+      <div class="nivel-box"><div class="nivel-num c${esc(nv.cebm)}">${esc(nv.cebm)}</div><div><b>Oxford CEBM 2011</b><br><span class="sub">${esc(CEBM_TEXTO[nv.cebm] || 'No aplica a este diseño')}</span></div></div>
+      <div class="nivel-box"><div class="nivel-num j${esc(String(nv.jbjs).replace(/\W.*/, ''))}">${esc(nv.jbjs)}</div><div><b>JBJS / AAOS — ${esc(nv.jbjsTipo)}</b><br><span class="sub">${esc(JBJS_TEXTO[String(nv.jbjs).replace(/[^IV].*/, '')] || 'Sin nivel clínico asignable')}</span></div></div>
+    </div>
+    ${nv.nota ? `<div class="alert info">${esc(nv.nota)}</div>` : ''}
+    <div class="sub">El nivel por diseño es un punto de partida: puede bajar por calidad metodológica (riesgo de sesgo, imprecisión, inconsistencia, evidencia indirecta) o subir si el efecto es muy grande.</div>
+    <div class="kv">
+      <div><span>Guía de reporte</span><b><a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.nombre)}</a></b><small>${esc(g.para)}${g.extra ? '. ' + esc(g.extra) : ''}</small></div>
+      <div><span>Riesgo de sesgo</span><b>${esc(m.sesgo)}</b></div>
+      ${datos.n ? `<div><span>Tamaño muestral (aprox.)</span><b>${esc(datos.n)} ${esc(datos.nUnidad === 'n' ? '' : datos.nUnidad)}</b></div>` : ''}
+      ${datos.seguimiento ? `<div><span>Seguimiento</span><b>${esc(datos.seguimiento)}</b></div>` : ''}
+      ${datos.registro ? `<div><span>Registro</span><b>${esc(datos.registro)}</b></div>` : ''}
+      ${datos.perdidas ? `<div><span>Pérdidas</span><b>${esc(datos.perdidas)}</b></div>` : ''}
+    </div>`;
+  $('#sel-diseno').onchange = (e) => { E.disenoId = e.target.value; E.grade = {}; recalcularLista(); render(); guardarHistorial(); };
+  $('#sel-pregunta').onchange = (e) => { E.pregunta = e.target.value; renderNivel(); guardarHistorial(); };
+}
+
+const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: '¿?' };
+
+function puntaje(lista) {
+  const ap = lista.filter((x) => x.estado !== 'no_aplica');
+  if (!ap.length) return null;
+  const pts = ap.reduce((s, x) => s + (x.estado === 'cumple' ? 1 : x.estado === 'parcial' ? 0.5 : 0), 0);
+  return Math.round((pts / ap.length) * 100);
+}
+
+function renderLista() {
+  const g = GUIAS[E.guia];
+  const p = puntaje(E.lista);
+  let sec = '';
+  const filas = E.lista.map((x, i) => {
+    const h = x.seccion && x.seccion !== sec ? `<tr class="sec"><td colspan="2">${esc(x.seccion)}</td></tr>` : '';
+    sec = x.seccion;
+    return h + `<tr>
+      <td><div>${esc(x.item)}</div>${x.evidencia ? `<div class="evid">“${esc(x.evidencia)}”</div>` : `<div class="evid nf">No se encontró mención en el texto disponible.</div>`}</td>
+      <td class="estado"><select data-i="${i}" class="i est ${x.estado}">${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}" ${k === x.estado ? 'selected' : ''}>${v}</option>`).join('')}</select></td></tr>`;
+  }).join('');
+  $('#lista').innerHTML = `
+    <h2>Lista de verificación — ${esc(g.nombre)}</h2>
+    <div class="row">
+      <div class="medidor grow"><div style="width:${p ?? 0}%"></div></div>
+      <b>${p == null ? '—' : p + ' %'}</b><span class="sub">de ítems reportados</span>
+    </div>
+    <p class="sub">La búsqueda automática marca “Cumple” si encuentra el ítem mencionado y “¿?” si no lo encuentra. Revisá cada fila y corregí el estado: la detección por palabras clave no juzga la calidad, solo la presencia. Ítems clave seleccionados y abreviados de la guía; consultá la <a href="${esc(g.url)}" target="_blank" rel="noopener">lista oficial completa</a>.</p>
+    <table class="tabla">${filas}</table>`;
+  $$('#lista select.est').forEach((s) => s.onchange = (e) => {
+    E.lista[+e.target.dataset.i].estado = e.target.value;
+    renderLista();
+    guardarHistorial();
+  });
+}
+
+function renderAlertas() {
+  const a = E.articulo;
+  const al = alertas({ disenoId: E.disenoId, texto: (a.resumen || '') + '\n' + (a.texto || ''), datos: E.datos, pubTypes: a.pubTypes });
+  $('#alertas').innerHTML = `<h2>Señales de alerta</h2>` + (al.length
+    ? al.map(([t, m]) => `<div class="alert ${t}">${esc(m)}</div>`).join('')
+    : '<p class="sub">No se detectaron señales de alerta automáticas (esto no garantiza ausencia de sesgos).</p>');
+}
+
+function renderGrade() {
+  const ini = DISENOS[E.disenoId].grade;
+  if (!ini) { $('#grade').innerHTML = '<h2>Certeza de la evidencia (GRADE)</h2><p class="sub">GRADE no se aplica a este tipo de publicación.</p>'; return; }
+  let idx = GRADE_NIVELES.indexOf(ini);
+  for (const f of GRADE_FACTORES) idx += +(E.grade[f.id] || 0);
+  idx = Math.max(0, Math.min(3, idx));
+  const fin = GRADE_NIVELES[idx];
+  const etiqueta = { alta: 'Alta ⊕⊕⊕⊕', moderada: 'Moderada ⊕⊕⊕◯', baja: 'Baja ⊕⊕◯◯', muy_baja: 'Muy baja ⊕◯◯◯' };
+  $('#grade').innerHTML = `
+    <h2>Certeza de la evidencia (GRADE)</h2>
+    <p class="sub">Punto de partida por diseño: <b>${etiqueta[ini]}</b>. Ajustá los factores según tu lectura (o según el análisis con IA).</p>
+    <div class="grade-grid">${GRADE_FACTORES.map((f) => `
+      <label>${esc(f.nombre)}
+        <select class="i" data-g="${f.id}">${(f.tipo === 'baja' ? [[0, 'Sin problema serio'], [-1, 'Serio (−1)'], [-2, 'Muy serio (−2)']] : [[0, 'No'], [1, 'Sí (+1)'], [2, 'Muy grande (+2)']])
+          .map(([v, t]) => `<option value="${v}" ${+(E.grade[f.id] || 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('')}</div>
+    <div class="grade-res g-${fin}"><b>Certeza: ${etiqueta[fin]}</b><br>${esc(GRADE_TEXTO[fin])}</div>
+    <p class="sub">Los factores que suben la certeza se aplican solo a estudios observacionales sin otras limitaciones graves.</p>`;
+  $$('#grade select').forEach((s) => s.onchange = (e) => { E.grade[e.target.dataset.g] = +e.target.value; renderGrade(); guardarHistorial(); });
+}
+
+// ---------------------------------------------------------------------------
+// Análisis con Claude
+// ---------------------------------------------------------------------------
+function apiKey() { return keySesion || localStorage.getItem(LS.key) || ''; }
+
+function renderIA() {
+  const el = $('#ia');
+  const ia = E.ia;
+  if (!ia) {
+    el.innerHTML = `<h2>Análisis crítico con IA</h2>
+      <p class="sub">Claude lee el artículo completo (PDF o texto), identifica el diseño y el nivel de evidencia con su justificación, completa la lista de la guía de reporte con citas textuales, evalúa el riesgo de sesgo y la certeza GRADE, e interpreta los resultados clínicamente.</p>
+      ${apiKey() ? `<button class="btn pri" id="btn-ia">Analizar con Claude</button> <span class="sub">Modelo: ${esc(nombreModelo())}</span>`
+        : `<div class="alert info">Requiere una clave de API de Anthropic (se guarda solo en este navegador). <button class="btn sm" id="btn-ia-cfg">Configurar clave</button></div>`}
+      <div id="ia-prog" class="hidden"><div class="spinner"></div> <span id="ia-prog-txt">Analizando…</span> <button class="btn sm" id="btn-ia-cancel">Cancelar</button></div>`;
+    $('#btn-ia')?.addEventListener('click', correrIA);
+    $('#btn-ia-cfg')?.addEventListener('click', abrirConfig);
+    return;
+  }
+  const r = ia.resultado;
+  const J = { bajo: ['ok', 'Bajo'], algunas_preocupaciones: ['warn', 'Algunas preocupaciones'], alto: ['danger', 'Alto'], critico: ['danger', 'Crítico'], no_determinable: ['gris', 'No determinable'] };
+  const EF = { baja_uno: '−1', baja_dos: '−2', sube_uno: '+1', sube_dos: '+2', sin_cambio: '0' };
+  const CERT = { alta: 'Alta ⊕⊕⊕⊕', moderada: 'Moderada ⊕⊕⊕◯', baja: 'Baja ⊕⊕◯◯', muy_baja: 'Muy baja ⊕◯◯◯', no_aplica: 'No aplica' };
+  const p = puntaje(r.checklist);
+  const lista = (arr) => arr?.length ? `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="sub">—</p>';
+  let sec = '';
+  el.innerHTML = `
+    <h2>Análisis crítico con IA <span class="pill gris">${esc(ia.modelo)}</span></h2>
+    <div class="conclusion"><b>Conclusión:</b> ${esc(r.conclusion)}</div>
+    <p>${esc(r.resumen)}</p>
+    <table class="tabla pico">
+      <tr><th>Población</th><td>${esc(r.pico.poblacion)}</td></tr>
+      <tr><th>Intervención / exposición</th><td>${esc(r.pico.intervencion_exposicion)}</td></tr>
+      <tr><th>Comparador</th><td>${esc(r.pico.comparador)}</td></tr>
+      <tr><th>Desenlaces</th><td>${esc(r.pico.desenlaces)}</td></tr>
+    </table>
+    <div class="niveles">
+      <div class="nivel-box"><div class="nivel-num c${esc(String(r.nivel_cebm.nivel).charAt(0))}">${esc(String(r.nivel_cebm.nivel).split(/\s/)[0])}</div><div><b>Oxford CEBM</b> — ${esc(r.diseno)}<br><span class="sub">${esc(r.nivel_cebm.justificacion)}</span></div></div>
+      <div class="nivel-box"><div class="nivel-num j${esc(String(r.nivel_jbjs.nivel).replace(/[^IV].*/, ''))}">${esc(String(r.nivel_jbjs.nivel).split(/\s/)[0])}</div><div><b>JBJS — ${esc(r.nivel_jbjs.tipo)}</b><br><span class="sub">${esc(r.nivel_jbjs.justificacion)}</span></div></div>
+    </div>
+    ${r.diseno_id !== E.disenoId ? `<div class="alert info">La IA clasificó el diseño como <b>${esc(DISENOS[r.diseno_id]?.nombre || r.diseno)}</b>, distinto de la detección automática. <button class="btn sm" id="btn-usar-diseno">Usar este diseño</button></div>` : ''}
+
+    <h3>Resultados clave</h3>
+    <table class="tabla">${r.resultados_clave.map((x) => `<tr><td><b>${esc(x.desenlace)}</b><div>${esc(x.resultado)}</div><div class="sub">${esc(x.interpretacion)}</div></td></tr>`).join('') || '<tr><td>—</td></tr>'}</table>
+    <h3>Análisis estadístico</h3><p>${esc(r.estadistica)}</p>
+
+    <h3>Riesgo de sesgo — ${esc(r.riesgo_sesgo.herramienta)} <span class="pill ${J[r.riesgo_sesgo.global][0]}">Global: ${J[r.riesgo_sesgo.global][1]}</span></h3>
+    <table class="tabla">${r.riesgo_sesgo.dominios.map((d) => `<tr><td><b>${esc(d.dominio)}</b><div class="sub">${esc(d.justificacion)}</div></td><td class="estado"><span class="pill ${J[d.juicio][0]}">${J[d.juicio][1]}</span></td></tr>`).join('')}</table>
+
+    <h3>Certeza GRADE: ${CERT[r.grade.certeza_final]}</h3>
+    ${r.grade.certeza_final !== 'no_aplica' ? `<p class="sub">Inicial: ${CERT[r.grade.certeza_inicial]}</p>
+    <table class="tabla">${r.grade.factores.map((f) => `<tr><td><b>${esc(f.factor)}</b><div class="sub">${esc(f.justificacion)}</div></td><td class="estado"><span class="pill ${f.efecto.startsWith('baja') ? 'warn' : f.efecto.startsWith('sube') ? 'ok' : 'gris'}">${EF[f.efecto]}</span></td></tr>`).join('')}</table>` : ''}
+
+    <h3>Guía de reporte: ${esc(r.guia_reporte.nombre)} — ${p == null ? '' : p + ' % reportado'}</h3>
+    <p class="sub">${esc(r.guia_reporte.motivo)}</p>
+    <table class="tabla">${r.checklist.map((x) => {
+      const h = x.seccion && x.seccion !== sec ? `<tr class="sec"><td colspan="2">${esc(x.seccion)}</td></tr>` : '';
+      sec = x.seccion;
+      return h + `<tr><td><div>${esc(x.item)}</div>${x.evidencia ? `<div class="evid">“${esc(x.evidencia)}”</div>` : ''}${x.comentario ? `<div class="sub">${esc(x.comentario)}</div>` : ''}</td><td class="estado"><span class="est-tag ${x.estado}">${ESTADOS[x.estado]}</span></td></tr>`;
+    }).join('')}</table>
+
+    <div class="grid2">
+      <div><h3>Fortalezas</h3>${lista(r.fortalezas)}</div>
+      <div><h3>Limitaciones</h3>${lista(r.limitaciones)}</div>
+    </div>
+    ${r.alertas?.length ? `<h3>Alertas</h3>${r.alertas.map((x) => `<div class="alert warn">${esc(x)}</div>`).join('')}` : ''}
+    <h3>Aplicabilidad clínica</h3><p>${esc(r.aplicabilidad_clinica)}</p>
+    <p class="sub no-print">El análisis con IA puede contener errores: verificá los datos críticos en el artículo original. <button class="btn sm" id="btn-ia-otra">Volver a analizar</button></p>`;
+  $('#btn-usar-diseno')?.addEventListener('click', () => {
+    E.disenoId = r.diseno_id;
+    if (PREGUNTAS[r.tipo_pregunta]) E.pregunta = r.tipo_pregunta;
+    E.grade = {};
+    recalcularLista();
+    render();
+    guardarHistorial();
+  });
+  $('#btn-ia-otra')?.addEventListener('click', () => { E.ia = null; renderIA(); correrIA(); });
+}
+
+function nombreModelo() {
+  const m = localStorage.getItem(LS.modelo) || 'claude-opus-5-5';
+  return { 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5' }[m] || m;
+}
+
+async function correrIA() {
+  const key = apiKey();
+  if (!key) return abrirConfig();
+  const actual = E;
+  $('#btn-ia')?.classList.add('hidden');
+  $('#ia-prog')?.classList.remove('hidden');
+  abortIA = new AbortController();
+  $('#btn-ia-cancel').onclick = () => abortIA?.abort();
+  const t0 = Date.now();
+  const tick = setInterval(() => {
+    const s = Math.round((Date.now() - t0) / 1000);
+    const txt = $('#ia-prog-txt');
+    if (txt && !txt.dataset.chars) txt.textContent = `Leyendo y analizando el artículo… ${s} s`;
+  }, 1000);
+  try {
+    const res = await analizarConClaude({
+      apiKey: key,
+      modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5',
+      articulo: actual.articulo,
+      pdfBase64: actual.pdfBase64,
+      signal: abortIA.signal,
+      onProgreso: (n) => { const t = $('#ia-prog-txt'); if (t) { t.dataset.chars = n; t.textContent = `Redactando el informe… (${Math.round(n / 1000)} mil caracteres)`; } },
+    });
+    if (E !== actual) return;
+    E.ia = res;
+    renderIA();
+    guardarHistorial();
+    // Si no hay PMID, usar la consulta sugerida por la IA para los similares
+    if (!E.articulo.pmid && res.resultado.consulta_pubmed) cargarSimilares(res.resultado.consulta_pubmed);
+  } catch (e) {
+    if (E !== actual) return;
+    renderIA();
+    $('#ia').insertAdjacentHTML('beforeend', `<div class="alert danger">${esc(mensajeError(e))}</div>`);
+  } finally {
+    clearInterval(tick);
+    abortIA = null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Artículos similares
+// ---------------------------------------------------------------------------
+const STOP = new Set('a an the of in on for and or with without to from by at as is are was were be been vs versus versus study trial patients patient clinical outcomes outcome results analysis comparison evaluation effect effects after before between among using use our new de la el los las del en y o con sin para por un una estudio pacientes resultados'.split(' '));
+
+function consultaLocal(a) {
+  if (a.mesh?.length) return a.mesh.slice(0, 4).map((m) => `"${m}"`).join(' AND ');
+  const pal = norm(a.titulo).replace(/[^a-z0-9\- ]/g, ' ').split(/\s+/).filter((w) => w.length > 3 && !STOP.has(w));
+  return [...new Set(pal)].slice(0, 6).join(' ');
+}
+
+async function cargarSimilares(consultaIA) {
+  const actual = E;
+  E.similares = { cargando: true, items: [], origen: '' };
+  renderSimilares();
+  try {
+    let pmid = E.articulo.pmid;
+    if (!pmid && E.articulo.doi) pmid = await pmidDesdeDOI(E.articulo.doi).catch(() => '');
+    let items, origen;
+    if (pmid && !consultaIA) {
+      items = await similaresPubMed(pmid);
+      origen = 'Algoritmo “Artículos similares” de PubMed';
+    } else {
+      const q = consultaIA || consultaLocal(E.articulo);
+      if (consultaIA) {
+        items = await buscarPubMed(q).catch(() => []);
+        if (!items.length) items = await similaresPorConsulta(q);
+        origen = `Búsqueda sugerida por la IA: ${q}`;
+      } else {
+        items = await similaresPorConsulta(q);
+        origen = `Búsqueda por palabras clave del título: ${q}`;
+      }
+    }
+    if (E !== actual) return;
+    items.forEach((x, i) => {
+      x.rank = i;
+      const det = detectarDiseno({ pubTypes: x.pubTypes, titulo: x.titulo });
+      x.disenoId = det.id;
+      x.nivel = niveles(det.id, detectarPregunta(det.id, '', x.titulo));
+    });
+    E.similares = { cargando: false, items: items.filter((x) => x.titulo && norm(x.titulo) !== norm(E.articulo.titulo)), origen };
+  } catch (e) {
+    if (E !== actual) return;
+    E.similares = { cargando: false, items: [], origen: '', error: e.message };
+  }
+  renderSimilares();
+}
+
+const FILTROS = {
+  todos: ['Todos', () => true],
+  rs: ['Revisiones sistemáticas', (x) => ['sr', 'sr_ma_rct'].includes(x.disenoId)],
+  eca: ['Ensayos aleatorizados', (x) => x.disenoId === 'rct'],
+  guia: ['Guías', (x) => x.disenoId === 'guideline'],
+  obs: ['Observacionales', (x) => ['cohort_prosp', 'cohort_retro', 'case_control', 'cross_sectional', 'case_series', 'diag_accuracy', 'prognostic_model', 'nonrand_trial'].includes(x.disenoId)],
+};
+const ORDEN_NIVEL = { sr_ma_rct: 0, guideline: 1, rct: 2, sr: 3, diag_accuracy: 4, prognostic_model: 5, cohort_prosp: 6, nonrand_trial: 7, cohort_retro: 8, case_control: 9, cross_sectional: 10, case_series: 11, econ: 12, qualitative: 13, narrative_review: 14, case_report: 15, animal: 16, expert_opinion: 17, protocol: 18, qi: 19 };
+
+function renderSimilares() {
+  const el = $('#similares');
+  const S = E.similares;
+  if (!S) { el.innerHTML = ''; return; }
+  if (S.cargando) { el.innerHTML = '<h2>Artículos similares</h2><div class="row"><div class="spinner"></div><span class="sub">Buscando…</span></div>'; return; }
+  let items = S.items.filter(FILTROS[E.filtro][1]);
+  if (E.orden === 'nivel') items = [...items].sort((a, b) => (ORDEN_NIVEL[a.disenoId] ?? 99) - (ORDEN_NIVEL[b.disenoId] ?? 99) || a.rank - b.rank);
+  if (E.orden === 'anio') items = [...items].sort((a, b) => (+b.anio || 0) - (+a.anio || 0));
+  el.innerHTML = `
+    <h2>Artículos similares</h2>
+    ${S.error ? `<div class="alert danger">No se pudieron obtener artículos similares: ${esc(S.error)}</div>` : ''}
+    <div class="sub">${esc(S.origen)}</div>
+    <div class="row chips">
+      ${Object.entries(FILTROS).map(([k, [t, f]]) => `<button class="chip ${E.filtro === k ? 'on' : ''}" data-f="${k}">${t} (${S.items.filter(f).length})</button>`).join('')}
+      <select class="i sm" id="orden"><option value="relevancia" ${E.orden === 'relevancia' ? 'selected' : ''}>Ordenar por relevancia</option><option value="nivel" ${E.orden === 'nivel' ? 'selected' : ''}>Ordenar por nivel de evidencia</option><option value="anio" ${E.orden === 'anio' ? 'selected' : ''}>Más recientes primero</option></select>
+    </div>
+    <form class="row" id="form-buscar-sim"><input class="i grow" id="q-sim" placeholder="Refinar búsqueda en PubMed (p. ej.: carpal tunnel release AND randomized)"><button class="btn">Buscar</button></form>
+    <ul class="list sim">${items.slice(0, 40).map((x) => `
+      <li>
+        <div class="nv-mini j${esc(String(x.nivel.jbjs).replace(/[^IV].*/, ''))}" title="Nivel JBJS estimado por el tipo de publicación">${esc(String(x.nivel.jbjs).split('-')[0])}</div>
+        <div class="grow">
+          <div class="name">${esc(x.titulo)}</div>
+          <div class="sub">${esc(x.autores)} · <em>${esc(x.revista)}</em> ${esc(x.anio)}</div>
+          <div class="sub"><span class="pill gris">${esc(DISENOS[x.disenoId].nombre)}</span> CEBM ${esc(x.nivel.cebm)}</div>
+        </div>
+        <div class="acciones">
+          ${x.pmid ? `<a class="btn sm" href="https://pubmed.ncbi.nlm.nih.gov/${esc(x.pmid)}/" target="_blank" rel="noopener">PubMed</a>` : x.doi ? `<a class="btn sm" href="https://doi.org/${esc(x.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}
+          <button class="btn sm pri" data-an="${esc(x.pmid ? x.pmid : x.doi)}">Analizar</button>
+        </div>
+      </li>`).join('') || '<li class="sub">Sin resultados para este filtro.</li>'}</ul>
+    <p class="sub">El nivel de cada resultado es una estimación según el tipo de publicación indexado; analizalo para confirmarlo.</p>`;
+  $$('#similares .chip').forEach((b) => b.onclick = () => { E.filtro = b.dataset.f; renderSimilares(); });
+  $('#orden').onchange = (e) => { E.orden = e.target.value; renderSimilares(); };
+  $$('#similares [data-an]').forEach((b) => b.onclick = () => { $('#in-id').value = b.dataset.an; desdeIdentificador(b.dataset.an); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('#form-buscar-sim').onsubmit = async (e) => {
+    e.preventDefault();
+    const q = $('#q-sim').value.trim();
+    if (!q) return;
+    const actual = E;
+    E.similares = { cargando: true, items: [] };
+    renderSimilares();
+    try {
+      const items = await buscarPubMed(q);
+      items.forEach((x, i) => { x.rank = i; const d = detectarDiseno({ pubTypes: x.pubTypes, titulo: x.titulo }); x.disenoId = d.id; x.nivel = niveles(d.id, detectarPregunta(d.id, '', x.titulo)); });
+      if (E === actual) E.similares = { cargando: false, items, origen: 'Búsqueda en PubMed: ' + q };
+    } catch (err) { if (E === actual) E.similares = { cargando: false, items: [], error: err.message }; }
+    renderSimilares();
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Informe, historial y configuración
+// ---------------------------------------------------------------------------
+function informeTexto() {
+  const a = E.articulo, nv = niveles(E.disenoId, E.pregunta), g = GUIAS[E.guia];
+  const L = [];
+  L.push(`# Lectura crítica: ${a.titulo}`);
+  if (a.autores) L.push(a.autores);
+  L.push([a.revista, a.anio, a.doi && 'doi:' + a.doi, a.pmid && 'PMID ' + a.pmid].filter(Boolean).join(' · '));
+  L.push('', `## Nivel de evidencia`, `- Diseño: ${DISENOS[E.disenoId].nombre}`, `- Pregunta: ${PREGUNTAS[E.pregunta]}`, `- Oxford CEBM 2011: ${nv.cebm}`, `- JBJS (${nv.jbjsTipo}): ${nv.jbjs}`);
+  L.push('', `## ${g.nombre} — ${puntaje(E.lista) ?? '—'} % reportado`);
+  E.lista.forEach((x) => L.push(`- [${ESTADOS[x.estado]}] ${x.item}`));
+  if (E.ia) {
+    const r = E.ia.resultado;
+    L.push('', '## Análisis con IA', `**Conclusión:** ${r.conclusion}`, '', r.resumen, '',
+      `- CEBM: ${r.nivel_cebm.nivel} — ${r.nivel_cebm.justificacion}`, `- JBJS: ${r.nivel_jbjs.nivel} (${r.nivel_jbjs.tipo}) — ${r.nivel_jbjs.justificacion}`,
+      `- Riesgo de sesgo (${r.riesgo_sesgo.herramienta}): ${r.riesgo_sesgo.global}`, `- Certeza GRADE: ${r.grade.certeza_final}`, '', '### Resultados clave');
+    r.resultados_clave.forEach((x) => L.push(`- ${x.desenlace}: ${x.resultado}. ${x.interpretacion}`));
+    L.push('', '### Limitaciones'); r.limitaciones.forEach((x) => L.push('- ' + x));
+    L.push('', '### Aplicabilidad clínica', r.aplicabilidad_clinica);
+  }
+  return L.join('\n');
+}
+
+$('#btn-imprimir').onclick = () => window.print();
+$('#btn-copiar').onclick = async () => {
+  try { await navigator.clipboard.writeText(informeTexto()); aviso('Informe copiado al portapapeles.', 'ok'); setTimeout(() => aviso(''), 2500); }
+  catch { aviso('No se pudo copiar al portapapeles.'); }
+};
+
+function historial() { try { return JSON.parse(localStorage.getItem(LS.hist) || '[]'); } catch { return []; } }
+function guardarHistorial() {
+  if (!E) return;
+  const { pdfBase64, similares, ...resto } = E;
+  const snap = { ...resto, articulo: { ...E.articulo, texto: '' , textoLargo: (E.articulo.texto || '').length } };
+  let h = historial().filter((x) => x.id !== E.id);
+  h.unshift(snap);
+  h = h.slice(0, 25);
+  try { localStorage.setItem(LS.hist, JSON.stringify(h)); }
+  catch { try { localStorage.setItem(LS.hist, JSON.stringify(h.slice(0, 5))); } catch { /* sin espacio */ } }
+}
+
+$('#btn-hist').onclick = () => {
+  const h = historial();
+  $('#hist-lista').innerHTML = h.length ? h.map((x) => `
+    <li data-id="${esc(x.id)}"><div class="grow"><div class="name">${esc(x.articulo.titulo)}</div>
+    <div class="sub">${new Date(x.fecha).toLocaleDateString('es-AR')} · ${esc(DISENOS[x.disenoId]?.nombre || '')} ${x.ia ? '· <span class="pill">IA</span>' : ''}</div></div>
+    <button class="btn sm danger" data-del="${esc(x.id)}" title="Eliminar">✕</button></li>`).join('') : '<li class="sub">Todavía no analizaste artículos.</li>';
+  $$('#hist-lista li[data-id]').forEach((li) => li.onclick = (e) => {
+    if (e.target.dataset.del) {
+      localStorage.setItem(LS.hist, JSON.stringify(historial().filter((x) => x.id !== e.target.dataset.del)));
+      li.remove();
+      return;
+    }
+    const x = historial().find((y) => y.id === li.dataset.id);
+    if (!x) return;
+    E = { ...x, pdfBase64: null, similares: null };
+    if (E.articulo.textoLargo) E.fuenteTexto += ' (texto no guardado: volvé a cargarlo para re-analizar con IA)';
+    $('#dlg-hist').close();
+    render();
+    cargarSimilares();
+  });
+  $('#dlg-hist').showModal();
+};
+
+function abrirConfig() {
+  $('#cfg-key').value = apiKey();
+  $('#cfg-recordar').checked = !!localStorage.getItem(LS.key);
+  $('#cfg-modelo').value = localStorage.getItem(LS.modelo) || 'claude-opus-5-5';
+  $('#dlg-cfg').showModal();
+}
+$('#btn-cfg').onclick = abrirConfig;
+$('#cfg-guardar').onclick = (e) => {
+  e.preventDefault();
+  const k = $('#cfg-key').value.trim();
+  keySesion = k;
+  if ($('#cfg-recordar').checked && k) localStorage.setItem(LS.key, k); else localStorage.removeItem(LS.key);
+  localStorage.setItem(LS.modelo, $('#cfg-modelo').value);
+  $('#dlg-cfg').close();
+  if (E && !E.ia) renderIA();
+};
+$('#cfg-borrar').onclick = (e) => {
+  e.preventDefault();
+  keySesion = '';
+  localStorage.removeItem(LS.key);
+  $('#cfg-key').value = '';
+  if (E && !E.ia) renderIA();
+};
+$$('dialog .cerrar').forEach((b) => b.onclick = () => b.closest('dialog').close());
+
+// Abrir directo con ?doi=… o ?pmid=…
+const qp = new URLSearchParams(location.search);
+const inicial = qp.get('doi') || qp.get('pmid') || qp.get('q');
+if (inicial) { $('#in-id').value = inicial; desdeIdentificador(inicial); }
