@@ -235,10 +235,12 @@ async function desdeTexto(t, pdfBase64, nombreArchivo, pdfUrl) {
   let titulo = lineas.find((l) => l.length > 25 && l.length < 300 && !/^(doi|https?:|vol|issn|copyright|©|received|accepted|original article|research article|journal)/i.test(l)) || (nombreArchivo || 'Artículo sin título');
   const n = norm(t);
   const iAbs = n.search(/\b(abstract|resumen|summary)\b/);
-  const iIntro = n.search(/\b(introduction|introduccion|background|antecedentes)\b/);
   let resumen = '';
-  if (iAbs >= 0) resumen = t.slice(iAbs, iIntro > iAbs ? Math.min(iIntro, iAbs + 4000) : iAbs + 2500);
-  else resumen = t.slice(0, 2500);
+  if (iAbs >= 0) {
+    // El resumen termina en la Introducción (buscada después de los primeros 300 caracteres)
+    const rel = n.slice(iAbs + 300).search(/\b(introduction|introduccion)\b/);
+    resumen = t.slice(iAbs, rel >= 0 ? Math.min(iAbs + 300 + rel, iAbs + 4000) : iAbs + 3000);
+  } else resumen = t.slice(0, 3000);
   const art = { fuente: pdfBase64 ? 'PDF' : 'Texto pegado', titulo, autores: '', revista: '', anio: '', doi: '', pmid: '', pmcid: '', resumen: '', texto: t, pubTypes: [], mesh: [] };
   art.resumenAprox = resumen;
   if (pdfUrl) art.pdfUrl = pdfUrl;
@@ -271,9 +273,9 @@ async function procesarPDF(buf, nombre, pdfUrl, tam = buf.byteLength) {
     for (let i = 1; i <= doc.numPages; i++) {
       cargando(`Leyendo el PDF… página ${i} de ${doc.numPages}`);
       const tc = await (await doc.getPage(i)).getTextContent();
-      paginas.push(tc.items.map((it) => it.str + (it.hasEOL ? '\n' : ' ')).join(''));
+      paginas.push(unirTexto(tc.items));
     }
-    const texto = paginas.join('\n\n').replace(/[ \t]+/g, ' ').replace(/-\n(\w)/g, '$1');
+    const texto = paginas.join('\n\n').normalize('NFKC').replace(/[ \t]+/g, ' ').replace(/-\n(\w)/g, '$1');
     if (texto.replace(/\s/g, '').length < 300) aviso('El PDF parece escaneado (sin texto). El análisis automático será limitado; el análisis con IA sí puede leerlo.', 'warn');
     // Claude acepta PDF de hasta 32 MB por solicitud (el base64 ocupa ~33 % más)
     let b64 = null;
@@ -283,6 +285,27 @@ async function procesarPDF(buf, nombre, pdfUrl, tam = buf.byteLength) {
   } catch (e) {
     aviso('No se pudo leer el PDF: ' + (e.message || e));
   } finally { cargando(''); }
+}
+
+// Une los fragmentos de texto de una página según su posición: sin espacio si
+// están pegados (p. ej., ligaduras "fi", "fl" que el PDF guarda aparte).
+function unirTexto(items) {
+  const partes = [];
+  let prev = null;
+  for (const it of items) {
+    if (prev) {
+      if (prev.hasEOL) partes.push('\n');
+      else {
+        const fs = Math.hypot(prev.transform[0], prev.transform[1]) || 10;
+        const mismaLinea = Math.abs(it.transform[5] - prev.transform[5]) < fs * 0.5;
+        const hueco = it.transform[4] - (prev.transform[4] + prev.width);
+        partes.push(mismaLinea && hueco < fs * 0.15 && hueco > -fs ? '' : ' ');
+      }
+    }
+    partes.push(it.str);
+    prev = it;
+  }
+  return partes.join('');
 }
 
 function aBase64(buf) {
@@ -470,6 +493,7 @@ function renderNivel() {
       <div><span>Riesgo de sesgo</span><b>${esc(m.sesgo)}</b></div>
       ${datos.n ? `<div><span>Tamaño muestral (aprox.)</span><b>${esc(datos.n)} ${esc(datos.nUnidad === 'n' ? '' : datos.nUnidad)}</b></div>` : ''}
       ${datos.seguimiento ? `<div><span>Seguimiento</span><b>${esc(datos.seguimiento)}</b></div>` : ''}
+      ${datos.nivelDeclarado ? `<div><span>Nivel declarado por los autores</span><b>${esc({ 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V' }[datos.nivelDeclarado] || datos.nivelDeclarado)}</b>${datos.nivelDeclaradoTipo ? `<small>${esc(datos.nivelDeclaradoTipo)}</small>` : ''}</div>` : ''}
       ${datos.registro ? `<div><span>Registro</span><b>${esc(datos.registro)}</b></div>` : ''}
       ${datos.perdidas ? `<div><span>Pérdidas</span><b>${esc(datos.perdidas)}</b></div>` : ''}
     </div>`;

@@ -4,7 +4,7 @@
 // redactados de forma abreviada; no reemplazan la lista oficial completa.
 
 export const norm = (s) =>
-  (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  (s || '').normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/ +- +(?=[a-z])/g, '-');
 
 // ---------------------------------------------------------------------------
 // Diseños
@@ -161,6 +161,8 @@ export function detectarPregunta(diseno, texto, titulo = '') {
   if (diseno === 'prognostic_model') return 'pronostico';
   if (diseno === 'econ') return 'economico';
   if (diseno === 'qualitative') return 'cualitativo';
+  if (/risk factors?|protective factors?|factores (de riesgo|protectores)|association between|associated with|asociacion entre|asociado a/.test(norm(titulo))) return 'dano_etiologia';
+  if (diseno === 'case_control') return 'dano_etiologia';
   if (RX.diag.test(t) && /diagnos/.test(t)) return 'diagnostico';
   if (/prognos|pronost|predictors? of|risk factors? for|factores de riesgo|survival|supervivencia|natural history|historia natural/.test(t)) return 'pronostico';
   if (/adverse|complication|harm|safety|incidence of|complicaciones|seguridad|etiolog/.test(norm(titulo))) return 'dano_etiologia';
@@ -287,10 +289,10 @@ const LISTAS = {
     ['Título y resumen', 'Diseño indicado en el título o resumen', /cohort|case-?control|cross-?sectional|retrospective|prospective|cohorte|casos y controles|transversal|retrospectiv|prospectiv/, 'titulo_resumen'],
     ['Introducción', 'Objetivos específicos e hipótesis predefinidas', /aim|objective|hypothes|purpose|objetivo|hipotesis/],
     ['Métodos', 'Ámbito, lugares y fechas (reclutamiento, exposición, seguimiento)', /between (19|20)\d{2}|from (19|20)\d{2}|entre (19|20)\d{2}|period|periodo|hospital|cent(er|re)|centro/],
-    ['Métodos', 'Participantes: criterios de elegibilidad y selección', /inclusion criteria|exclusion criteria|eligib|criterios de (inclusion|exclusion)/],
+    ['Métodos', 'Participantes: criterios de elegibilidad y selección', /inclusion criteria|exclusion criteria|eligib|criterios de (inclusion|exclusion)|were excluded|excluded (due|because)|we excluded|control group (included|consisted)|fueron excluidos/],
     ['Métodos', 'Variables definidas: desenlaces, exposiciones, confusores', /outcome|exposure|confound|desenlace|exposicion|confus|variable/],
     ['Métodos', 'Fuentes de datos y métodos de medición (escalas validadas: DASH, PRWE, etc.)', /measured|assessed|questionnaire|score|scale|dash|prwe|mhq|bctq|boston|vas|eva|escala|cuestionario|goniomet|dynamomet|dinamomet/],
-    ['Métodos', 'Medidas para abordar fuentes de sesgo', /bias|sesgo|blinded assess|evaluador ciego/],
+    ['Métodos', 'Medidas para abordar fuentes de sesgo', /bias|sesgo|blinded|blind to|ciego|enmascarad/],
     ['Métodos', 'Justificación del tamaño de muestra', /sample size|power|tamano (de la )?muestra|potencia/],
     ['Métodos', 'Métodos estadísticos, incluido control de confusores (multivariable, emparejamiento, propensión)', /multivariate|multivariable|regression|adjusted|propensity|matched|regresion|ajustad|emparejad|puntaje de propension/],
     ['Métodos', 'Manejo de datos faltantes y pérdidas de seguimiento', /missing data|lost to follow|imputation|datos faltantes|perdid[oa]s/],
@@ -466,6 +468,8 @@ export function extraerDatos(texto) {
   if (fu) datos.seguimiento = fu[1] + ' ' + ({ month: 'meses', months: 'meses', year: 'años', years: 'años', anos: 'años', week: 'semanas', weeks: 'semanas' }[fu[2]] || fu[2]);
   const reg = /(nct\d{8}|isrctn\d+|actrn\d+|crd\d{6,}|drks\d+|chictr[-\w]+)/.exec(t);
   if (reg) datos.registro = reg[1].toUpperCase();
+  const nv = /level of evidence[:\s]*(?:level\s*)?(i{1,3}|iv|v|[1-5])\b[,;:.\s-]*([a-z][a-z ,-]{3,60})?/.exec(t) || /nivel de evidencia[:\s]*(?:nivel\s*)?(i{1,3}|iv|v|[1-5])\b[,;:.\s-]*([a-z][a-z ,-]{3,60})?/.exec(t);
+  if (nv) { datos.nivelDeclarado = nv[1].toUpperCase(); datos.nivelDeclaradoTipo = (nv[2] || '').replace(/\s+(received|accepted|keywords?|introduction|background).*$/, '').trim(); }
   const lost = /(\d{1,2}(?:[.,]\d)?)\s?%\s*(?:were\s+)?(?:lost to follow|loss to follow|perdid)/.exec(t);
   if (lost) datos.perdidas = lost[1] + ' %';
   return datos;
@@ -491,6 +495,16 @@ export function alertas({ disenoId, texto, datos, pubTypes = [] }) {
     a.push(['info', 'Posibles vínculos con la industria: revisar declaración de conflictos de interés.']);
   if (/subgroup|subgrupo/.test(t) && clinico) a.push(['info', 'Hay análisis de subgrupos: interpretarlos como generadores de hipótesis salvo que estén preespecificados.']);
   if (/trend toward|tendencia (a|hacia)|marginally significant|approached significance/.test(t)) a.push(['warn', 'Lenguaje de "tendencia" con resultados no significativos: posible "spin".']);
+  const aucs = [...t.matchAll(/(?:\bauc\b|area under the (?:roc )?curve)[^.;]{0,60}?\b(0[.,]\d{1,3})/g)].map((m) => parseFloat(m[1].replace(',', '.')));
+  if (aucs.length && Math.max(...aucs) < 0.7) a.push(['warn', `Discriminación pobre (AUC máx. ${Math.max(...aucs).toFixed(2).replace('.', ',')} < 0,70): los puntos de corte propuestos tienen poca utilidad clínica.`]);
+  const ors = [...t.matchAll(/\b(?:odds ratio|or)\b[^0-9]{0,12}(\d+(?:[.,]\d+)?)/g)].map((m) => parseFloat(m[1].replace(',', '.'))).filter((v) => v > 0);
+  if (ors.some((v) => v <= 0.05 || v >= 20)) a.push(['warn', 'Odds ratio extremo (≤ 0,05 o ≥ 20): suele deberse a la escala de la variable (p. ej., por unidad de un cociente de 0 a 1) o a pocos eventos; interpretar con cautela.']);
+  if (disenoId === 'case_control') a.push(['info', 'Casos y controles: verificar que los controles provengan de la misma población que los casos (sesgo de selección) y que la medición sea ciega al grupo.']);
+  if (datos.nivelDeclarado) {
+    const romano = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V' }[datos.nivelDeclarado] || datos.nivelDeclarado;
+    const calc = niveles(disenoId, 'tratamiento').jbjs;
+    if (calc && !String(calc).startsWith(romano) && !['—', 'I-IV'].includes(calc)) a.push(['info', `Los autores declaran nivel ${romano}${datos.nivelDeclaradoTipo ? ' (' + datos.nivelDeclaradoTipo + ')' : ''}; según el diseño seleccionado correspondería ${calc}. Revisar el diseño.`]);
+  }
   if (datos.perdidas && parseFloat(datos.perdidas) > 20) a.push(['warn', `Pérdidas de seguimiento elevadas (${datos.perdidas}).`]);
   if (disenoId === 'case_series' || disenoId === 'case_report') a.push(['info', 'Sin grupo control: no permite atribuir causalmente los resultados a la intervención.']);
   return a;

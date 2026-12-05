@@ -12,7 +12,7 @@ export const BLOQUES = {
   C: '¿Son aplicables a mis pacientes?',
 };
 
-const PREG = /\b(aim|objective|purpose|hypothes|question|objetivo|proposito|hipotesis|pregunta)\b/;
+const PREG = /\b(aims?|aimed|objectives?|purpose|hypothes\w*|question|objetivos?|proposito|hipotesis|pregunta)\b|(this|the present|our) study (aims|investigat|evaluat|examin|compar|explor)/;
 const CI = /confidence interval|95 ?% ?ci|\bci\b|intervalo de confianza|\bic ?95/;
 const BLIND = /blind|mask|ciego|enmascar/;
 const CONS = /consecutive|consecutiv/;
