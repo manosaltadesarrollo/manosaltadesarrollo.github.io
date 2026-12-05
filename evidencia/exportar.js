@@ -162,6 +162,8 @@ function crearFormularios() {
       : 'Respondé después de la presentación del artículo.');
     form.setIsQuiz(true);
     form.setCollectEmail(false);
+    // En cuentas Workspace los formularios aceptan solo a usuarios de la organización: abrirlos a cualquiera con el enlace.
+    try { form.setRequireLogin(false); } catch (e) { /* cuenta personal: no aplica */ }
     form.setProgressBar(false);
     form.setConfirmationMessage(k === 'pre' ? '¡Gracias! Al final del ateneo vas a responder el postest.' : '¡Gracias por participar!');
     form.addTextItem().setTitle('Nombre y apellido').setHelpText('Usá el mismo nombre en el pretest y en el postest.').setRequired(true);
