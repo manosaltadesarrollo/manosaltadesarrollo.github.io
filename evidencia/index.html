@@ -113,7 +113,7 @@ dialog .cab h2{flex:1;margin:0;font-size:17px}
 dialog .cuerpo{padding:16px 18px;max-height:70vh;overflow:auto}
 .cerrar{border:0;background:none;font-size:22px;cursor:pointer;color:var(--muted)}
 footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font-size:13px}
-@media (max-width:480px){header.top h1{font-size:14px}header.top a.hbtn,header.top button{padding:8px 9px;font-size:14px}}
+@media (max-width:700px){header.top{flex-wrap:wrap;gap:6px}header.top h1{flex-basis:100%;font-size:15px}header.top a.hbtn,header.top button{flex:1 1 auto;justify-content:center;white-space:nowrap;padding:7px 8px;font-size:14px;min-height:36px}}
 @media print{
   header.top,#entrada,.no-print,#ia button,#similares form,#similares .chips,.acciones,footer,#aviso{display:none!important}
   body{background:#fff;color:#000}.card{box-shadow:none;border:1px solid #ccc;break-inside:avoid-page}
@@ -136,6 +136,7 @@ body:has(#candado) header.top,body:has(#candado) main,body:has(#candado) footer{
 <header class="top">
   <h1>Lectura crítica de artículos</h1>
   <a class="hbtn" href="glosario.html">Diccionario</a>
+  <a class="hbtn" href="marca/plantilla-mano-keynote.pptx" download="Plantilla M.A.No.pptx" title="Descargar la plantilla de presentaciones M.A.No (Keynote, PowerPoint o Google Slides)">Plantilla</a>
   <button id="btn-hist" type="button">Mis lecturas</button>
   <button id="btn-cfg" type="button">Configuración</button>
   <button id="btn-salir" type="button" title="Cerrar la sesión en esta pestaña">Salir</button>
