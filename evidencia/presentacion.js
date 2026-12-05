@@ -1,7 +1,7 @@
 // Genera una presentación PowerPoint (.pptx) con la lectura crítica de un
 // artículo, lista para un ateneo o journal club. Usa PptxGenJS (vendor/).
-import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261205g';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205g';
+import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261205i';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205i';
 
 const C = { pri: '694997', pri2: 'F0EBF6', acc: 'DA5D30', ink: '1F1A2B', muted: '6B6478', line: 'E6E1EE', bg: 'FFFFFF', ok: '067647', ok2: 'E7F6EC', warn: '93370D', warn2: 'FFF4E5', danger: 'B42318', danger2: 'FDECEA', gris2: 'F1F0F4' };
 const NIVEL_COLOR = { 1: '067647', 2: '3B8A3E', 3: 'B7791F', 4: 'C4532A', 5: 'B42318', I: '067647', II: '3B8A3E', III: 'B7791F', IV: 'C4532A', V: 'B42318' };

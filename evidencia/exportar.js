@@ -1,7 +1,7 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261205g';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205g';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261205i';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205i';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
@@ -138,4 +138,132 @@ export function dossierMarkdown(estados, tema = '') {
   lista.forEach((st, i) => { const f = resumenFila(st); if (f.conclusion) L.push(`${i + 1}. **${f.titulo}** — ${f.conclusion}`); });
   lista.forEach((st) => L.push('', '---', '', informeMarkdown(st, { nivelTitulo: 2 })));
   return L.join('\n');
+}
+
+// Google Apps Script que crea los formularios de pretest y postest (modo
+// cuestionario, respuestas correctas y puntaje) y una hoja de cálculo con las
+// respuestas de ambos y una comparación por participante.
+const CREAR_FORMULARIOS = String.raw`function crearFormularios(DATOS) {
+  const ss = SpreadsheetApp.create('Respuestas pretest y postest · ' + DATOS.titulo);
+  const formularios = [];
+  ['pre', 'post'].forEach(function (k) {
+    const nombre = k === 'pre' ? 'Pretest' : 'Postest';
+    const form = FormApp.create(nombre + ' · ' + DATOS.titulo);
+    form.setTitle(nombre + ' · ' + DATOS.titulo);
+    form.setDescription(k === 'pre'
+      ? 'Respondé antes de la presentación del artículo. No importa si no sabés: sirve para comparar con el postest.'
+      : 'Respondé después de la presentación del artículo.');
+    form.setIsQuiz(true);
+    form.setCollectEmail(false);
+    // En cuentas Workspace los formularios aceptan solo a usuarios de la organización: abrirlos a cualquiera con el enlace.
+    try { form.setRequireLogin(false); } catch (e) { /* cuenta personal: no aplica */ }
+    form.setProgressBar(false);
+    form.setConfirmationMessage(k === 'pre' ? '¡Gracias! Al final del ateneo vas a responder el postest.' : '¡Gracias por participar!');
+    form.addTextItem().setTitle('Nombre y apellido').setHelpText('Usá el mismo nombre en el pretest y en el postest.').setRequired(true);
+    DATOS.preguntas.forEach(function (p, i) {
+      const q = p[k];
+      const it = form.addMultipleChoiceItem();
+      it.setTitle((i + 1) + '. ' + (q.vf ? 'Verdadero o falso: ' : '') + q.enunciado)
+        .setChoices(q.opciones.map(function (o, j) { return it.createChoice(o, j === q.correcta); }))
+        .setPoints(1)
+        .setRequired(true);
+      if (k === 'post' && q.explicacion) {
+        const fb = FormApp.createFeedback().setText(q.explicacion).build();
+        it.setFeedbackForCorrect(fb).setFeedbackForIncorrect(fb);
+      }
+    });
+    form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
+    formularios.push({ nombre: nombre, id: form.getId(), enlace: form.shortenFormUrl(form.getPublishedUrl()), editar: form.getEditUrl() });
+  });
+
+  // Nombrar las hojas de respuestas y armar la comparación
+  SpreadsheetApp.flush();
+  Utilities.sleep(3000);
+  const col = function (n) { return String.fromCharCode(64 + n); };
+  const ref = {};
+  let comp = null;
+  ss.getSheets().forEach(function (h) {
+    const u = h.getFormUrl();
+    if (!u) { if (!comp) comp = h; return; }
+    const id = FormApp.openByUrl(u).getId();
+    const f = formularios.filter(function (x) { return x.id === id; })[0];
+    if (!f) return;
+    h.setName(f.nombre);
+    const enc = h.getRange(1, 1, 1, Math.max(3, h.getLastColumn())).getValues()[0].map(String);
+    const iNom = enc.indexOf('Nombre y apellido') + 1 || 3;
+    let iPun = 0;
+    enc.forEach(function (e, i) { if (!iPun && /puntuaci|score|punt/i.test(e)) iPun = i + 1; });
+    ref[f.nombre] = { nom: col(iNom), pun: col(iPun || 2) };
+  });
+  if (!comp) comp = ss.insertSheet('Comparación', 0);
+  comp.setName('Comparación');
+  ss.setActiveSheet(comp);
+  ss.moveActiveSheet(1);
+  const P = ref.Pretest || { nom: 'C', pun: 'B' }, Q = ref.Postest || { nom: 'C', pun: 'B' };
+  const nombres = function (h, r) { return "PROPER(LOWER(TRIM('" + h + "'!" + r.nom + '2:' + r.nom + ')))'; };
+  const nota = function (h, r) {
+    return '=MAP(A2:A, LAMBDA(n, IF(n="", "", IFERROR(VALUE(REGEXEXTRACT(TO_TEXT(XLOOKUP(n, ' + nombres(h, r) + ", '" + h + "'!" + r.pun + '2:' + r.pun + ', "", 0, -1)), "\\d+")), ""))))';
+  };
+  comp.getRange('A1:D1').setValues([['Participante', 'Pretest (de ' + DATOS.preguntas.length + ')', 'Postest (de ' + DATOS.preguntas.length + ')', 'Diferencia']]).setFontWeight('bold').setBackground('#694997').setFontColor('#ffffff');
+  comp.getRange('A2').setFormula('=IFERROR(SORT(UNIQUE(FILTER({' + nombres('Pretest', P) + ';' + nombres('Postest', Q) + '}, {' + nombres('Pretest', P) + ';' + nombres('Postest', Q) + '}<>""))), "")');
+  comp.getRange('B2').setFormula(nota('Pretest', P));
+  comp.getRange('C2').setFormula(nota('Postest', Q));
+  comp.getRange('D2').setFormula('=MAP(A2:A, B2:B, C2:C, LAMBDA(n, b, c, IF(OR(n="", b="", c=""), "", c - b)))');
+  comp.getRange('F1:G1').setValues([['Resumen', '']]).setFontWeight('bold');
+  comp.getRange('F2:F4').setValues([['Promedio pretest'], ['Promedio postest'], ['Mejora promedio']]);
+  comp.getRange('G2').setFormula('=IFERROR(ROUND(AVERAGE(B2:B), 1), "")');
+  comp.getRange('G3').setFormula('=IFERROR(ROUND(AVERAGE(C2:C), 1), "")');
+  comp.getRange('G4').setFormula('=IFERROR(ROUND(AVERAGE(D2:D), 1), "")');
+  comp.getRange('F6:G6').setValues([['Enlaces para el chat de Meet', '']]).setFontWeight('bold');
+  formularios.forEach(function (f, i) { comp.getRange(7 + i, 6, 1, 2).setValues([[f.nombre, f.enlace]]); });
+  comp.setColumnWidth(1, 220); comp.setColumnWidth(6, 200); comp.setColumnWidth(7, 260);
+
+  const res = { hoja: ss.getUrl() };
+  formularios.forEach(function (f) { res[f.nombre === 'Pretest' ? 'pre' : 'post'] = { enlace: f.enlace, editar: f.editar, respuestas: f.editar.replace(/\/edit.*$/, '/edit#responses') }; });
+  Logger.log('LISTO. Enlaces para pegar en el chat de Meet:');
+  formularios.forEach(function (f) { Logger.log(f.nombre + ': ' + f.enlace); });
+  Logger.log('Hoja con las respuestas y la comparación: ' + ss.getUrl());
+  formularios.forEach(function (f) { Logger.log('Editar ' + f.nombre + ': ' + f.editar); });
+  return res;
+}
+`;
+
+export function datosFormularios(c, titulo) {
+  const t = String(titulo || 'Artículo').replace(/\s+/g, ' ').trim();
+  return { titulo: t.length > 90 ? t.slice(0, 89).replace(/\s+\S*$/, '') + '…' : t, preguntas: c.preguntas.map((p) => ({ tema: p.tema, pre: p.pre, post: p.post })) };
+}
+
+// Versión manual: se pega y se ejecuta una vez por ateneo.
+export function scriptFormularios(c, titulo) {
+  return `// Pretest y postest M.A.No — pegá este código en script.google.com y tocá "Ejecutar".
+const DATOS_ATENEO = ${JSON.stringify(datosFormularios(c, titulo), null, 1)};
+
+function crearFormulariosDelAteneo() { crearFormularios(DATOS_ATENEO); }
+
+${CREAR_FORMULARIOS}`;
+}
+
+// Asistente: se instala una vez como aplicación web y la app le manda las preguntas.
+export function scriptAsistente(token) {
+  return `// Asistente de formularios M.A.No — se instala una sola vez como aplicación web.
+// Recibe el pretest y postest desde la app de lectura crítica y crea los formularios en tu Google Drive.
+const TOKEN = '${token}';
+
+function doPost(e) {
+  let r;
+  try {
+    const d = JSON.parse(e.postData.contents);
+    if (d.token !== TOKEN) throw new Error('Código de seguridad incorrecto. Volvé a instalar el asistente desde la app.');
+    r = d.accion === 'probar' ? { ok: true } : Object.assign({ ok: true }, crearFormularios(d.datos));
+  } catch (err) {
+    r = { ok: false, error: String((err && err.message) || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() {
+  return ContentService.createTextOutput('Asistente de formularios M.A.No: instalado y funcionando.');
+}
+
+${CREAR_FORMULARIOS}`;
 }

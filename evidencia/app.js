@@ -1,17 +1,17 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205g';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta } from './exportar.js?v=20261205g';
-import * as Biblio from './almacen.js?v=20261205g';
-import * as Acceso from './acceso.js?v=20261205g';
-import { generarPresentacion } from './presentacion.js?v=20261205g';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205g';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205g';
+} from './guias.js?v=20261205i';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205i';
+import * as Biblio from './almacen.js?v=20261205i';
+import * as Acceso from './acceso.js?v=20261205i';
+import { generarPresentacion } from './presentacion.js?v=20261205i';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205i';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205i';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, mensajeError,
-} from './servicios.js?v=20261205g';
+} from './servicios.js?v=20261205i';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -704,6 +704,7 @@ function renderCuestionario() {
       <button class="btn" id="btn-cuest-copiar-r" type="button">Copiar con respuestas</button>
       <button class="btn sm" id="btn-cuest-otra" type="button">Volver a generar</button>
     </div>
+    <div class="meet no-print" id="meet"></div>
     <p class="sub">Cada pregunta del postest evalúa el mismo tema que la del pretest con otra redacción, para comparar cuánto se aprendió. Revisá las preguntas antes de usarlas.</p>`;
   $('#cuest-ver').onchange = (e) => { el.dataset.ver = e.target.checked ? '1' : ''; renderCuestionario(); };
   const copiar = async (conRespuestas) => {
@@ -712,8 +713,111 @@ function renderCuestionario() {
   };
   $('#btn-cuest-copiar').onclick = () => copiar(false);
   $('#btn-cuest-copiar-r').onclick = () => copiar(true);
+  renderMeet();
   $('#btn-cuest-otra').onclick = () => { if (confirm('¿Reemplazar estas preguntas por otras nuevas?')) { E.cuestionario = null; renderCuestionario(); correrCuestionario(); } };
 }
+
+// ── Formularios de Google para el ateneo por Meet ─────────────────────────────
+// El asistente (Apps Script instalado una vez como aplicación web en la cuenta
+// del usuario) recibe las preguntas y crea los formularios. Su dirección y el
+// código de seguridad se guardan cifrados en este dispositivo.
+const LS_FORMS = 'evidencia.forms.c';
+let FORMS = null; // { url, token }
+async function formsConfig() {
+  if (FORMS) return FORMS;
+  try { const c = localStorage.getItem(LS_FORMS); FORMS = c ? JSON.parse(await Acceso.descifrar(JSON.parse(c))) : { url: '', token: '' }; } catch { FORMS = { url: '', token: '' }; }
+  return FORMS;
+}
+async function formsGuardar(cfg) { FORMS = cfg; localStorage.setItem(LS_FORMS, JSON.stringify(await Acceso.cifrar(JSON.stringify(cfg)))); }
+const urlAsistenteValida = (u) => /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+\/|macros\/)s\/[\w-]+\/exec$/.test(u || '');
+async function llamarAsistente(cuerpo) {
+  const cfg = await formsConfig();
+  let r;
+  try { r = await fetch(cfg.url, { method: 'POST', body: JSON.stringify({ ...cuerpo, token: cfg.token }) }); }
+  catch { throw new Error('No se pudo conectar con el asistente. Revisá que esté implementado como aplicación web con acceso “Cualquier usuario”.'); }
+  const t = await r.text();
+  let j;
+  try { j = JSON.parse(t); } catch { throw new Error('El asistente no respondió bien. Revisá que la implementación sea “Aplicación web” con acceso “Cualquier usuario”.'); }
+  if (!j.ok) throw new Error(j.error || 'El asistente informó un error.');
+  return j;
+}
+
+async function renderMeet() {
+  const el = $('#meet');
+  if (!el || !E?.cuestionario) return;
+  const c = E.cuestionario, f = c.formularios;
+  const cfg = await formsConfig();
+  const listo = urlAsistenteValida(cfg.url);
+  const enlace = (k, nombre) => `<div class="fenl"><b>${nombre}</b> <a href="${esc(f[k].enlace)}" target="_blank" rel="noopener">${esc(f[k].enlace.replace(/^https?:\/\//, ''))}</a>
+    <button class="btn sm" type="button" data-copiar="${esc(f[k].enlace)}">Copiar enlace</button>
+    <a class="btn sm" href="${esc(f[k].respuestas)}" target="_blank" rel="noopener">Ver respuestas en vivo</a></div>`;
+  el.innerHTML = `<h3>Para el ateneo por Google Meet</h3>` + (f ? `
+      <p class="sub">Formularios creados en tu Google Drive con estas preguntas. Pegá el enlace del pretest en el chat al comienzo y el del postest al final.</p>
+      ${enlace('pre', 'Pretest')}${enlace('post', 'Postest')}
+      <p class="sub"><a href="${esc(f.hoja)}" target="_blank" rel="noopener">Hoja con las respuestas y la comparación pre/post</a> · <button class="btn sm" type="button" id="btn-forms-crear">Crear de nuevo</button></p>
+      <p class="sub">Para que no vean las respuestas correctas del pretest al enviarlo: abrí el pretest para editar → <b>Configuración → Cuestionarios</b> → desmarcá “Respuestas correctas”.</p>`
+    : listo ? `<p class="sub">Crea en tu Google Drive dos formularios (pretest y postest) con estas preguntas, la respuesta correcta y el puntaje, y una hoja que compara a cada participante.</p>
+      <button class="btn pri" type="button" id="btn-forms-crear">Crear formularios en Google</button>
+      <span id="forms-prog" class="hidden"><span class="spinner"></span> Creando los formularios… (unos 20 segundos)</span>`
+    : `<p class="sub">Para crear los formularios de Google automáticamente con estas preguntas, primero instalá el asistente en tu cuenta de Google. Se hace <b>una sola vez</b> (unos 5 minutos, mejor desde la computadora).</p>
+      <button class="btn pri" type="button" id="btn-forms-config">Instalar el asistente de Google</button>`)
+    + (listo ? `<p class="sub"><button class="btn sm" type="button" id="btn-forms-config">Configurar el asistente</button></p>` : '');
+  $$('[data-copiar]', el).forEach((b) => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = '¡Copiado!'; setTimeout(() => (b.textContent = 'Copiar enlace'), 1800); } catch { aviso('No se pudo copiar al portapapeles.'); }
+  });
+  $('#btn-forms-config', el)?.addEventListener('click', abrirForms);
+  $('#btn-forms-crear', el)?.addEventListener('click', crearForms);
+}
+
+async function crearForms() {
+  if (E.cuestionario.formularios && !confirm('¿Crear otros dos formularios nuevos? Los anteriores quedan en tu Drive.')) return;
+  const actual = E;
+  const b = $('#btn-forms-crear');
+  b.disabled = true;
+  $('#forms-prog')?.classList.remove('hidden');
+  try {
+    const r = await llamarAsistente({ accion: 'crear', datos: datosFormularios(actual.cuestionario, actual.articulo.titulo) });
+    actual.cuestionario.formularios = { pre: r.pre, post: r.post, hoja: r.hoja, fecha: new Date().toISOString() };
+    if (E === actual) { renderMeet(); guardarHistorial(); }
+  } catch (e) {
+    if (E !== actual) return;
+    b.disabled = false;
+    $('#forms-prog')?.classList.add('hidden');
+    $('#meet').insertAdjacentHTML('beforeend', `<div class="alert danger">${esc(e.message || e)}</div>`);
+  }
+}
+
+async function abrirForms() {
+  const cfg = await formsConfig();
+  $('#forms-url').value = cfg.url || '';
+  $('#forms-estado').textContent = '';
+  $('#dlg-forms').showModal();
+}
+$('#forms-copiar').onclick = async () => {
+  const cfg = await formsConfig();
+  // código de seguridad nuevo en cada instalación: solo esta app puede usar el asistente
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(24)), (x) => x.toString(16).padStart(2, '0')).join('');
+  await formsGuardar({ url: cfg.url, token });
+  const codigo = scriptAsistente(token);
+  try { await navigator.clipboard.writeText(codigo); $('#forms-estado').textContent = 'Código copiado. Seguí con el paso 2.'; }
+  catch { descargar('asistente-formularios.gs.txt', codigo, 'text/plain'); $('#forms-estado').textContent = 'No se pudo copiar: lo descargué en un archivo de texto.'; }
+};
+$('#forms-guardar').onclick = async (e) => {
+  e.preventDefault();
+  const url = $('#forms-url').value.trim();
+  const st = $('#forms-estado');
+  if (!urlAsistenteValida(url)) { st.textContent = 'La dirección tiene que ser la de la aplicación web: empieza con https://script.google.com/ y termina en /exec.'; return; }
+  const cfg = await formsConfig();
+  if (!cfg.token) { st.textContent = 'Primero copiá el código del paso 1 e instalalo.'; return; }
+  await formsGuardar({ url, token: cfg.token });
+  st.textContent = 'Probando la conexión…';
+  try {
+    await llamarAsistente({ accion: 'probar' });
+    st.textContent = '✓ Conectado. Ya podés crear los formularios desde cada lectura.';
+    renderMeet();
+    setTimeout(() => $('#dlg-forms').close(), 1500);
+  } catch (err) { st.textContent = '✗ ' + (err.message || err); }
+};
 
 async function correrCuestionario() {
   const key = apiKey();
