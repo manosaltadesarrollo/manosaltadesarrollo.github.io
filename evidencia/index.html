@@ -88,7 +88,7 @@ select.lc-si{color:var(--ok)}select.lc-no{color:var(--danger)}
 .pasos{padding-left:20px}
 .g-gris{background:var(--gris2);color:var(--muted)}
 .alert ul{margin:4px 0 0;padding-left:20px}
-ol.cuest{padding-left:22px;margin:6px 0}ol.cuest>li{margin-bottom:12px}.cq{font-weight:600}ol.cop{margin:4px 0 0;padding-left:22px}ol.cop li{padding:1px 4px;border-radius:6px}ol.cop li.ok{background:var(--ok2);color:var(--ok);font-weight:700}.cexp{margin-top:4px}ol.cop.vf{list-style:none;padding-left:4px;display:flex;gap:8px}ol.cop.vf li{border:1px solid var(--line);padding:2px 12px}.meet{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}ol.pasos{padding-left:22px;font-size:15px}ol.pasos li{margin-bottom:4px}
+ol.cuest{padding-left:22px;margin:6px 0}ol.cuest>li{margin-bottom:12px}.cq{font-weight:600}ol.cop{margin:4px 0 0;padding-left:22px}ol.cop li{padding:1px 4px;border-radius:6px}ol.cop li.ok{background:var(--ok2);color:var(--ok);font-weight:700}.cexp{margin-top:4px}ol.cop.vf{list-style:none;padding-left:4px;display:flex;gap:8px}ol.cop.vf li{border:1px solid var(--line);padding:2px 12px}.fenl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.fenl a.btn{text-decoration:none}.meet{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}ol.pasos{padding-left:22px;font-size:15px}ol.pasos li{margin-bottom:4px}
 .grade-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 .grade-grid label{font-size:13px;font-weight:600;color:var(--muted)}
 .grade-res{margin-top:12px;border-radius:10px;padding:12px}
@@ -240,6 +240,24 @@ body:has(#candado) header.top,body:has(#candado) main,body:has(#candado) footer{
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20261205h"></script>
+<dialog id="dlg-forms">
+  <div class="cab"><h2>Asistente de formularios de Google</h2><button class="cerrar" type="button" aria-label="Cerrar">×</button></div>
+  <div class="cuerpo">
+    <p class="sub">Se instala <b>una sola vez</b> en tu cuenta de Google. Después, en cada lectura, el botón “Crear formularios en Google” arma el pretest y el postest con las preguntas de la IA y te devuelve los enlaces para el chat de Meet. Mejor hacerlo desde la computadora.</p>
+    <ol class="pasos">
+      <li><button class="btn sm pri" type="button" id="forms-copiar">Copiar el código del asistente</button></li>
+      <li>Abrí <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> (se abre un proyecto nuevo), borrá lo que aparece en el editor, pegá el código y guardá (ícono del disquete). Podés ponerle de nombre “Asistente M.A.No”.</li>
+      <li>Arriba a la derecha: <b>Implementar → Nueva implementación</b>. En el engranaje elegí <b>Aplicación web</b>. <b>Ejecutar como:</b> Yo. <b>Quién tiene acceso:</b> Cualquier usuario. Tocá <b>Implementar</b>.</li>
+      <li>Google pide permiso para crear formularios y hojas en tu Drive: <b>Autorizar acceso</b> → tu cuenta → <b>Permitir</b> (si aparece “Google no verificó esta app”: <b>Configuración avanzada → Ir a…</b>).</li>
+      <li>Copiá la <b>URL de la aplicación web</b> (termina en /exec), pegala acá y tocá <b>Guardar y probar</b>:</li>
+    </ol>
+    <label class="f"><span>URL de la aplicación web</span><input class="i" id="forms-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <p class="sub" id="forms-estado" aria-live="polite"></p>
+    <p class="sub">Si “Cualquier usuario” no aparece en “Quién tiene acceso”, el administrador de tu Workspace lo tiene bloqueado: se habilita en la consola de administración. Si alguna vez copiás el código de nuevo, hay que volver a implementarlo.</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn pri" id="forms-guardar" type="button">Guardar y probar</button></div>
+  </div>
+</dialog>
+
+<script type="module" src="app.js?v=20261205i"></script>
 </body>
 </html>

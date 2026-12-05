@@ -3,7 +3,7 @@
 // Guarda cada análisis completo (incluido el texto) y, aparte, el PDF, para
 // poder reabrirlo y volver a analizarlo con IA. Si IndexedDB no está
 // disponible, usa localStorage (sin PDF).
-import { cifrar, descifrar } from './acceso.js?v=20261205h';
+import { cifrar, descifrar } from './acceso.js?v=20261205i';
 
 const DB = 'evidencia', V = 1, LECT = 'lecturas', PDFS = 'pdfs';
 const LS_VIEJO = 'evidencia.historial';
