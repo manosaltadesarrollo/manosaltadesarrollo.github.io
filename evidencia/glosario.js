@@ -1,6 +1,7 @@
 // Diccionario de medicina basada en la evidencia: términos y escalas de niveles.
 // Cada término: t (término), s (siglas / sinónimos), c (categoría), d (definición),
-// e (ejemplo, opcional), o (ojo / error frecuente, opcional), v (ver también, opcional).
+// e (ejemplo, opcional), o (ojo / error frecuente, opcional), v (ver también, opcional),
+// x (tablas con la estructura y la clasificación de escalas y herramientas, opcional).
 
 export const CATEGORIAS = {
   mbe: 'Medicina basada en la evidencia',
@@ -199,7 +200,7 @@ export const TERMINOS = [
   { t: 'ROBINS-I', s: 'ROBINS-I v2, ROBINS-E', c: 'herramientas', d: 'Herramienta para evaluar el riesgo de sesgo de estudios no aleatorizados de intervenciones, comparándolos con un ECA "ideal" hipotético. Dominios: confusión, selección, clasificación de la intervención, desviaciones, datos faltantes, medición y reporte. ROBINS-E es la versión para exposiciones.' },
   { t: 'QUADAS-2', c: 'herramientas', d: 'Herramienta para evaluar riesgo de sesgo y aplicabilidad en estudios de exactitud diagnóstica: selección de pacientes, prueba índice, estándar de referencia y flujo y tiempos.' },
   { t: 'AMSTAR 2', c: 'herramientas', d: 'Herramienta de 16 ítems (7 críticos) para valorar la confianza en los resultados de una revisión sistemática: alta, moderada, baja o críticamente baja.' },
-  { t: 'Escala de Newcastle-Ottawa', s: 'NOS', c: 'herramientas', d: 'Escala de "estrellas" para la calidad de cohortes y casos y controles: selección (hasta 4), comparabilidad (hasta 2) y exposición o desenlace (hasta 3).' },
+  { t: 'Escala de Newcastle-Ottawa', s: 'NOS', c: 'herramientas', d: 'Escala de "estrellas" para evaluar la calidad (riesgo de sesgo) de estudios observacionales de cohortes y de casos y controles. Tiene 8 ítems en tres dominios: selección (hasta 4 estrellas), comparabilidad (hasta 2) y desenlace o exposición (hasta 3), con un máximo de 9 estrellas.', o: 'No tiene puntos de corte oficiales y su concordancia entre evaluadores es baja. Cochrane prefiere ROBINS-I para estudios no aleatorizados.', v: 'ROBINS-I; Estudio de cohorte; Estudio de casos y controles; Sesgo de selección' },
   { t: 'PROBAST', s: 'PROBAST+AI', c: 'herramientas', d: 'Herramienta para el riesgo de sesgo y aplicabilidad de estudios de modelos predictivos: participantes, predictores, desenlace y análisis.' },
   { t: 'MINORS', c: 'herramientas', d: 'Índice metodológico para estudios quirúrgicos no aleatorizados, muy usado en ortopedia: 8 ítems para estudios no comparativos (máximo 16 puntos) y 12 para comparativos (máximo 24).' },
   { t: 'Coleman Methodology Score', s: 'CMS', c: 'herramientas', d: 'Puntaje (0–100) de calidad metodológica creado para estudios de medicina deportiva y ortopedia, que valora tamaño muestral, seguimiento, diseño, descripción del procedimiento y medición de desenlaces.' },
@@ -336,3 +337,220 @@ export const ESCALAS = [
     nota: 'La fuerza se puede ajustar por el balance beneficio–daño, costos, viabilidad y valores de los pacientes.',
   },
 ];
+
+// ── Estructura y clasificación de escalas y herramientas ──────────────────────
+// x: tablas que se muestran debajo de la definición: [{ t: título, h: [encabezados], f: [[celdas], …] }]
+const DETALLES = {
+  'Escala de Newcastle-Ottawa': [
+    { t: 'Cohortes (máximo 9 estrellas)', h: ['Dominio', 'Ítem', 'Recibe ★ si…'], f: [
+      ['Selección (hasta 4 ★)', '1. Representatividad de la cohorte expuesta', 'es representativa de la población a la que se quiere aplicar el resultado'],
+      ['', '2. Selección de la cohorte no expuesta', 'proviene de la misma población que la expuesta'],
+      ['', '3. Determinación de la exposición', 'surge de registros confiables o entrevista estructurada'],
+      ['', '4. El desenlace no estaba presente al inicio', 'se demostró que ningún participante tenía el desenlace al comenzar'],
+      ['Comparabilidad (hasta 2 ★)', '5. Comparabilidad de las cohortes', '★ si controla (por diseño o análisis) el factor de confusión más importante; ★ adicional si controla otro factor relevante'],
+      ['Desenlace (hasta 3 ★)', '6. Evaluación del desenlace', 'evaluación independiente y ciega o vínculo con registros'],
+      ['', '7. Seguimiento suficiente', 'el seguimiento alcanza para que aparezca el desenlace'],
+      ['', '8. Seguimiento adecuado', 'seguimiento completo o pérdidas pequeñas y que difícilmente introduzcan sesgo'],
+    ] },
+    { t: 'Casos y controles (máximo 9 estrellas)', h: ['Dominio', 'Ítem', 'Recibe ★ si…'], f: [
+      ['Selección (hasta 4 ★)', '1. Definición de los casos', 'con validación independiente (p. ej., historia clínica más imágenes)'],
+      ['', '2. Representatividad de los casos', 'casos consecutivos o claramente representativos'],
+      ['', '3. Selección de los controles', 'controles de la comunidad (los hospitalarios no suman)'],
+      ['', '4. Definición de los controles', 'se documenta que no tienen la enfermedad'],
+      ['Comparabilidad (hasta 2 ★)', '5. Comparabilidad de casos y controles', '★ por el factor de confusión principal; ★ adicional por otro factor'],
+      ['Exposición (hasta 3 ★)', '6. Determinación de la exposición', 'registros confiables o entrevista estructurada ciega al grupo'],
+      ['', '7. Mismo método en casos y controles', 'la exposición se midió igual en ambos grupos'],
+      ['', '8. Tasa de no respuesta', 'igual en ambos grupos'],
+    ] },
+    { t: 'Interpretación', f: [
+      ['Por puntaje total (uso habitual, no oficial)', '7–9 ★: alta calidad (bajo riesgo de sesgo) · 5–6 ★: calidad moderada · 0–4 ★: baja calidad'],
+      ['Conversión AHRQ — Buena', '3–4 ★ en selección, 1–2 ★ en comparabilidad y 2–3 ★ en desenlace/exposición'],
+      ['Conversión AHRQ — Regular', '2 ★ en selección, 1–2 ★ en comparabilidad y 2–3 ★ en desenlace/exposición'],
+      ['Conversión AHRQ — Mala', '0–1 ★ en selección, o 0 ★ en comparabilidad, o 0–1 ★ en desenlace/exposición'],
+    ] },
+  ],
+  'RoB 2': [
+    { t: 'Dominios (se evalúa por desenlace)', h: ['Dominio', 'Qué evalúa'], f: [
+      ['D1. Proceso de aleatorización', 'Secuencia aleatoria, ocultamiento de la asignación y diferencias basales que sugieran problemas.'],
+      ['D2. Desviaciones de las intervenciones previstas', 'Cegamiento de pacientes y tratantes, desviaciones por el contexto del ensayo y si el análisis es por intención de tratar (efecto de la asignación) o por adherencia.'],
+      ['D3. Datos faltantes del desenlace', 'Proporción de pérdidas y si pueden depender del valor del desenlace.'],
+      ['D4. Medición del desenlace', 'Método adecuado, igual en ambos grupos y si el evaluador conocía la intervención.'],
+      ['D5. Selección del resultado informado', 'Si el resultado presentado se eligió entre varias mediciones o análisis según los datos.'],
+    ] },
+    { t: 'Clasificación', f: [
+      ['Respuestas a las preguntas guía', 'Sí · Probablemente sí · Probablemente no · No · Sin información'],
+      ['Bajo riesgo', 'Todos los dominios con bajo riesgo.'],
+      ['Algunas preocupaciones', 'Al menos un dominio con algunas preocupaciones y ninguno con alto riesgo.'],
+      ['Alto riesgo', 'Al menos un dominio con alto riesgo, o varios con algunas preocupaciones que reducen mucho la confianza.'],
+    ] },
+  ],
+  'ROBINS-I': [
+    { t: 'Dominios', h: ['Momento', 'Dominio'], f: [
+      ['Antes de la intervención', '1. Sesgo por confusión · 2. Sesgo de selección de participantes'],
+      ['En la intervención', '3. Sesgo en la clasificación de las intervenciones'],
+      ['Después de la intervención', '4. Desviaciones de las intervenciones previstas · 5. Datos faltantes · 6. Medición de los desenlaces · 7. Selección del resultado informado'],
+    ] },
+    { t: 'Clasificación (por dominio y global)', f: [
+      ['Bajo', 'Comparable a un ensayo aleatorizado bien hecho (poco frecuente en observacionales).'],
+      ['Moderado', 'Sólido para un estudio no aleatorizado, pero no comparable a un buen ECA.'],
+      ['Serio', 'Problemas importantes en al menos un dominio.'],
+      ['Crítico', 'Demasiado problemático para aportar evidencia útil.'],
+      ['Sin información', 'No hay datos para juzgar.'],
+      ['Juicio global', 'En general igual al peor de los dominios.'],
+      ['ROBINS-E', 'Versión para exposiciones (no intervenciones): mismos dominios adaptados; juicio bajo, algunas preocupaciones, alto o muy alto.'],
+    ] },
+  ],
+  'QUADAS-2': [
+    { t: 'Dominios', h: ['Dominio', 'Riesgo de sesgo (ejemplos de preguntas)', 'Aplicabilidad'], f: [
+      ['1. Selección de pacientes', '¿Muestra consecutiva o aleatoria? ¿Se evitó el diseño de casos y controles? ¿Se evitaron exclusiones inapropiadas?', 'Sí'],
+      ['2. Prueba índice', '¿Se interpretó sin conocer el estándar de referencia? ¿El umbral estaba preespecificado?', 'Sí'],
+      ['3. Estándar de referencia', '¿Clasifica correctamente la enfermedad? ¿Se interpretó sin conocer la prueba índice?', 'Sí'],
+      ['4. Flujo y tiempos', '¿Intervalo adecuado entre pruebas? ¿Todos recibieron el mismo estándar? ¿Se analizaron todos los pacientes?', '—'],
+    ] },
+    { t: 'Clasificación', f: [['Cada dominio', 'Riesgo de sesgo: bajo, alto o incierto. Preocupación por la aplicabilidad (dominios 1–3): baja, alta o incierta.'], ['Global', 'Bajo riesgo si todos los dominios son de bajo riesgo; si uno o más son altos o inciertos, se informa como en riesgo.']] },
+  ],
+  'AMSTAR 2': [
+    { t: 'Ítems (★ = dominio crítico)', h: ['Ítem', 'Pregunta'], f: [
+      ['1', '¿La pregunta y los criterios de inclusión incluyen los componentes PICO?'],
+      ['2 ★', '¿Hubo un protocolo registrado antes de la revisión y se justifican los cambios?'],
+      ['3', '¿Se justifica qué diseños de estudio se incluyeron?'],
+      ['4 ★', '¿La búsqueda bibliográfica fue exhaustiva?'],
+      ['5', '¿La selección de estudios se hizo por duplicado?'],
+      ['6', '¿La extracción de datos se hizo por duplicado?'],
+      ['7 ★', '¿Se da la lista de estudios excluidos con sus motivos?'],
+      ['8', '¿Se describen con detalle los estudios incluidos?'],
+      ['9 ★', '¿Se evaluó el riesgo de sesgo de los estudios con una técnica adecuada?'],
+      ['10', '¿Se informa la financiación de los estudios incluidos?'],
+      ['11 ★', 'Si hubo metaanálisis, ¿los métodos estadísticos fueron adecuados?'],
+      ['12', 'Si hubo metaanálisis, ¿se evaluó el impacto del riesgo de sesgo en los resultados?'],
+      ['13 ★', '¿Se tuvo en cuenta el riesgo de sesgo al interpretar y discutir los resultados?'],
+      ['14', '¿Se explica y discute la heterogeneidad?'],
+      ['15 ★', 'Si hubo metaanálisis, ¿se investigó el sesgo de publicación y su impacto?'],
+      ['16', '¿Se informan los conflictos de interés y la financiación de la revisión?'],
+    ] },
+    { t: 'Clasificación de la confianza en la revisión', f: [
+      ['Alta', 'Ninguna debilidad o una no crítica.'],
+      ['Moderada', 'Más de una debilidad no crítica (sin fallas críticas).'],
+      ['Baja', 'Una falla crítica, con o sin debilidades no críticas.'],
+      ['Críticamente baja', 'Más de una falla crítica: la revisión no debería usarse como resumen confiable.'],
+    ] },
+  ],
+  'PROBAST': [
+    { t: 'Dominios', h: ['Dominio', 'Qué evalúa', 'Aplicabilidad'], f: [
+      ['1. Participantes', 'Fuente de datos adecuada y criterios de inclusión y exclusión apropiados.', 'Sí'],
+      ['2. Predictores', 'Definidos y medidos igual en todos, sin conocer el desenlace, y disponibles al momento de usar el modelo.', 'Sí'],
+      ['3. Desenlace', 'Definido de forma estándar, sin incluir los predictores, medido sin conocerlos y con intervalo adecuado.', 'Sí'],
+      ['4. Análisis', 'Eventos suficientes por predictor, manejo de variables continuas y datos faltantes, selección de predictores, sobreajuste, calibración y discriminación.', '—'],
+    ] },
+    { t: 'Clasificación', f: [['Cada dominio', 'Riesgo de sesgo bajo, alto o incierto; aplicabilidad (dominios 1–3) con preocupación baja, alta o incierta.'], ['Global', 'Bajo riesgo solo si todos los dominios son bajos. PROBAST+AI (2025) amplía la herramienta a modelos de inteligencia artificial.']] },
+  ],
+  'MINORS': [
+    { t: 'Ítems (cada uno 0, 1 o 2 puntos)', h: ['Ítem', 'Criterio'], f: [
+      ['1', 'Objetivo claramente definido'],
+      ['2', 'Inclusión de pacientes consecutivos'],
+      ['3', 'Recolección prospectiva de los datos'],
+      ['4', 'Desenlaces adecuados al objetivo del estudio'],
+      ['5', 'Evaluación imparcial (ciega) del desenlace'],
+      ['6', 'Seguimiento adecuado al objetivo'],
+      ['7', 'Pérdidas de seguimiento menores al 5 %'],
+      ['8', 'Cálculo prospectivo del tamaño muestral'],
+      ['9 (solo comparativos)', 'Grupo control adecuado'],
+      ['10 (solo comparativos)', 'Grupos contemporáneos'],
+      ['11 (solo comparativos)', 'Equivalencia basal de los grupos'],
+      ['12 (solo comparativos)', 'Análisis estadístico adecuado'],
+    ] },
+    { t: 'Puntaje e interpretación', f: [
+      ['Puntaje de cada ítem', '0 = no informado · 1 = informado pero inadecuado · 2 = informado y adecuado'],
+      ['Máximo', 'No comparativos: 16 puntos (ítems 1–8) · Comparativos: 24 puntos (ítems 1–12)'],
+      ['Puntos de corte', 'La publicación original no los define: 16 y 24 son el puntaje "ideal". Cada revisión fija su propio umbral de buena calidad (p. ej., ≥ 12 de 16 o ≥ 18 de 24); fijate cuál usa.'],
+    ] },
+  ],
+  'Coleman Methodology Score': [
+    { t: 'Parte A (máximo 60 puntos)', h: ['Criterio', 'Puntaje'], f: [
+      ['Tamaño de la muestra', '> 60: 10 · 41–60: 7 · 20–40: 4 · < 20 o no informado: 0'],
+      ['Seguimiento medio', '> 24 meses: 5 · 12–24 meses: 2 · < 12 meses o no informado: 0'],
+      ['Número de procedimientos distintos', 'Uno solo: 10 · más de uno, pero > 90 % con uno: 7 · no informado o < 90 %: 0'],
+      ['Tipo de estudio', 'Ensayo aleatorizado: 15 · cohorte prospectiva: 10 · retrospectivo: 0'],
+      ['Certeza diagnóstica', 'En todos: 5 · en > 80 %: 3 · no informada: 0'],
+      ['Descripción del procedimiento quirúrgico', 'Adecuada (técnica detallada): 5 · regular: 3 · no informada: 0'],
+      ['Rehabilitación posoperatoria', 'Bien descripta con adherencia informada: 10 · bien descripta: 5 · no informada: 0'],
+    ] },
+    { t: 'Parte B (máximo 40 puntos)', h: ['Criterio', 'Puntaje'], f: [
+      ['Criterios de desenlace (hasta 10)', 'Desenlaces claramente definidos: 2 · momento de la evaluación claro: 2 · escalas con confiabilidad conocida: 3 · incluye una medida de salud general: 3'],
+      ['Procedimiento de evaluación (hasta 15)', 'Pacientes reclutados (no solo de archivo): 5 · evaluador independiente del cirujano: 4 · evaluación escrita: 3 · completada por el paciente con mínima ayuda: 3'],
+      ['Selección de los pacientes (hasta 15)', 'Criterios de selección informados y sin sesgo: 5 · tasa de reclutamiento informada (> 80 %: 5; < 80 %: 3) · pacientes elegibles no incluidos explicados al 100 %: 5'],
+    ] },
+    { t: 'Clasificación (0–100)', f: [['Excelente', '85–100'], ['Buena', '70–84'], ['Regular', '55–69'], ['Mala', '< 55'], ['Variantes', 'Existen versiones modificadas (p. ej., para cada articulación); al comparar puntajes, verificá que usen la misma versión.']] },
+  ],
+  'Plantillas CASPe y JBI': [
+    { t: 'Estructura de CASPe', h: ['Bloque', 'Contenido'], f: [
+      ['A. ¿Son válidos los resultados?', 'Empieza con 2–3 preguntas de eliminación (p. ej., ¿la pregunta está bien definida?, ¿el diseño es adecuado?): si la respuesta es "no", no vale la pena seguir.'],
+      ['B. ¿Cuáles son los resultados?', 'Magnitud y precisión del efecto (IC 95 %).'],
+      ['C. ¿Son aplicables en mi medio?', 'Si los pacientes son parecidos a los míos, si se consideraron todos los desenlaces importantes y si los beneficios compensan los riesgos y costos.'],
+      ['Respuestas', 'Sí · No sé · No. No da un puntaje: el resultado es un juicio razonado.'],
+    ] },
+    { t: 'Listas JBI', f: [['Respuestas', 'Sí · No · Poco claro · No aplica'], ['Uso', 'Una lista por diseño (8 a 13 ítems). No hay puntaje oficial: el grupo revisor define de antemano qué ítems o cuántos "no" llevan a excluir un estudio o a calificarlo de alto riesgo.']] },
+  ],
+  'GRADE': [
+    { t: 'Certeza de la evidencia (por desenlace)', h: ['Nivel', 'Significado'], f: [
+      ['Alta ⊕⊕⊕⊕', 'Muy probablemente el efecto verdadero es cercano al estimado.'],
+      ['Moderada ⊕⊕⊕◯', 'Probablemente es cercano, pero puede ser sustancialmente distinto.'],
+      ['Baja ⊕⊕◯◯', 'El efecto verdadero puede ser sustancialmente distinto.'],
+      ['Muy baja ⊕◯◯◯', 'Es probable que sea sustancialmente distinto.'],
+    ] },
+    { t: 'Cómo se califica', f: [
+      ['Punto de partida', 'Ensayos aleatorizados: alta · estudios observacionales: baja (o alta si se evaluaron con ROBINS-I).'],
+      ['Bajan la certeza (−1 o −2 cada uno)', 'Riesgo de sesgo · inconsistencia · evidencia indirecta · imprecisión · sesgo de publicación.'],
+      ['Suben la certeza (solo observacionales)', 'Efecto grande (RR > 2 o < 0,5: +1; RR > 5 o < 0,2: +2) · gradiente dosis-respuesta · confusión residual que reduciría el efecto observado.'],
+      ['Recomendación', 'Fuerte o condicional (débil), a favor o en contra; considera la certeza, el balance beneficio-riesgo, los valores de los pacientes, los recursos y la equidad.'],
+    ] },
+  ],
+  'CONSORT': [{ t: 'Estructura', f: [['Ítems', '30 ítems en la versión 2025 (25 en la de 2010), más el diagrama de flujo de participantes.'], ['Secciones', 'Título y resumen · Ciencia abierta (registro, protocolo, datos) · Introducción · Métodos · Resultados · Discusión'], ['Extensiones útiles en cirugía', 'Tratamientos no farmacológicos, no inferioridad y equivalencia, ensayos por conglomerados, desenlaces reportados por pacientes (CONSORT-PRO).']] }],
+  'SPIRIT': [{ t: 'Estructura', f: [['Ítems', '34 ítems en la versión 2025, más el cronograma de inscripción, intervenciones y evaluaciones.'], ['Uso', 'Para escribir o evaluar el protocolo de un ensayo; permite detectar cambios de desenlace entre el protocolo y la publicación.']] }],
+  'PRISMA': [{ t: 'Estructura', f: [['Ítems', '27 ítems (42 contando subítems) más el diagrama de flujo de la búsqueda.'], ['Secciones', 'Título · Resumen (12 ítems propios) · Introducción · Métodos · Resultados · Discusión · Otra información (registro, financiación, conflictos)'], ['Extensiones', 'PRISMA-P (protocolos), PRISMA-ScR (revisiones de alcance), PRISMA-NMA (metaanálisis en red), PRISMA-S (búsqueda).']] }],
+  'STROBE': [{ t: 'Estructura', f: [['Ítems', '22 ítems: 18 comunes y 4 específicos de cada diseño (cohorte, casos y controles, transversal).'], ['Ojo', 'Es una guía de reporte: un buen puntaje STROBE no significa bajo riesgo de sesgo. Para la calidad usá Newcastle-Ottawa o ROBINS-I.']] }],
+  'STARD': [{ t: 'Estructura', f: [['Ítems', '30 ítems más el diagrama de flujo de participantes.'], ['Clave', 'Debe permitir armar la tabla 2 × 2 (verdaderos y falsos positivos y negativos) y saber cómo se eligieron los pacientes.']] }],
+  'TRIPOD+AI': [{ t: 'Estructura', f: [['Ítems', '27 ítems (2024), para modelos de regresión o de aprendizaje automático, en desarrollo o validación.'], ['Clave', 'Informar el modelo completo, la calibración y la discriminación, y si hubo validación externa.']] }],
+  'CARE y SCARE': [{ t: 'Estructura', f: [['CARE', '13 secciones: título, palabras clave, resumen, introducción, datos del paciente, hallazgos clínicos, cronología, evaluación diagnóstica, intervención, seguimiento y resultados, discusión, perspectiva del paciente y consentimiento.'], ['SCARE / PROCESS', 'Agregan detalles quirúrgicos: experiencia del cirujano, técnica, complicaciones (p. ej., Clavien-Dindo) y seguimiento.']] }],
+};
+
+// Escalas que faltaban
+const NUEVOS = [
+  { t: 'Riesgo de sesgo de Cochrane (versión 1)', s: 'RoB 1, Cochrane risk of bias tool', c: 'herramientas', d: 'Versión anterior (2008/2011) de la herramienta de Cochrane para ensayos aleatorizados, todavía muy citada en revisiones. Evalúa siete dominios y cada uno se califica como riesgo bajo, alto o poco claro.', o: 'Fue reemplazada por RoB 2, que juzga por desenlace y con un algoritmo explícito.', v: 'RoB 2; Ensayo clínico aleatorizado',
+    x: [{ t: 'Dominios', h: ['Dominio', 'Tipo de sesgo'], f: [
+      ['1. Generación de la secuencia aleatoria', 'Selección'], ['2. Ocultamiento de la asignación', 'Selección'], ['3. Cegamiento de participantes y personal', 'Realización'], ['4. Cegamiento de la evaluación del desenlace', 'Detección'], ['5. Datos de desenlace incompletos', 'Desgaste'], ['6. Reporte selectivo', 'Reporte'], ['7. Otros sesgos', 'Otros'],
+    ] }, { t: 'Clasificación', f: [['Cada dominio', 'Bajo riesgo · Alto riesgo · Riesgo poco claro'], ['Global (uso habitual)', 'Bajo si todos los dominios clave son bajos; alto si alguno es alto; poco claro en el resto.']] }] },
+  { t: 'Escala de Jadad', s: 'Oxford quality scoring system', c: 'herramientas', d: 'Escala breve (0–5 puntos) para la calidad de ensayos aleatorizados, basada en cómo se describen la aleatorización, el cegamiento y las pérdidas.', o: 'Valora sobre todo el reporte, no el riesgo de sesgo, y penaliza a los ensayos quirúrgicos, que pocas veces pueden ser doble ciego. Hoy se prefiere RoB 2.', v: 'RoB 2; Cegamiento',
+    x: [{ t: 'Puntaje', h: ['Pregunta', 'Puntos'], f: [
+      ['¿Se describe como aleatorizado?', 'Sí: +1'], ['¿El método de aleatorización es adecuado (p. ej., tabla de números aleatorios, computadora)?', 'Adecuado: +1 · inadecuado (p. ej., fecha de nacimiento): −1'],
+      ['¿Se describe como doble ciego?', 'Sí: +1'], ['¿El método de cegamiento es adecuado (p. ej., placebo idéntico)?', 'Adecuado: +1 · inadecuado: −1'],
+      ['¿Se describen las pérdidas y los retiros?', 'Sí: +1'],
+    ] }, { t: 'Clasificación', f: [['0–2', 'Baja calidad'], ['3–5', 'Alta calidad']] }] },
+  { t: 'Escala PEDro', s: 'Physiotherapy Evidence Database', c: 'herramientas', d: 'Escala de 11 criterios para la calidad metodológica de ensayos aleatorizados, muy usada en rehabilitación y terapia de mano. El primero (criterios de elegibilidad) no suma, por lo que el puntaje va de 0 a 10.', v: 'RoB 2; Cegamiento',
+    x: [{ t: 'Criterios (1 punto cada uno, salvo el 1)', h: ['Nº', 'Criterio'], f: [
+      ['1', 'Criterios de elegibilidad especificados (no puntúa)'], ['2', 'Asignación aleatoria'], ['3', 'Asignación oculta'], ['4', 'Grupos similares al inicio'], ['5', 'Pacientes cegados'], ['6', 'Terapeutas cegados'], ['7', 'Evaluadores cegados'], ['8', 'Desenlace principal medido en más del 85 % de los pacientes'], ['9', 'Análisis por intención de tratar'], ['10', 'Comparación estadística entre grupos'], ['11', 'Medidas puntuales y de variabilidad'],
+    ] }, { t: 'Clasificación', f: [['9–10', 'Excelente'], ['6–8', 'Buena'], ['4–5', 'Regular'], ['< 4', 'Mala']] }] },
+  { t: 'Lista de Downs y Black', s: 'Downs & Black checklist', c: 'herramientas', d: 'Lista de 27 ítems que sirve para estudios aleatorizados y no aleatorizados. Evalúa el reporte, la validez externa, la validez interna (sesgo y confusión) y la potencia.', o: 'El ítem de potencia originalmente vale hasta 5 puntos (máximo 32); muchas revisiones lo simplifican a 1 punto (máximo 28). Fijate qué versión usaron.', v: 'MINORS; Escala de Newcastle-Ottawa',
+    x: [{ t: 'Subescalas', h: ['Subescala', 'Ítems'], f: [['Reporte', '10'], ['Validez externa', '3'], ['Validez interna: sesgo', '7'], ['Validez interna: confusión y sesgo de selección', '6'], ['Potencia', '1']] },
+      { t: 'Clasificación (versión de 28 puntos)', f: [['26–28', 'Excelente'], ['20–25', 'Buena'], ['15–19', 'Regular'], ['≤ 14', 'Mala']] }] },
+  { t: 'AGREE II', s: 'Appraisal of Guidelines for Research and Evaluation', c: 'herramientas', d: 'Instrumento para evaluar la calidad metodológica de las guías de práctica clínica: 23 ítems en 6 dominios, cada uno puntuado de 1 (muy en desacuerdo) a 7 (muy de acuerdo), más dos evaluaciones globales.', v: 'Guía de práctica clínica; GRADE',
+    x: [{ t: 'Dominios', h: ['Dominio', 'Ítems'], f: [['1. Alcance y objetivo', '3'], ['2. Participación de los implicados', '3'], ['3. Rigor en la elaboración', '8'], ['4. Claridad de la presentación', '3'], ['5. Aplicabilidad', '4'], ['6. Independencia editorial', '2']] },
+      { t: 'Puntaje e interpretación', f: [['Puntaje por dominio', 'Se expresa en porcentaje del máximo posible: (obtenido − mínimo) / (máximo − mínimo). No hay un punto de corte oficial; muchos usan ≥ 60–70 % en "rigor en la elaboración" como señal de buena calidad.'], ['Evaluación global', 'Calidad global de 1 a 7 y recomendación de uso: sí · sí, con modificaciones · no.']] }] },
+  // Escalas de resultados en mano
+  { t: 'DASH', s: 'Disabilities of the Arm, Shoulder and Hand', c: 'desenlaces', d: 'Cuestionario autoadministrado de 30 ítems sobre síntomas y función de todo el miembro superior durante la última semana. Puntaje de 0 (sin discapacidad) a 100 (máxima discapacidad).', o: 'Mide todo el miembro superior: un problema de hombro o del otro lado también sube el puntaje. Se necesitan al menos 27 de los 30 ítems respondidos.', v: 'QuickDASH; PRWE; Diferencia mínima clínicamente importante; PROM',
+    x: [{ t: 'Estructura e interpretación', f: [['Ítems', '30 (cada uno de 1 a 5) + módulos opcionales de 4 ítems: trabajo y deportes/música'], ['Cálculo', '[(suma de las respuestas / n.º de respuestas) − 1] × 25'], ['Interpretación', '0 = sin discapacidad · 100 = máxima discapacidad (mayor puntaje = peor)'], ['Referencia', 'Población general: alrededor de 10 puntos'], ['DMCI (orientativa)', 'Alrededor de 10–15 puntos según la patología']] }] },
+  { t: 'QuickDASH', s: 'DASH abreviado', c: 'desenlaces', d: 'Versión corta del DASH, de 11 ítems, con la misma escala de 0 a 100 (mayor puntaje = más discapacidad). Es la más usada en la práctica por ser rápida.', o: 'Requiere al menos 10 de los 11 ítems respondidos. Los valores del DASH y del QuickDASH son parecidos pero no intercambiables.', v: 'DASH; Diferencia mínima clínicamente importante',
+    x: [{ t: 'Estructura e interpretación', f: [['Ítems', '11 (cada uno de 1 a 5) + los mismos módulos opcionales del DASH'], ['Cálculo', '[(suma / n.º de respuestas) − 1] × 25'], ['Interpretación', '0 = sin discapacidad · 100 = máxima discapacidad'], ['DMCI (orientativa)', 'Alrededor de 12–16 puntos']] }] },
+  { t: 'PRWE', s: 'Patient-Rated Wrist Evaluation', c: 'desenlaces', d: 'Cuestionario de 15 ítems específico de la muñeca (dolor y función), muy usado en fracturas de radio distal y patología del lado cubital. Puntaje de 0 (mejor) a 100 (peor).', v: 'DASH; Diferencia mínima clínicamente importante',
+    x: [{ t: 'Estructura e interpretación', f: [['Dolor', '5 ítems de 0 a 10 → 0–50 puntos'], ['Función', '10 ítems de 0 a 10 (6 específicas y 4 habituales); la suma se divide por 2 → 0–50 puntos'], ['Total', '0–100 (mayor puntaje = más dolor y discapacidad)'], ['DMCI (orientativa)', 'Alrededor de 11–14 puntos en fracturas de radio distal']] }] },
+  { t: 'Cuestionario de Boston para túnel carpiano', s: 'BCTQ, Levine-Katz', c: 'desenlaces', d: 'Cuestionario específico del síndrome del túnel carpiano con dos escalas: severidad de los síntomas y estado funcional. Cada ítem va de 1 a 5 y el puntaje de cada escala es el promedio (1 = sin síntomas, 5 = máximos síntomas).', v: 'Diferencia mínima clínicamente importante; PROM',
+    x: [{ t: 'Estructura e interpretación', f: [['Escala de severidad de síntomas (SSS)', '11 ítems (dolor, parestesias, entumecimiento, debilidad, síntomas nocturnos)'], ['Escala de estado funcional (FSS)', '8 actividades (escribir, abotonar, sostener un libro, etc.)'], ['Puntaje', 'Promedio de 1 a 5 por escala (mayor = peor)'], ['Categorías usadas en algunos estudios', '1: sin síntomas · 1,1–2: leve · 2,1–3: moderado · 3,1–4: severo · 4,1–5: muy severo'], ['DMCI (orientativa)', 'Alrededor de 0,7–1,0 punto en la SSS']] }] },
+  { t: 'Cuestionario de Michigan', s: 'MHQ, Michigan Hand Outcomes Questionnaire', c: 'desenlaces', d: 'Cuestionario de 37 ítems que evalúa cada mano por separado en seis dominios. A diferencia del DASH, el puntaje va de 0 a 100 con mayor puntaje = mejor (salvo el dominio de dolor, que se invierte).', v: 'DASH; PROM',
+    x: [{ t: 'Dominios', f: [['Seis dominios', 'Función global de la mano · actividades de la vida diaria · trabajo · dolor · estética · satisfacción'], ['Puntaje', '0–100 por dominio y total (mayor = mejor)'], ['Versión breve', 'Brief MHQ: 12 ítems'], ['DMCI (orientativa)', 'Alrededor de 8–13 puntos según la patología']] }] },
+  { t: 'Escala visual analógica de dolor', s: 'EVA, VAS, escala numérica (EVN)', c: 'desenlaces', d: 'Medición de la intensidad del dolor en una línea de 10 cm (EVA, 0–100 mm) o con números de 0 a 10 (EVN), donde 0 es sin dolor y 10 el peor dolor imaginable.', o: 'Mide solo intensidad, no función. Informá en qué situación se midió (reposo, actividad, nocturno).', v: 'Diferencia mínima clínicamente importante; PROM',
+    x: [{ t: 'Clasificación', f: [['0', 'Sin dolor'], ['1–3', 'Dolor leve'], ['4–6', 'Dolor moderado'], ['7–10', 'Dolor severo'], ['DMCI (orientativa)', 'Alrededor de 1,5–2 puntos (15–20 mm) o un 30 % de cambio']] }] },
+  { t: 'Mayo Wrist Score', s: 'Escala de Mayo modificada, Cooney', c: 'desenlaces', d: 'Puntaje de la muñeca que combina datos del paciente y del examen: dolor, estado funcional, movilidad y fuerza de prensión, 25 puntos cada uno, hasta 100.', o: 'Combina medidas subjetivas y del examinador; no está validada como los cuestionarios reportados por el paciente.', v: 'PRWE; DASH',
+    x: [{ t: 'Componentes', f: [['Dolor', '0–25'], ['Estado funcional (vuelta al trabajo)', '0–25'], ['Rango de movilidad (% del lado sano)', '0–25'], ['Fuerza de prensión (% del lado sano)', '0–25']] }, { t: 'Clasificación', f: [['90–100', 'Excelente'], ['80–89', 'Bueno'], ['65–79', 'Regular'], ['< 65', 'Malo']] }] },
+];
+NUEVOS.forEach((x) => TERMINOS.push(x));
+TERMINOS.forEach((x) => { if (DETALLES[x.t]) x.x = DETALLES[x.t]; });
