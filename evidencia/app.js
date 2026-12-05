@@ -1,17 +1,17 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205d';
-import { informeMarkdown, dossierMarkdown, resumenFila } from './exportar.js?v=20261205d';
-import * as Biblio from './almacen.js?v=20261205d';
-import * as Acceso from './acceso.js?v=20261205d';
-import { generarPresentacion } from './presentacion.js?v=20261205d';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205d';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205d';
+} from './guias.js?v=20261205e';
+import { informeMarkdown, dossierMarkdown, resumenFila } from './exportar.js?v=20261205e';
+import * as Biblio from './almacen.js?v=20261205e';
+import * as Acceso from './acceso.js?v=20261205e';
+import { generarPresentacion } from './presentacion.js?v=20261205e';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205e';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205e';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, mensajeError,
-} from './servicios.js?v=20261205d';
+} from './servicios.js?v=20261205e';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
