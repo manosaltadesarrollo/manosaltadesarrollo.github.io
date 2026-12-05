@@ -1,27 +1,39 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205c';
-import { informeMarkdown, dossierMarkdown, resumenFila } from './exportar.js?v=20261205c';
-import * as Biblio from './almacen.js?v=20261205c';
-import { generarPresentacion } from './presentacion.js?v=20261205c';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205c';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205c';
+} from './guias.js?v=20261205d';
+import { informeMarkdown, dossierMarkdown, resumenFila } from './exportar.js?v=20261205d';
+import * as Biblio from './almacen.js?v=20261205d';
+import * as Acceso from './acceso.js?v=20261205d';
+import { generarPresentacion } from './presentacion.js?v=20261205d';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205d';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205d';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, mensajeError,
-} from './servicios.js?v=20261205c';
+} from './servicios.js?v=20261205d';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LS = { key: 'evidencia.apikey', modelo: 'evidencia.modelo', hist: 'evidencia.historial', acceso: 'evidencia.acceso' };
-// La primera vez que se abre la app en un dispositivo, mostrar su acceso en la página principal.
-try { if (localStorage.getItem(LS.acceso) === null) localStorage.setItem(LS.acceso, '1'); } catch { /* sin almacenamiento */ }
 
 let E = null; // estado del análisis actual
 let abortIA = null;
 let keySesion = '';
+
+// Acceso con clave: nada de la app funciona hasta ingresar la clave.
+await Acceso.desbloquear();
+// Ya con la clave: mostrar el acceso a la app en la página principal de este dispositivo.
+try { if (localStorage.getItem(LS.acceso) === null) localStorage.setItem(LS.acceso, '1'); } catch { /* sin almacenamiento */ }
+// Clave de API recordada: se guarda cifrada con la llave de la clave de acceso.
+const LS_KEY_C = 'evidencia.apikey.c';
+try {
+  const plana = localStorage.getItem(LS.key);
+  if (plana) { keySesion = plana; localStorage.setItem(LS_KEY_C, JSON.stringify(await Acceso.cifrar(plana))); localStorage.removeItem(LS.key); }
+  else if (localStorage.getItem(LS_KEY_C)) keySesion = await Acceso.descifrar(JSON.parse(localStorage.getItem(LS_KEY_C)));
+} catch { localStorage.removeItem(LS_KEY_C); }
+document.getElementById('btn-salir')?.addEventListener('click', () => Acceso.salir());
 
 // ---------------------------------------------------------------------------
 // Entrada
@@ -579,7 +591,7 @@ function renderGrade() {
 // ---------------------------------------------------------------------------
 // Análisis con Claude
 // ---------------------------------------------------------------------------
-function apiKey() { return keySesion || localStorage.getItem(LS.key) || ''; }
+function apiKey() { return keySesion || ''; }
 
 function renderIA() {
   const el = $('#ia');
@@ -966,7 +978,7 @@ $('#btn-hist').onclick = () => $('#biblioteca').scrollIntoView({ behavior: 'smoo
 
 function abrirConfig() {
   $('#cfg-key').value = apiKey();
-  $('#cfg-recordar').checked = !!localStorage.getItem(LS.key);
+  $('#cfg-recordar').checked = !!localStorage.getItem(LS_KEY_C);
   $('#cfg-acceso').checked = localStorage.getItem(LS.acceso) === '1';
   $('#cfg-modelo').value = localStorage.getItem(LS.modelo) || 'claude-opus-5-5';
   $('#dlg-cfg').showModal();
@@ -976,7 +988,7 @@ $('#cfg-guardar').onclick = (e) => {
   e.preventDefault();
   const k = $('#cfg-key').value.trim();
   keySesion = k;
-  if ($('#cfg-recordar').checked && k) localStorage.setItem(LS.key, k); else localStorage.removeItem(LS.key);
+  if ($('#cfg-recordar').checked && k) Acceso.cifrar(k).then((c) => localStorage.setItem(LS_KEY_C, JSON.stringify(c))); else localStorage.removeItem(LS_KEY_C);
   localStorage.setItem(LS.modelo, $('#cfg-modelo').value);
   localStorage.setItem(LS.acceso, $('#cfg-acceso').checked ? '1' : '0');
   $('#dlg-cfg').close();
@@ -986,6 +998,7 @@ $('#cfg-borrar').onclick = (e) => {
   e.preventDefault();
   keySesion = '';
   localStorage.removeItem(LS.key);
+  localStorage.removeItem(LS_KEY_C);
   $('#cfg-key').value = '';
   if (E && !E.ia) renderIA();
 };

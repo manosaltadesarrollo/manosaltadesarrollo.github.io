@@ -120,14 +120,25 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
   select.i{border:0;appearance:none;-webkit-appearance:none;padding:0;background:none}
   details.resumen{display:none}
 }
+/* acceso con clave */
+body:has(#candado) header.top,body:has(#candado) main,body:has(#candado) footer{display:none!important}
+#candado{min-height:100vh;display:grid;place-items:center;padding:24px;background:url(marca/fondo.jpg) center/cover,var(--pri)}
+.cand-caja{background:var(--card);border-radius:20px;padding:26px 24px;max-width:430px;width:100%;box-shadow:0 20px 50px rgba(30,10,60,.35);text-align:left}
+.cand-caja h1{font-size:21px;margin:6px 0 12px;color:var(--pri);text-align:center}
+.cand-logo{display:block;height:38px;margin:0 auto 6px}
+.cand-ico{font-size:34px;text-align:center}
+.cand-aviso{background:var(--warn2);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14.5px;margin-bottom:14px;line-height:1.45}
+.cand-aviso a{color:inherit;font-weight:700}
 </style>
 </head>
 <body>
+<div id="candado"><div class="cand-caja"><div class="cand-ico">🔒</div><p class="sub">Cargando…</p></div></div>
 <header class="top">
   <h1>Lectura crítica de artículos</h1>
   <a class="hbtn" href="glosario.html">Diccionario</a>
   <button id="btn-hist" type="button">Mis lecturas</button>
   <button id="btn-cfg" type="button">Configuración</button>
+  <button id="btn-salir" type="button" title="Cerrar la sesión en esta pestaña">Salir</button>
 </header>
 <main>
   <section class="card" id="entrada">
@@ -226,6 +237,6 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20261205c"></script>
+<script type="module" src="app.js?v=20261205d"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 // plantillas CASPe y las listas JBI, redactadas de forma propia y abreviada.
 // "elim": pregunta de eliminación (si la respuesta es "No", la validez queda
 // comprometida y no vale la pena seguir leyendo con fines clínicos).
-import { norm } from './guias.js?v=20261205c';
+import { norm } from './guias.js?v=20261205d';
 
 export const BLOQUES = {
   A: '¿Son válidos los resultados?',
