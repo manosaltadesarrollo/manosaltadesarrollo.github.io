@@ -1,7 +1,7 @@
 // Genera una presentación PowerPoint (.pptx) con la lectura crítica de un
 // artículo, lista para un ateneo o journal club. Usa PptxGenJS (vendor/).
-import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261205f';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205f';
+import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261205g';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205g';
 
 const C = { pri: '694997', pri2: 'F0EBF6', acc: 'DA5D30', ink: '1F1A2B', muted: '6B6478', line: 'E6E1EE', bg: 'FFFFFF', ok: '067647', ok2: 'E7F6EC', warn: '93370D', warn2: 'FFF4E5', danger: 'B42318', danger2: 'FDECEA', gris2: 'F1F0F4' };
 const NIVEL_COLOR = { 1: '067647', 2: '3B8A3E', 3: 'B7791F', 4: 'C4532A', 5: 'B42318', I: '067647', II: '3B8A3E', III: 'B7791F', IV: 'C4532A', V: 'B42318' };
@@ -111,9 +111,20 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
   const LETRA = 'ABCD';
   const preguntas = (k, nombre) => cuest.forEach((p, i) => {
     const q = p[k];
-    const s = nueva(`Pregunta ${i + 1} de ${cuest.length}`, nombre + (p.tema ? ' · ' + corto(p.tema, 60) : ''));
+    const s = nueva(`Pregunta ${i + 1} de ${cuest.length}` + (q.vf ? ' · Verdadero o falso' : ''), nombre + (p.tema ? ' · ' + corto(p.tema, 60) : ''));
     s.addText(corto(q.enunciado, 320), { x: 0.6, y: 1.5, w: 12.1, h: 1.45, fontSize: q.enunciado.length > 200 ? 20 : 24, bold: true, color: C.ink, valign: 'middle', fontFace: FONT });
     const col = [C.pri, C.acc, '4A3370', 'B7791F'];
+    if (q.vf) {
+      ['Verdadero', 'Falso'].forEach((o, j) => {
+        const x = 0.6 + j * 6.15, y = 3.6;
+        caja(s, x, y, 5.95, 2.2, C.gris2);
+        s.addShape(pptx.shapes.OVAL, { x: x + 0.45, y: y + 0.55, w: 1.1, h: 1.1, fill: { color: j ? C.acc : C.pri }, line: { color: j ? C.acc : C.pri } });
+        s.addText(o[0], { x: x + 0.45, y: y + 0.55, w: 1.1, h: 1.1, fontSize: 36, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT });
+        s.addText(o, { x: x + 1.85, y, w: 3.9, h: 2.2, fontSize: 30, bold: true, color: C.ink, valign: 'middle', fontFace: FONT });
+      });
+      s.addNotes(`Respuesta correcta: ${q.opciones[q.correcta]}\n${q.explicacion}`);
+      return;
+    }
     q.opciones.slice(0, 4).forEach((o, j) => {
       const x = 0.6 + (j % 2) * 6.15, y = 3.15 + Math.floor(j / 2) * 1.85;
       caja(s, x, y, 5.95, 1.65, C.gris2);
@@ -368,9 +379,9 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
     const cab = (t) => ({ text: t, options: { bold: true, color: 'FFFFFF', fill: { color: C.pri }, align: 'center' } });
     const filas = [[{ text: 'Tema', options: { bold: true, color: 'FFFFFF', fill: { color: C.pri } } }, cab('Pretest'), cab('Postest')],
       ...cuest.map((p, i) => [{ text: `${i + 1}. ${corto(p.tema, 110)}`, options: { fill: { color: i % 2 ? 'FFFFFF' : C.gris2 } } },
-        ...['pre', 'post'].map((k) => ({ text: LETRA[p[k].correcta], options: { bold: true, color: C.ok, align: 'center', fill: { color: i % 2 ? 'FFFFFF' : C.gris2 } } }))])];
+        ...['pre', 'post'].map((k) => ({ text: p[k].vf ? ['V', 'F'][p[k].correcta] : LETRA[p[k].correcta], options: { bold: true, color: C.ok, align: 'center', fill: { color: i % 2 ? 'FFFFFF' : C.gris2 } } }))])];
     s.addTable(filas, { x: 0.6, y: 1.6, w: 12.1, colW: [8.9, 1.6, 1.6], fontSize: 18, fontFace: FONT, color: C.ink, border: { type: 'solid', color: C.line, pt: 1 }, valign: 'middle', margin: 0.1, rowH: 0.75 });
-    s.addNotes(cuest.map((p, i) => `${i + 1}. Pretest ${LETRA[p.pre.correcta]}: ${p.pre.explicacion} | Postest ${LETRA[p.post.correcta]}: ${p.post.explicacion}`).join('\n'));
+    s.addNotes(cuest.map((p, i) => `${i + 1}. Pretest ${p.pre.vf ? p.pre.opciones[p.pre.correcta] : LETRA[p.pre.correcta]}: ${p.pre.explicacion} | Postest ${p.post.vf ? p.post.opciones[p.post.correcta] : LETRA[p.post.correcta]}: ${p.post.explicacion}`).join('\n'));
   }
 
   // 13. Para seguir leyendo ------------------------------------------------------------------

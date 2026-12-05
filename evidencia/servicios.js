@@ -219,6 +219,7 @@ const VALORES = {
   plantilla: ['ensayo', 'revision', 'cohorte', 'casos_controles', 'diagnostico', 'serie', 'prediccion', 'cualitativo', 'economico', 'guia', 'opinion', 'preclinico'],
   respuesta: ['si', 'no', 'no_se'],
   validez: ['alta', 'moderada', 'baja', 'comprometida'],
+  tipo: ['multiple', 'verdadero_falso'],
 };
 const s = { type: 'string' };
 const cat = (k) => ({ type: 'string', description: 'Uno de: ' + VALORES[k].join(', ') });
@@ -385,25 +386,32 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
 // ---------------------------------------------------------------------------
 // Pretest y postest: 5 pares de preguntas de opción múltiple sobre el artículo
 // ---------------------------------------------------------------------------
-const PREG = obj({ enunciado: s, opciones: arr(s), correcta: { type: 'integer', description: 'Número de la opción correcta, de 1 a 4' }, explicacion: s });
-export const ESQUEMA_CUESTIONARIO = obj({ preguntas: arr(obj({ tema: s, pre: PREG, post: PREG })) });
+const PREG = obj({ enunciado: s, opciones: arr(s), correcta: { type: 'integer', description: 'Número de la opción correcta (1 a 4; en verdadero o falso: 1 = Verdadero, 2 = Falso)' }, explicacion: s });
+export const ESQUEMA_CUESTIONARIO = obj({ preguntas: arr(obj({ tema: s, tipo: cat('tipo'), pre: PREG, post: PREG })) });
 
-const SISTEMA_CUESTIONARIO = `Sos docente de medicina basada en la evidencia y cirugía de mano. Preparás un pretest y un postest para un ateneo o journal club sobre un artículo científico, dirigido a residentes y especialistas en cirugía de mano, ortopedia y traumatología.
+const SISTEMA_CUESTIONARIO = `Sos docente de medicina basada en la evidencia y cirugía de mano. Preparás un pretest y un postest breves para un ateneo o journal club sobre un artículo científico, dirigido a residentes de cirugía de mano, ortopedia y traumatología.
 
-Armá exactamente 5 pares de preguntas de opción múltiple. Cada par evalúa el mismo concepto ("tema"): la pregunta "pre" se toma antes de presentar el artículo y la "post" después; la del postest debe evaluar el mismo concepto con otra redacción, otro ejemplo u otro dato, de modo que no se pueda responder de memoria.
-Cubrí, un tema por par y en este orden:
-1. La pregunta clínica y el diseño del estudio.
-2. El nivel de evidencia (Oxford CEBM 2011 o JBJS) y por qué.
-3. La interpretación de un resultado principal (magnitud del efecto, IC 95 %, valor p, OR/RR/NNT o diferencia mínima clínicamente importante, según lo que reporte el artículo).
-4. Un sesgo, limitación o amenaza a la validez del estudio.
-5. La aplicabilidad clínica o la conclusión correcta.
+Armá exactamente 5 pares de preguntas. Cada par evalúa el mismo concepto ("tema"): la pregunta "pre" se toma antes de presentar el artículo y la "post" después; la del postest evalúa el mismo concepto con otra redacción, de modo que no se responda de memoria.
+Temas, uno por par y en este orden:
+1. Qué pregunta o qué diseño tiene el estudio.
+2. Su nivel de evidencia.
+3. Qué muestra el resultado principal.
+4. Una limitación o sesgo importante.
+5. Si cambia la práctica o cómo se aplica.
 
-Reglas:
-- Cada pregunta tiene exactamente 4 opciones, una sola correcta, con distractores plausibles (errores frecuentes de interpretación). No uses "todas las anteriores" ni "ninguna de las anteriores". Opciones breves (máx. 20 palabras), sin letra ni número al comienzo.
-- "correcta" es el número (1 a 4) de la opción correcta.
-- "explicacion": 1-3 frases que justifican la respuesta citando el dato del artículo.
-- Basate solo en el artículo y en el análisis provisto; no inventes datos. Si un dato no está disponible, elegí otro aspecto del mismo tema.
-- Enunciados de hasta 40 palabras. Escribí en español rioplatense neutro, claro.`;
+Tipos ("tipo", el mismo para la pre y la post de cada par):
+- "verdadero_falso" en 2 o 3 de los 5 pares: el enunciado es una afirmación corta y las opciones son exactamente ["Verdadero", "Falso"]. Repartí: que no todas sean verdaderas ni todas falsas.
+- "multiple" en el resto: 4 opciones, una sola correcta.
+
+Las preguntas tienen que ser SIMPLES:
+- Una sola idea por pregunta, lenguaje directo, sin dobles negaciones ni trampas.
+- Enunciados de hasta 25 palabras; opciones de hasta 10 palabras, sin letra ni número al comienzo.
+- Sin cálculos ni datos numéricos difíciles de recordar; preguntá por conceptos (p. ej., "el resultado fue a favor de…", "el IC incluye el 1, entonces…").
+- Distractores claramente distintos de la respuesta correcta. Nada de "todas las anteriores" ni "ninguna de las anteriores".
+- "correcta" es el número de la opción correcta (en verdadero o falso: 1 = Verdadero, 2 = Falso).
+- "explicacion": 1-2 frases simples que justifican la respuesta con el dato del artículo.
+- Basate solo en el artículo y en el análisis provisto; no inventes datos.
+- Español rioplatense neutro, claro.`;
 
 export async function generarCuestionario({ apiKey, modelo, articulo, analisis, signal }) {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
@@ -416,7 +424,7 @@ export async function generarCuestionario({ apiKey, modelo, articulo, analisis, 
   const texto = (articulo.texto || '').slice(0, 120000);
   const armar = (sinFormato) => ({
     model: modelo || 'claude-opus-5-5',
-    max_tokens: 12000,
+    max_tokens: 8000,
     system: SISTEMA_CUESTIONARIO,
     output_config: sinFormato ? { effort: 'medium' } : { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA_CUESTIONARIO } },
     messages: [{ role: 'user', content: `<articulo>\nTítulo: ${articulo.titulo || ''}\n${articulo.autores ? 'Autores: ' + articulo.autores + '\n' : ''}${articulo.revista ? 'Revista: ' + articulo.revista + ' ' + (articulo.anio || '') + '\n' : ''}` +
@@ -437,14 +445,22 @@ export async function generarCuestionario({ apiKey, modelo, articulo, analisis, 
   if (msg.stop_reason === 'max_tokens') throw new Error('La respuesta se cortó por longitud. Probá de nuevo.');
   const j = normalizar(ESQUEMA_CUESTIONARIO, extraerJSON(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('')));
   // Validar y mezclar las opciones (los modelos tienden a poner la correcta siempre en el mismo lugar)
-  const mezclar = (q) => {
-    const ops = q.opciones.map((t) => t.replace(/^\s*([A-Da-d1-4][).:-]|\([A-Da-d1-4]\))\s*/, '').trim()).filter(Boolean).slice(0, 4);
+  const mezclar = (q, vf) => {
+    const limpias = q.opciones.map((t) => t.replace(/^\s*([A-Da-d1-4][).:-]|\([A-Da-d1-4]\))\s*/, '').trim()).filter(Boolean);
+    if (vf) {
+      // la correcta según el texto de la opción elegida, si el modelo la escribió
+      const elegida = limpias[Math.min(Math.max(q.correcta, 1), limpias.length || 1) - 1] || '';
+      const falso = /^f/i.test(elegida) || (!elegida && q.correcta === 2);
+      return { enunciado: q.enunciado, opciones: ['Verdadero', 'Falso'], correcta: falso ? 1 : 0, explicacion: q.explicacion, vf: true };
+    }
+    const ops = limpias.slice(0, 4);
     const ok = Math.min(Math.max(q.correcta, 1), ops.length) - 1;
     const orden = ops.map((_, i) => i).sort(() => Math.random() - 0.5);
     return { enunciado: q.enunciado, opciones: orden.map((i) => ops[i]), correcta: orden.indexOf(ok), explicacion: q.explicacion };
   };
-  const preguntas = j.preguntas.filter((p) => p.pre.opciones.length >= 2 && p.post.opciones.length >= 2).slice(0, 5)
-    .map((p) => ({ tema: p.tema, pre: mezclar(p.pre), post: mezclar(p.post) }));
+  const esVF = (p) => p.tipo === 'verdadero_falso' || (p.pre.opciones.length === 2 && /^v/i.test(p.pre.opciones[0] || ''));
+  const preguntas = j.preguntas.filter((p) => esVF(p) || (p.pre.opciones.length >= 2 && p.post.opciones.length >= 2)).slice(0, 5)
+    .map((p) => { const vf = esVF(p); return { tema: p.tema, tipo: vf ? 'verdadero_falso' : 'multiple', pre: mezclar(p.pre, vf), post: mezclar(p.post, vf) }; });
   if (!preguntas.length) throw new Error('No se pudieron generar las preguntas. Probá de nuevo.');
   return { preguntas, modelo: msg.model, fecha: new Date().toISOString() };
 }
