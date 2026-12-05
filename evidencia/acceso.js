@@ -16,7 +16,13 @@ const INTENTOS = 'evidencia.intentos';   // { n, hasta }
 const LOCAL = 'evidencia.verificador';   // verificador creado en este dispositivo (antes de publicarlo)
 
 const enc = new TextEncoder();
-const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+// Por partes: con datos grandes (PDF, figuras) el operador ... desborda la pila.
+const b64 = (buf) => {
+  const u = new Uint8Array(buf);
+  let t = '';
+  for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(t);
+};
 const deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 let LLAVE = null; // CryptoKey AES-GCM de la sesión

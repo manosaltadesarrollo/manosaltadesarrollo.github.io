@@ -3,7 +3,7 @@
 // Guarda cada análisis completo (incluido el texto) y, aparte, el PDF, para
 // poder reabrirlo y volver a analizarlo con IA. Si IndexedDB no está
 // disponible, usa localStorage (sin PDF).
-import { cifrar, descifrar } from './acceso.js?v=20261205m';
+import { cifrar, descifrar } from './acceso.js?v=20261205o';
 
 const DB = 'evidencia', V = 1, LECT = 'lecturas', PDFS = 'pdfs';
 const LS_VIEJO = 'evidencia.historial';
@@ -86,13 +86,23 @@ export async function obtener(id) {
   if (!x) return null;
   let pdf = await tx(PDFS, 'readonly', (s) => prom(s.get(id)));
   if (pdf && typeof pdf === 'object') { try { pdf = await descifrar(pdf); } catch { pdf = null; } }
+  if (x.figuras?.some((f) => !f.src)) {
+    try {
+      const fg = await tx(PDFS, 'readonly', (s) => prom(s.get(id + '#figuras')));
+      const srcs = fg ? JSON.parse(await descifrar(fg)) : {};
+      x.figuras = x.figuras.map((f) => ({ ...f, src: f.src || srcs[f.id] || '' }));
+    } catch { /* sin imágenes */ }
+  }
   return { ...x, pdfBase64: pdf || null };
 }
 
+const FIRMAS = new Map(); // figuras ya guardadas (para no reescribirlas en cada cambio)
 // Guarda el estado de un análisis (sin los similares, que se recargan).
 export async function guardar(estado) {
-  const { pdfBase64, similares, ...resto } = estado;
-  const snap = JSON.parse(JSON.stringify({ ...resto, actualizado: new Date().toISOString() }));
+  const { pdfBase64, similares, figuras, ...resto } = estado;
+  // Las imágenes (data:) se guardan aparte para que la lista de lecturas siga siendo liviana.
+  const locales = (figuras || []).filter((f) => /^data:/.test(f.src || ''));
+  const snap = JSON.parse(JSON.stringify({ ...resto, ...(figuras ? { figuras: figuras.map((f) => ({ ...f, src: /^data:/.test(f.src || '') ? '' : f.src })) } : {}), actualizado: new Date().toISOString() }));
   const db = await abrir();
   if (!db) {
     snap.articulo = { ...snap.articulo, textoLargo: (snap.articulo.texto || '').length, texto: '' };
@@ -100,6 +110,10 @@ export async function guardar(estado) {
     return { ok: true, sinPdf: true };
   }
   await escribir(snap);
+  const firma = locales.map((f) => f.id + ':' + f.src.length).join('|');
+  if (firma && FIRMAS.get(snap.id) !== firma) {
+    try { const c = await cifrar(JSON.stringify(Object.fromEntries(locales.map((f) => [f.id, f.src])))); await tx(PDFS, 'readwrite', (s) => prom(s.put(c, snap.id + '#figuras'))); FIRMAS.set(snap.id, firma); } catch { /* sin espacio */ }
+  }
   let pdfGuardado = false;
   if (pdfBase64 && pdfBase64.length <= MAX_PDF) {
     try { const c = await cifrar(pdfBase64); await tx(PDFS, 'readwrite', (s) => prom(s.put(c, snap.id))); pdfGuardado = true; } catch { /* sin espacio para el PDF */ }
@@ -113,6 +127,7 @@ export async function borrar(id) {
   if (!db) { lsEscribir(lsLeer().filter((x) => x.id !== id)); return; }
   await tx(LECT, 'readwrite', (s) => prom(s.delete(id)));
   await tx(PDFS, 'readwrite', (s) => prom(s.delete(id)));
+  await tx(PDFS, 'readwrite', (s) => prom(s.delete(id + '#figuras')));
 }
 
 // Migra el historial anterior (localStorage) una sola vez.

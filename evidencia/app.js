@@ -1,17 +1,18 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205m';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205m';
-import * as Biblio from './almacen.js?v=20261205m';
-import * as Acceso from './acceso.js?v=20261205m';
-import { generarPresentacion } from './presentacion.js?v=20261205m';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205m';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205m';
+} from './guias.js?v=20261205o';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205o';
+import * as Biblio from './almacen.js?v=20261205o';
+import * as Acceso from './acceso.js?v=20261205o';
+import { generarPresentacion } from './presentacion.js?v=20261205o';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205o';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261205o';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205o';
 import {
-  enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
+  enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261205m';
+} from './servicios.js?v=20261205o';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -112,10 +113,10 @@ async function analizarItem(x) {
   cargando('Buscando el artículo…');
   try {
     const art = await buscarArticulo(x.pmid || x.doi || x.titulo);
-    let texto = '';
-    if (art.pmcid && art.accesoAbierto) { cargando('Descargando texto completo (acceso abierto)…'); texto = await textoCompleto(art.pmcid).catch(() => ''); }
-    art.texto = texto;
-    iniciar(art, texto ? 'texto completo (Europe PMC, acceso abierto)' : 'título y resumen', null);
+    let pmc = { texto: '', figuras: [] };
+    if (art.pmcid && art.accesoAbierto) { cargando('Descargando texto completo (acceso abierto)…'); pmc = await articuloPMC(art.pmcid).catch(() => pmc); }
+    art.texto = pmc.texto;
+    iniciar(art, pmc.texto ? 'texto completo (Europe PMC, acceso abierto)' : 'título y resumen', null, pmc.figuras);
   } catch {
     // No está indexado: usar los datos del archivo exportado
     const { col, rank, nivel, disenoId, disenoNombre, ...datos } = x;
@@ -207,13 +208,13 @@ async function desdeIdentificador(v) {
   cargando('Buscando el artículo…');
   try {
     const art = await buscarArticulo(v);
-    let texto = '';
+    let pmc = { texto: '', figuras: [] };
     if (art.pmcid && art.accesoAbierto) {
       cargando('Descargando texto completo (acceso abierto)…');
-      texto = await textoCompleto(art.pmcid).catch(() => '');
+      pmc = await articuloPMC(art.pmcid).catch(() => pmc);
     }
-    art.texto = texto;
-    iniciar(art, texto ? 'texto completo (Europe PMC, acceso abierto)' : 'título y resumen', null);
+    art.texto = pmc.texto;
+    iniciar(art, pmc.texto ? 'texto completo (Europe PMC, acceso abierto)' : 'título y resumen', null, pmc.figuras);
   } catch (e) {
     aviso(e.message || 'No se pudo obtener el artículo.');
   } finally { cargando(''); }
@@ -248,7 +249,7 @@ async function desdeURL(url) {
   if (apiKey()) correrIA();
 }
 
-async function desdeTexto(t, pdfBase64, nombreArchivo, pdfUrl) {
+async function desdeTexto(t, pdfBase64, nombreArchivo, pdfUrl, figuras = []) {
   aviso('');
   // Separar título (primera línea significativa) y resumen aproximado
   const lineas = t.split(/\n/).map((l) => l.trim()).filter(Boolean);
@@ -274,7 +275,7 @@ async function desdeTexto(t, pdfBase64, nombreArchivo, pdfUrl) {
     } catch { /* se sigue solo con el texto */ }
     cargando('');
   }
-  iniciar(art, pdfBase64 ? 'PDF completo' : 'texto pegado', pdfBase64);
+  iniciar(art, pdfBase64 ? 'PDF completo' : 'texto pegado', pdfBase64, figuras);
 }
 
 async function desdePDF(f) {
@@ -301,7 +302,10 @@ async function procesarPDF(buf, nombre, pdfUrl, tam = buf.byteLength) {
     let b64 = null;
     if (tam < 22 * 1024 * 1024) b64 = await aBase64(buf);
     else if (!pdfUrl) aviso('El PDF supera los 22 MB: el análisis con IA usará el texto extraído en lugar del PDF.', 'warn');
-    await desdeTexto(texto, b64, nombre, pdfUrl);
+    // Figuras: se recortan de cada página (imágenes y gráficos con su leyenda).
+    let figuras = [];
+    try { figuras = await figurasDePDF(doc, pdfjs.OPS, (i, n) => cargando(`Buscando las figuras… página ${i} de ${n}`)); } catch (e) { console.warn('No se pudieron extraer las figuras', e); }
+    await desdeTexto(texto, b64, nombre, pdfUrl, figuras);
   } catch (e) {
     aviso('No se pudo leer el PDF: ' + (e.message || e));
   } finally { cargando(''); }
@@ -340,7 +344,7 @@ function aBase64(buf) {
 // ---------------------------------------------------------------------------
 // Análisis automático
 // ---------------------------------------------------------------------------
-function iniciar(art, fuenteTexto, pdfBase64) {
+function iniciar(art, fuenteTexto, pdfBase64, figuras = []) {
   if (abortIA) abortIA.abort();
   if (abortCuest) abortCuest.abort();
   const det = detectarDiseno({ pubTypes: art.pubTypes, mesh: art.mesh, titulo: art.titulo, texto: (art.resumen || '') + '\n' + (art.texto || '') });
@@ -351,6 +355,7 @@ function iniciar(art, fuenteTexto, pdfBase64) {
     articulo: art,
     fuenteTexto,
     pdfBase64,
+    figuras,
     deteccion: det,
     disenoId: det.id,
     pregunta: detectarPregunta(det.id, textoTotal, art.titulo),
@@ -366,6 +371,7 @@ function iniciar(art, fuenteTexto, pdfBase64) {
   render();
   cargarSimilares();
   guardarHistorial();
+  traerFiguras(E);
   $('#resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -480,7 +486,52 @@ function renderFicha() {
     ${E.fuenteTexto === 'título y resumen' ? '<div class="alert warn" style="margin-top:10px">Solo se dispone del resumen: la evaluación de la guía de reporte será parcial. Para un análisis completo subí el PDF o pegá el texto completo.</div>' : ''}
     <div class="row no-print" style="margin-top:10px"><span class="sub">Enviar a ResearchRabbit / Zotero:</span>
       <button class="btn sm" id="exp-art-ris" type="button">RIS</button><button class="btn sm" id="exp-art-bib" type="button">BibTeX</button></div>
+    ${figurasHTML()}
     ${a.resumen ? `<details class="resumen"><summary>Ver resumen</summary><p>${esc(a.resumen).replace(/\n/g, '<br>')}</p></details>` : ''}`;
+}
+
+// ── Figuras del artículo ────────────────────────────────────────────────────
+const figurasVisibles = () => (E.figuras || []).filter((f) => f.src);
+function figurasHTML() {
+  const fs = figurasVisibles();
+  if (!fs.length) return '';
+  return `<details class="figuras"><summary>Figuras del artículo (${fs.length})</summary>
+    <div class="fig-grid">${fs.map((f) => `<button type="button" class="fig-mini" data-fig="${esc(f.id)}" title="Ampliar"><img src="${esc(f.src)}" alt="${esc(f.etiqueta)}" loading="lazy"><span>${esc(f.etiqueta)}${esImagenClinica(f) ? ' · 🩻' : ''}</span></button>`).join('')}</div>
+    <p class="sub" style="margin:6px 0 0">Tocá una figura para ampliarla. Las figuras clave, explicadas, aparecen en el análisis con IA y en la presentación.</p></details>`;
+}
+// Ventana para ver una figura en grande.
+function verFigura(id) {
+  const f = (E.figuras || []).find((x) => x.id === id);
+  if (!f) return;
+  let d = $('#dlg-fig');
+  if (!d) { d = document.createElement('dialog'); d.id = 'dlg-fig'; d.className = 'dlg-fig'; document.body.appendChild(d); d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-cerrar]')) d.close(); }); }
+  const clave = E.ia?.resultado?.figuras_clave?.find((k) => figuraDe([f], k.etiqueta));
+  d.innerHTML = `<div class="fig-dlg"><div class="row" style="justify-content:space-between"><b>${esc(f.etiqueta)}</b><button class="btn sm" type="button" data-cerrar>Cerrar</button></div>
+    <img src="${esc(f.src)}" alt="${esc(f.etiqueta)}">
+    ${f.leyenda ? `<p class="sub">${esc(f.leyenda)}</p>` : ''}
+    ${clave ? `<p><b>Qué muestra:</b> ${esc(clave.que_muestra)}</p><p><b>Por qué importa:</b> ${esc(clave.por_que_importa)}</p>` : ''}</div>`;
+  d.showModal();
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-fig]'); if (b && E) verFigura(b.dataset.fig); });
+// Figuras de Europe PMC: traerlas como imagen local (para guardarlas y usarlas en las diapositivas).
+async function traerFiguras(est) {
+  const rem = (est.figuras || []).filter((f) => f.remota && !/^data:/.test(f.src));
+  if (!rem.length) return;
+  let cambio = false;
+  for (const f of rem) { const d = await aDataURL(f.src); if (d) { f.src = d; f.remota = false; cambio = true; } }
+  if (cambio && E === est) guardarHistorial();
+}
+// Tarjetas de las figuras clave elegidas por la IA.
+function figurasClaveHTML(r) {
+  const fk = (r.figuras_clave || []).filter((k) => k.etiqueta || k.que_muestra);
+  if (!fk.length) return '';
+  return `<h3>Figuras clave</h3><div class="fig-clave">${fk.map((k) => {
+    const f = figuraDe(E.figuras, k.etiqueta);
+    return `<div class="fig-card">${f?.src ? `<button type="button" class="fig-img" data-fig="${esc(f.id)}" title="Ampliar"><img src="${esc(f.src)}" alt="${esc(k.etiqueta)}"></button>` : ''}
+      <div><b>${esc(f?.etiqueta || k.etiqueta)}</b>${f?.leyenda ? `<div class="sub fig-ley">${esc(f.leyenda)}</div>` : ''}
+      <p><b>Qué muestra:</b> ${esc(k.que_muestra)}</p><p><b>Por qué importa:</b> ${esc(k.por_que_importa)}</p>
+      ${f?.src ? '' : '<p class="sub">(La imagen no se pudo recortar del archivo: buscala en el artículo.)</p>'}</div></div>`;
+  }).join('')}</div>`;
 }
 
 function bindFicha() {
@@ -636,6 +687,7 @@ function renderIA() {
 
     <h3>Resultados clave</h3>
     <table class="tabla">${r.resultados_clave.map((x) => `<tr><td><b>${esc(x.desenlace)}</b><div>${esc(x.resultado)}</div><div class="sub">${esc(x.interpretacion)}</div></td></tr>`).join('') || '<tr><td>—</td></tr>'}</table>
+    ${figurasClaveHTML(r)}
     <h3>Análisis estadístico</h3><p>${esc(r.estadistica)}</p>
 
     <h3>Riesgo de sesgo — ${esc(r.riesgo_sesgo.herramienta)} <span class="pill ${J[r.riesgo_sesgo.global][0]}">Global: ${J[r.riesgo_sesgo.global][1]}</span></h3>
@@ -973,6 +1025,7 @@ async function correrIA() {
       modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5',
       articulo: actual.articulo,
       pdfBase64: actual.pdfBase64,
+      figuras: actual.figuras || [],
       plantillas: PLANTILLAS,
       plantillaSugerida: actual.lc.clave,
       signal: abortIA.signal,

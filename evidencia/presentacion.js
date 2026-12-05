@@ -1,7 +1,8 @@
 // Genera una presentación PowerPoint (.pptx) con la lectura crítica de un
 // artículo, lista para un ateneo o journal club. Usa PptxGenJS (vendor/).
-import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261205m';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205m';
+import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261205o';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205o';
+import { figuraDe, priorizarClinicas } from './figuras.js?v=20261205o';
 
 const C = { pri: '694997', pri2: 'F0EBF6', acc: 'DA5D30', ink: '1F1A2B', muted: '6B6478', line: 'E6E1EE', bg: 'FFFFFF', ok: '067647', ok2: 'E7F6EC', warn: '93370D', warn2: 'FFF4E5', danger: 'B42318', danger2: 'FDECEA', gris2: 'F1F0F4' };
 const NIVEL_COLOR = { 1: '067647', 2: '3B8A3E', 3: 'B7791F', 4: 'C4532A', 5: 'B42318', I: '067647', II: '3B8A3E', III: 'B7791F', IV: 'C4532A', V: 'B42318' };
@@ -48,6 +49,9 @@ async function cargarMarca() {
   const datos = await Promise.all(Object.values(MARCA).map(([f]) => cargarImagen('./marca/' + f)));
   return Object.fromEntries(Object.keys(MARCA).map((k, i) => [k, datos[i]]));
 }
+
+// Tamaño en píxeles de una imagen (data URL), para no deformarla.
+const medidas = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res(null); im.src = src; });
 
 // Extrae una sección del resumen estructurado (p. ej., "Results")
 function seccionResumen(resumen, nombres, siguientes) {
@@ -253,6 +257,31 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
       const res = seccionResumen(a.resumen || a.resumenAprox || '', 'results?|resultados|findings', 'conclusions?|conclusiones|level of evidence|discussion|interpretation');
       s.addText(res ? corto(res, 900) : 'Agregar los resultados principales (magnitud del efecto con IC 95 %).', { x: 0.6, y: 1.7, w: 12.1, h: 5.1, fontSize: res.length > 600 ? 16 : 19, color: C.ink, valign: 'top', fontFace: FONT });
       if (res) s.addNotes('Texto tomado de la sección de resultados del resumen.');
+    }
+  }
+
+  // 5b. Figuras clave del artículo ------------------------------------------------------
+  {
+    const figs = (E.figuras || []).filter((f) => /^data:image\//.test(f.src || ''));
+    const elegidas = ia?.figuras_clave?.length
+      ? ia.figuras_clave.map((k) => ({ k, f: figuraDe(figs, k.etiqueta) })).filter((x) => x.f).slice(0, 5)
+      : priorizarClinicas(figs.filter((f) => f.num)).slice(0, 3).map((f) => ({ k: null, f }));
+    for (const { k, f } of elegidas) {
+      const dim = (f.ancho && f.alto ? [f.ancho, f.alto] : await medidas(f.src));
+      if (!dim) continue;
+      const s = nueva(f.etiqueta, k ? 'Figura clave' : 'Figura del artículo');
+      const bw = 7.6, bh = 5.25, r = Math.min(bw / dim[0], bh / dim[1]);
+      const w = dim[0] * r, h = dim[1] * r;
+      s.addShape(pptx.shapes.RECTANGLE, { x: 0.6, y: 1.55, w: bw, h: bh, fill: { color: 'FFFFFF' }, line: { color: C.line, width: 1 } });
+      s.addImage({ data: f.src, x: 0.6 + (bw - w) / 2, y: 1.55 + (bh - h) / 2, w, h, altText: f.leyenda || f.etiqueta });
+      const txt = k ? [
+        { text: 'Qué muestra', options: { bold: true, color: C.pri, fontSize: 16, breakLine: true } },
+        { text: corto(k.que_muestra, 300), options: { fontSize: 15, breakLine: true, paraSpaceAfter: 10 } },
+        { text: 'Por qué importa', options: { bold: true, color: C.acc, fontSize: 16, breakLine: true } },
+        { text: corto(k.por_que_importa, 300), options: { fontSize: 15 } },
+      ] : [{ text: corto(f.leyenda || '', 520), options: { fontSize: 15 } }];
+      s.addText(txt, { x: 8.5, y: 1.55, w: 4.2, h: 5.25, fontFace: FONT, color: C.ink, valign: 'top', margin: 0.05 });
+      s.addNotes([f.etiqueta + (f.leyenda ? ': ' + f.leyenda : ''), f.pagina ? `Página ${f.pagina} del PDF.` : ''].filter(Boolean).join('\n'));
     }
   }
 

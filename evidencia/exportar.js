@@ -1,7 +1,7 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261205m';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205m';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261205o';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205o';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
@@ -56,6 +56,13 @@ export function informeMarkdown(st, { nivelTitulo = 1, instrucciones = false } =
     L.push('', `${h(2)}Resumen`, ia.resumen);
     L.push('', `${h(2)}Resultados clave`);
     ia.resultados_clave.forEach((x) => L.push(`- **${x.desenlace}:** ${x.resultado}. ${x.interpretacion}`));
+    if (ia.figuras_clave?.length) {
+      L.push('', `${h(2)}Figuras clave`);
+      ia.figuras_clave.forEach((k) => {
+        const f = (st.figuras || []).find((x) => x.num && x.num === (Number((/(\d+)/.exec(k.etiqueta) || [])[1]) || -1));
+        L.push(`- **${k.etiqueta}:** ${k.que_muestra} *Por qué importa:* ${k.por_que_importa}${f?.leyenda ? ` (Leyenda original: ${f.leyenda})` : ''}`);
+      });
+    }
     L.push('', `${h(2)}Análisis estadístico`, ia.estadistica);
   } else if (a.resumen) {
     L.push('', `${h(2)}Resumen del artículo`, a.resumen);
