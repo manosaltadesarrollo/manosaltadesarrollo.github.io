@@ -2,8 +2,9 @@ import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
 } from './guias.js';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js';
 import {
-  buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
+  identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, mensajeError,
 } from './servicios.js';
 
@@ -29,6 +30,13 @@ $('#form-id').addEventListener('submit', async (ev) => {
   const v = $('#in-id').value.trim();
   if (!v) return;
   await desdeIdentificador(v);
+});
+
+$('#form-url').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const v = $('#in-url').value.trim();
+  if (!/^https?:\/\//i.test(v)) return aviso('Ingresá un link que empiece con http:// o https://', 'warn');
+  desdeURL(v);
 });
 
 $('#btn-texto').addEventListener('click', async () => {
@@ -61,6 +69,7 @@ function aviso(msg, tipo = 'danger') {
 }
 
 async function desdeIdentificador(v) {
+  if (identificar(v).tipo === 'url') return desdeURL(v);
   aviso('');
   cargando('Buscando el artículo…');
   try {
@@ -77,7 +86,36 @@ async function desdeIdentificador(v) {
   } finally { cargando(''); }
 }
 
-async function desdeTexto(t, pdfBase64, nombreArchivo) {
+// Enlace a un PDF (o a un archivo en Drive/Dropbox, arXiv, medRxiv…)
+async function desdeURL(url) {
+  aviso('');
+  const id = identificar(url);
+  const directo = enlaceDirecto(url);
+  cargando('Descargando el PDF desde el enlace…');
+  let r;
+  try { r = await descargarPDF(directo); } finally { cargando(''); }
+  if (r.buf) return procesarPDF(r.buf, decodeURIComponent(directo.split(/[?#]/)[0].split('/').pop() || 'articulo').replace(/\.pdf$/i, ''), directo);
+  if (r.error && !r.bloqueado) {
+    // Puede ser la página del artículo: si tiene DOI, analizar por DOI
+    if (id.doi) { await desdeIdentificador(id.doi); return aviso(r.error + ' Se analizó el artículo a partir de su DOI.', 'warn'); }
+    return aviso(r.error + ' Descargá el PDF y subilo como archivo.');
+  }
+  // El sitio no permite descargar desde el navegador: el PDF lo leerá Claude desde el enlace.
+  let art = { fuente: 'Enlace', titulo: decodeURIComponent(directo.split(/[?#]/)[0].split('/').pop() || 'Artículo').replace(/\.pdf$/i, ''), autores: '', revista: '', anio: '', doi: '', pmid: '', pmcid: '', resumen: '', texto: '', pubTypes: [], mesh: [] };
+  if (id.doi) {
+    cargando('Completando datos del artículo por su DOI…');
+    try { art = { ...(await buscarArticulo(id.doi)), texto: '' }; } catch { art.doi = id.doi; }
+    cargando('');
+  }
+  art.pdfUrl = directo;
+  iniciar(art, art.resumen ? 'resumen (el PDF del enlace lo lee la IA)' : 'enlace al PDF (lo lee la IA)', null);
+  const msg = 'El sitio del enlace no permite que el navegador descargue el PDF, así que el análisis automático usa solo ' +
+    (art.resumen ? 'el resumen.' : 'el nombre del archivo.') + ' El análisis con IA descarga y lee el PDF completo desde el enlace (si es público). Otra opción: descargalo y subilo como archivo.';
+  aviso(msg, 'warn');
+  if (apiKey()) correrIA();
+}
+
+async function desdeTexto(t, pdfBase64, nombreArchivo, pdfUrl) {
   aviso('');
   // Separar título (primera línea significativa) y resumen aproximado
   const lineas = t.split(/\n/).map((l) => l.trim()).filter(Boolean);
@@ -90,6 +128,7 @@ async function desdeTexto(t, pdfBase64, nombreArchivo) {
   else resumen = t.slice(0, 2500);
   const art = { fuente: pdfBase64 ? 'PDF' : 'Texto pegado', titulo, autores: '', revista: '', anio: '', doi: '', pmid: '', pmcid: '', resumen: '', texto: t, pubTypes: [], mesh: [] };
   art.resumenAprox = resumen;
+  if (pdfUrl) art.pdfUrl = pdfUrl;
   // Si el texto contiene un DOI, completar metadatos desde Europe PMC
   const doi = /(10\.\d{4,9}\/[^\s"<>]+)/.exec(t);
   if (doi) {
@@ -105,10 +144,13 @@ async function desdeTexto(t, pdfBase64, nombreArchivo) {
 
 async function desdePDF(f) {
   if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) return aviso('El archivo debe ser un PDF.');
+  await procesarPDF(await f.arrayBuffer(), f.name.replace(/\.pdf$/i, ''), null, f.size);
+}
+
+async function procesarPDF(buf, nombre, pdfUrl, tam = buf.byteLength) {
   aviso('');
   cargando('Leyendo el PDF…');
   try {
-    const buf = await f.arrayBuffer();
     const pdfjs = await import('./vendor/pdf.min.js');
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.js', import.meta.url).href;
     const doc = await pdfjs.getDocument({ data: buf.slice(0) }).promise;
@@ -122,8 +164,9 @@ async function desdePDF(f) {
     if (texto.replace(/\s/g, '').length < 300) aviso('El PDF parece escaneado (sin texto). El análisis automático será limitado; el análisis con IA sí puede leerlo.', 'warn');
     // Claude acepta PDF de hasta 32 MB por solicitud (el base64 ocupa ~33 % más)
     let b64 = null;
-    if (f.size < 22 * 1024 * 1024) b64 = await aBase64(buf);
-    await desdeTexto(texto, b64, f.name.replace(/\.pdf$/i, ''));
+    if (tam < 22 * 1024 * 1024) b64 = await aBase64(buf);
+    else if (!pdfUrl) aviso('El PDF supera los 22 MB: el análisis con IA usará el texto extraído en lugar del PDF.', 'warn');
+    await desdeTexto(texto, b64, nombre, pdfUrl);
   } catch (e) {
     aviso('No se pudo leer el PDF: ' + (e.message || e));
   } finally { cargando(''); }
@@ -162,6 +205,7 @@ function iniciar(art, fuenteTexto, pdfBase64) {
     orden: 'relevancia',
   };
   recalcularLista();
+  iniciarLectura();
   render();
   cargarSimilares();
   guardarHistorial();
@@ -176,10 +220,76 @@ function recalcularLista() {
     .map(({ rx, ...x }) => x);
 }
 
+function iniciarLectura() {
+  const a = E.articulo;
+  const clave = plantillaDe(E.disenoId);
+  if (E.lc?.clave === clave) return;
+  E.lc = { clave, resp: respuestasAuto(clave, (a.titulo || '') + '\n' + (a.resumen || a.resumenAprox || '') + '\n' + (a.texto || '')), conclusion: E.lc?.conclusion || '' };
+  aplicarIA();
+}
+
+// Vuelca las respuestas de la IA en la plantilla (sin pisar lo que corrigió el usuario)
+function aplicarIA() {
+  const lc = E.ia?.resultado?.lectura_critica;
+  if (!lc || E.ia.lcClave !== E.lc.clave) return;
+  for (const r of lc.respuestas) {
+    const i = r.numero - 1;
+    if (E.lc.resp[i] && E.lc.resp[i].fuente !== 'usuario') E.lc.resp[i] = { resp: r.respuesta, fuente: 'ia', evidencia: r.justificacion };
+  }
+}
+
+const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
+const VALIDEZ_IA = { alta: 'Alta', moderada: 'Moderada', baja: 'Baja', comprometida: 'Comprometida' };
+
+function renderLectura() {
+  const pl = PLANTILLAS[E.lc.clave];
+  const sx = sintesis(E.lc.clave, E.lc.resp);
+  const lcIA = E.ia?.resultado?.lectura_critica || null;
+  const coincide = E.ia?.lcClave === E.lc.clave;
+  const cls = { alta: 'g-alta', moderada: 'g-moderada', baja: 'g-baja', muy_baja: 'g-muy_baja', gris: 'g-gris' }[sx.clase];
+  let bloque = '';
+  const filas = pl.preguntas.map((p, i) => {
+    const r = E.lc.resp[i];
+    const h = p.bloque !== bloque ? `<tr class="sec"><td colspan="2">${p.bloque}. ${esc(BLOQUES[p.bloque])}</td></tr>` : '';
+    bloque = p.bloque;
+    const origen = { auto: r.resp === 'si' ? 'detectado en el texto' : '', ia: 'respuesta de la IA', usuario: 'tu respuesta' }[r.fuente];
+    return h + `<tr>
+      <td><div><b>${i + 1}.</b> ${esc(p.texto)} ${p.elim ? '<span class="pill gris" title="Si la respuesta es No, la validez queda comprometida">eliminatoria</span>' : ''}</div>
+        ${p.ayuda ? `<div class="sub">${esc(p.ayuda)}</div>` : ''}
+        ${r.evidencia ? `<div class="evid">${r.fuente === 'ia' ? '' : '“'}${esc(r.evidencia)}${r.fuente === 'ia' ? '' : '”'}</div>` : ''}
+        ${origen ? `<div class="origen">${origen}</div>` : ''}</td>
+      <td class="estado"><select class="i est lc-${r.resp}" data-lc="${i}">${Object.entries(RESP).map(([k, v]) => `<option value="${k}" ${k === r.resp ? 'selected' : ''}>${v}</option>`).join('')}</select></td></tr>`;
+  }).join('');
+  $('#lectura').innerHTML = `
+    <h2>Lectura crítica — ${esc(pl.nombre)}</h2>
+    <div class="grade-res ${cls}">
+      <b>Validez interna: ${esc(sx.validez)}</b> · ${sx.si} de ${sx.total} criterios de validez cumplidos${sx.no ? `, ${sx.no} no cumplidos` : ''}${sx.nose ? `, ${sx.nose} sin determinar` : ''}.
+      ${sx.elimNo.length ? `<div>Falla una pregunta eliminatoria: los resultados no son confiables para la práctica clínica.</div>` : ''}
+    </div>
+    ${lcIA ? `<div class="conclusion"><b>Veredicto (IA, validez ${esc(VALIDEZ_IA[lcIA.validez] || lcIA.validez)}):</b> ${esc(lcIA.veredicto)}
+      <div class="sub" style="margin-top:6px"><b>Importancia de los resultados:</b> ${esc(lcIA.importancia_resultados)}</div>
+      <div class="sub"><b>Aplicabilidad:</b> ${esc(lcIA.aplicabilidad)}</div></div>` : ''}
+    ${lcIA && !coincide ? `<div class="alert info">La IA usó la plantilla “${esc(PLANTILLAS[E.ia.lcClave]?.nombre || E.ia.lcClave)}” porque clasificó el diseño de otra forma. Usá el diseño de la IA (en el análisis con IA) para ver sus respuestas pregunta por pregunta.</div>` : ''}
+    ${sx.debiles.length ? `<div class="alert warn"><b>Puntos débiles:</b><ul>${sx.debiles.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+    ${sx.dudas.length && !coincide ? `<div class="alert info"><b>A verificar leyendo el artículo:</b><ul>${sx.dudas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+    <p class="sub">Respondé cada pregunta (Sí / No / No sé). ${coincide ? 'Las respuestas vienen del análisis con IA; corregí las que no compartas.' : apiKey() ? 'Las marcadas “Sí” se detectaron en el texto; el análisis con IA responde todas con su justificación.' : 'Las marcadas “Sí” se detectaron en el texto; el resto requiere tu lectura (o el análisis con IA).'} Plantilla basada en el enfoque CASPe / JBI.</p>
+    <table class="tabla">${filas}</table>
+    <label class="f" style="margin-top:12px"><span>Mi conclusión de la lectura crítica</span>
+      <textarea class="i" id="lc-conclusion" style="min-height:80px" placeholder="¿El estudio es válido? ¿Los resultados son importantes? ¿Cambia mi práctica?">${esc(E.lc.conclusion)}</textarea></label>`;
+  $$('#lectura select[data-lc]').forEach((s) => s.onchange = (e) => {
+    const i = +e.target.dataset.lc;
+    E.lc.resp[i] = { ...E.lc.resp[i], resp: e.target.value, fuente: 'usuario' };
+    renderLectura();
+    guardarHistorial();
+  });
+  $('#lc-conclusion').oninput = (e) => { E.lc.conclusion = e.target.value; guardarHistorial(); };
+}
+
 function render() {
   $('#resultado').classList.remove('hidden');
   renderFicha();
   renderNivel();
+  renderLectura();
   renderLista();
   renderAlertas();
   renderGrade();
@@ -193,6 +303,7 @@ function renderFicha() {
     a.doi && `<a href="https://doi.org/${esc(a.doi)}" target="_blank" rel="noopener">DOI ${esc(a.doi)}</a>`,
     a.pmid && `<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(a.pmid)}/" target="_blank" rel="noopener">PubMed ${esc(a.pmid)}</a>`,
     a.pmcid && `<a href="https://europepmc.org/article/PMC/${esc(a.pmcid)}" target="_blank" rel="noopener">Texto completo ${esc(a.pmcid)}</a>`,
+    a.pdfUrl && `<a href="${esc(a.pdfUrl)}" target="_blank" rel="noopener">PDF</a>`,
   ].filter(Boolean).join(' · ');
   const retract = (a.pubTypes || []).some((p) => /retract/i.test(p));
   $('#ficha').innerHTML = `
@@ -241,7 +352,7 @@ function renderNivel() {
       ${datos.registro ? `<div><span>Registro</span><b>${esc(datos.registro)}</b></div>` : ''}
       ${datos.perdidas ? `<div><span>Pérdidas</span><b>${esc(datos.perdidas)}</b></div>` : ''}
     </div>`;
-  $('#sel-diseno').onchange = (e) => { E.disenoId = e.target.value; E.grade = {}; recalcularLista(); render(); guardarHistorial(); };
+  $('#sel-diseno').onchange = (e) => { E.disenoId = e.target.value; E.grade = {}; recalcularLista(); iniciarLectura(); render(); guardarHistorial(); };
   $('#sel-pregunta').onchange = (e) => { E.pregunta = e.target.value; renderNivel(); guardarHistorial(); };
 }
 
@@ -254,8 +365,14 @@ function puntaje(lista) {
   return Math.round((pts / ap.length) * 100);
 }
 
+const sinTextoLocal = () => !(E.articulo.texto || E.articulo.resumen || E.articulo.resumenAprox);
+
 function renderLista() {
   const g = GUIAS[E.guia];
+  if (sinTextoLocal()) {
+    $('#lista').innerHTML = `<h2>Lista de verificación — ${esc(g.nombre)}</h2><p class="sub">No hay texto disponible en el navegador para revisar la lista automáticamente. El análisis con IA la completa leyendo el PDF desde el enlace.</p>`;
+    return;
+  }
   const p = puntaje(E.lista);
   let sec = '';
   const filas = E.lista.map((x, i) => {
@@ -282,6 +399,7 @@ function renderLista() {
 
 function renderAlertas() {
   const a = E.articulo;
+  if (sinTextoLocal()) { $('#alertas').innerHTML = '<h2>Señales de alerta</h2><p class="sub">Sin texto disponible para buscar señales de alerta automáticas (ver las alertas del análisis con IA).</p>'; return; }
   const al = alertas({ disenoId: E.disenoId, texto: (a.resumen || '') + '\n' + (a.texto || ''), datos: E.datos, pubTypes: a.pubTypes });
   $('#alertas').innerHTML = `<h2>Señales de alerta</h2>` + (al.length
     ? al.map(([t, m]) => `<div class="alert ${t}">${esc(m)}</div>`).join('')
@@ -374,12 +492,14 @@ function renderIA() {
     </div>
     ${r.alertas?.length ? `<h3>Alertas</h3>${r.alertas.map((x) => `<div class="alert warn">${esc(x)}</div>`).join('')}` : ''}
     <h3>Aplicabilidad clínica</h3><p>${esc(r.aplicabilidad_clinica)}</p>
+    ${ia.pdfNoAccesible ? '<div class="alert warn">No se pudo descargar el PDF desde el enlace: el análisis se hizo sobre el resumen. Para un análisis completo, descargá el PDF y subilo.</div>' : ''}
     <p class="sub no-print">El análisis con IA puede contener errores: verificá los datos críticos en el artículo original. <button class="btn sm" id="btn-ia-otra">Volver a analizar</button></p>`;
   $('#btn-usar-diseno')?.addEventListener('click', () => {
     E.disenoId = r.diseno_id;
     if (PREGUNTAS[r.tipo_pregunta]) E.pregunta = r.tipo_pregunta;
     E.grade = {};
     recalcularLista();
+    iniciarLectura();
     render();
     guardarHistorial();
   });
@@ -411,12 +531,29 @@ async function correrIA() {
       modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5',
       articulo: actual.articulo,
       pdfBase64: actual.pdfBase64,
+      plantillas: PLANTILLAS,
+      plantillaSugerida: actual.lc.clave,
       signal: abortIA.signal,
       onProgreso: (n) => { const t = $('#ia-prog-txt'); if (t) { t.dataset.chars = n; t.textContent = `Redactando el informe… (${Math.round(n / 1000)} mil caracteres)`; } },
     });
     if (E !== actual) return;
-    E.ia = res;
-    renderIA();
+    E.ia = { ...res, lcClave: res.resultado.lectura_critica.plantilla };
+    const r = res.resultado;
+    // Sin texto local la detección automática es poco fiable: adoptar el diseño de la IA
+    if (!actual.articulo.texto && !actual.articulo.resumen && DISENOS[r.diseno_id]) {
+      E.disenoId = r.diseno_id;
+      E.deteccion = { id: r.diseno_id, confianza: 'IA', razones: ['Diseño identificado por la IA al leer el PDF.'] };
+      if (PREGUNTAS[r.tipo_pregunta]) E.pregunta = r.tipo_pregunta;
+      E.grade = {};
+      recalcularLista();
+      E.lc = null;
+      iniciarLectura();
+      render();
+    } else {
+      aplicarIA();
+      renderLectura();
+      renderIA();
+    }
     guardarHistorial();
     // Si no hay PMID, usar la consulta sugerida por la IA para los similares
     if (!E.articulo.pmid && res.resultado.consulta_pubmed) cargarSimilares(res.resultado.consulta_pubmed);
@@ -547,6 +684,17 @@ function informeTexto() {
   if (a.autores) L.push(a.autores);
   L.push([a.revista, a.anio, a.doi && 'doi:' + a.doi, a.pmid && 'PMID ' + a.pmid].filter(Boolean).join(' · '));
   L.push('', `## Nivel de evidencia`, `- Diseño: ${DISENOS[E.disenoId].nombre}`, `- Pregunta: ${PREGUNTAS[E.pregunta]}`, `- Oxford CEBM 2011: ${nv.cebm}`, `- JBJS (${nv.jbjsTipo}): ${nv.jbjs}`);
+  const pl = PLANTILLAS[E.lc.clave], sx = sintesis(E.lc.clave, E.lc.resp);
+  L.push('', `## Lectura crítica (${pl.nombre}) — validez interna: ${sx.validez}`);
+  let bq = '';
+  pl.preguntas.forEach((p, i) => {
+    if (p.bloque !== bq) { bq = p.bloque; L.push(`### ${p.bloque}. ${BLOQUES[p.bloque]}`); }
+    const r = E.lc.resp[i];
+    L.push(`${i + 1}. ${p.texto} **${RESP[r.resp]}**${r.fuente === 'ia' && r.evidencia ? ' — ' + r.evidencia : ''}`);
+  });
+  const lcIA = E.ia?.resultado?.lectura_critica;
+  if (lcIA) L.push('', `**Veredicto:** ${lcIA.veredicto}`);
+  if (E.lc.conclusion) L.push('', `**Mi conclusión:** ${E.lc.conclusion}`);
   L.push('', `## ${g.nombre} — ${puntaje(E.lista) ?? '—'} % reportado`);
   E.lista.forEach((x) => L.push(`- [${ESTADOS[x.estado]}] ${x.item}`));
   if (E.ia) {
@@ -594,6 +742,7 @@ $('#btn-hist').onclick = () => {
     const x = historial().find((y) => y.id === li.dataset.id);
     if (!x) return;
     E = { ...x, pdfBase64: null, similares: null };
+    if (!E.lc) iniciarLectura();
     if (E.articulo.textoLargo) E.fuenteTexto += ' (texto no guardado: volvé a cargarlo para re-analizar con IA)';
     $('#dlg-hist').close();
     render();

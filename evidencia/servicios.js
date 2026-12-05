@@ -14,9 +14,50 @@ async function getJSON(url) {
 
 const limpiarHTML = (s) => (s || '').replace(/<\/?(h4|p|br)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim();
 
-// Reconoce DOI, PMID, PMCID o texto libre (título)
+// Convierte enlaces de servicios conocidos en enlaces de descarga directa del PDF
+export function enlaceDirecto(url) {
+  let u;
+  try { u = new URL(url.trim()); } catch { return url.trim(); }
+  const drive = /drive\.google\.com\/(?:file\/d\/|open\?id=)([\w-]+)/.exec(u.href) || (u.hostname === 'drive.google.com' && u.searchParams.get('id') && [0, u.searchParams.get('id')]);
+  if (drive) return `https://drive.google.com/uc?export=download&id=${drive[1]}`;
+  if (/(^|\.)dropbox\.com$/.test(u.hostname)) { u.searchParams.set('dl', '1'); return u.href; }
+  const arxiv = /arxiv\.org\/abs\/([\w.\/-]+)/.exec(u.href);
+  if (arxiv) return `https://arxiv.org/pdf/${arxiv[1]}`;
+  if (/(medrxiv|biorxiv)\.org\/content\//.test(u.href) && !/\.pdf$/.test(u.pathname)) return u.href.replace(/(\.full)?(\?.*)?$/, '.full.pdf');
+  return u.href;
+}
+
+// Intenta descargar un PDF desde un enlace. Muchos sitios no lo permiten desde
+// el navegador (CORS); en ese caso se devuelve null y el PDF lo lee Claude
+// directamente desde el enlace.
+export async function descargarPDF(url) {
+  const ctl = new AbortController();
+  const to = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, redirect: 'follow', referrerPolicy: 'no-referrer' });
+    if (!r.ok) return { error: `El servidor respondió ${r.status}` };
+    const buf = await r.arrayBuffer();
+    const cab = new TextDecoder().decode(new Uint8Array(buf.slice(0, 1024)));
+    if (!cab.includes('%PDF')) return { error: 'El enlace no devuelve un PDF (probablemente es una página web o requiere iniciar sesión).' };
+    return { buf };
+  } catch {
+    return { bloqueado: true };
+  } finally { clearTimeout(to); }
+}
+
+// Reconoce DOI, PMID, PMCID, enlace o texto libre (título)
 export function identificar(entrada) {
   const s = entrada.trim();
+  if (/^https?:\/\//i.test(s)) {
+    const pmcU = /\/pmc\/articles\/(PMC\d+)\/?$|europepmc\.org\/(?:article\/PMC\/|abstract\/MED\/)?(PMC\d+)\/?$/i.exec(s);
+    const pmU = /pubmed\.ncbi\.nlm\.nih\.gov\/(\d{1,9})\/?$/.exec(s);
+    const doiU = /^https?:\/\/(dx\.)?doi\.org\/(10\.\d{4,9}\/\S+)$/i.exec(s);
+    if (pmU) return { tipo: 'pmid', valor: pmU[1] };
+    if (pmcU) return { tipo: 'pmcid', valor: (pmcU[1] || pmcU[2]).toUpperCase() };
+    if (doiU) return { tipo: 'doi', valor: decodeURIComponent(doiU[2]) };
+    const doiEn = /(10\.\d{4,9}\/[^\s"<>?#]+)/.exec(decodeURIComponent(s));
+    return { tipo: 'url', valor: s, doi: doiEn ? doiEn[1].replace(/\/(pdf|full|epdf|abstract)$/i, '').replace(/[.,;)]+$/, '') : '' };
+  }
   const doi = /(10\.\d{4,9}\/[^\s"<>]+)/i.exec(s);
   if (doi) return { tipo: 'doi', valor: doi[1].replace(/[.,;)]+$/, '') };
   const pmc = /\b(PMC\d{4,9})\b/i.exec(s);
@@ -42,12 +83,17 @@ function mapEPMC(x) {
     mesh: (x.meshHeadingList?.meshHeading || []).map((m) => m.descriptorName),
     keywords: x.keywordList?.keyword || [],
     accesoAbierto: x.isOpenAccess === 'Y',
+    pdfUrl: (x.fullTextUrlList?.fullTextUrl || []).find((u) => u.documentStyle === 'pdf' && ['OA', 'F'].includes(u.availabilityCode))?.url || '',
     citas: x.citedByCount ?? null,
   };
 }
 
 export async function buscarArticulo(entrada) {
-  const id = identificar(entrada);
+  let id = identificar(entrada);
+  if (id.tipo === 'url') {
+    if (!id.doi) throw new Error('El enlace no contiene un DOI reconocible.');
+    id = { tipo: 'doi', valor: id.doi };
+  }
   let q;
   if (id.tipo === 'doi') q = `DOI:"${id.valor}"`;
   else if (id.tipo === 'pmid') q = `EXT_ID:${id.valor} AND SRC:MED`;
@@ -164,6 +210,14 @@ export const ESQUEMA = obj({
   alertas: arr(s),
   aplicabilidad_clinica: s,
   conclusion: s,
+  lectura_critica: obj({
+    plantilla: { type: 'string', enum: ['ensayo', 'revision', 'cohorte', 'casos_controles', 'diagnostico', 'serie', 'prediccion', 'cualitativo', 'economico', 'guia', 'opinion', 'preclinico'] },
+    respuestas: arr(obj({ numero: { type: 'integer' }, respuesta: { type: 'string', enum: ['si', 'no', 'no_se'] }, justificacion: s })),
+    validez: { type: 'string', enum: ['alta', 'moderada', 'baja', 'comprometida'] },
+    importancia_resultados: s,
+    aplicabilidad: s,
+    veredicto: s,
+  }),
   consulta_pubmed: s,
   terminos_mesh: arr(s),
 });
@@ -190,9 +244,10 @@ Reglas:
 - En "estadistica" comentá si los análisis son apropiados (pruebas, multiplicidad, potencia, ajuste por confusores, unidad de análisis: manos vs. pacientes).
 - En "alertas" señalá spin, conflictos de interés, desenlaces subrogados, cambios de desenlace, análisis de subgrupos no preespecificados, retractaciones.
 - "consulta_pubmed": una consulta de PubMed (con términos MeSH y [tiab]) para encontrar estudios similares, preferentemente de mayor nivel de evidencia.
+- "lectura_critica": elegí la plantilla de lectura crítica provista que corresponde al diseño del estudio (indicá su clave en "plantilla") y respondé cada una de sus preguntas (estilo CASPe), en el mismo orden y con su número, con "si", "no" o "no_se" y una justificación breve basada en el artículo. "validez" es tu juicio global de validez interna ("comprometida" si falla alguna pregunta de eliminación). "veredicto" es la conclusión de la lectura crítica en 2-4 frases: si el estudio es confiable, qué aporta y si debería cambiar la práctica.
 - Escribí todo en español, claro y conciso.`;
 
-export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, onProgreso, signal }) {
+export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, plantillas = {}, plantillaSugerida = '', onProgreso, signal }) {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
   const meta = [
     articulo.titulo && `Título: ${articulo.titulo}`,
@@ -203,23 +258,35 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, o
     articulo.pubTypes?.length && `Tipos de publicación (PubMed): ${articulo.pubTypes.join('; ')}`,
     articulo.mesh?.length && `MeSH: ${articulo.mesh.join('; ')}`,
   ].filter(Boolean).join('\n');
-  const alcance = pdfBase64 ? 'Se adjunta el PDF completo del artículo.'
-    : articulo.texto ? 'Se provee el texto completo del artículo.'
-    : 'ATENCIÓN: solo se dispone del título y el resumen; muchos ítems serán no determinables.';
-  const content = [];
-  if (pdfBase64) content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdfBase64 } });
-  content.push({ type: 'text', text: `${alcance}\n\n<metadatos>\n${meta}\n</metadatos>\n` +
-    (articulo.resumen ? `\n<resumen>\n${articulo.resumen}\n</resumen>\n` : '') +
-    (!pdfBase64 && articulo.texto ? `\n<texto_completo>\n${articulo.texto}\n</texto_completo>\n` : '') +
-    '\nAnalizá críticamente este artículo y devolvé el resultado en el formato JSON solicitado.' });
-
-  const base = {
-    model: modelo || 'claude-opus-5-5',
-    max_tokens: 32000,
-    system: SISTEMA,
-    output_config: { effort: 'high', format: { type: 'json_schema', schema: ESQUEMA } },
-    messages: [{ role: 'user', content }],
+  const plantilla = Object.keys(plantillas).length
+    ? '\n<plantillas_lectura_critica>\n' + Object.entries(plantillas).map(([k, pl]) =>
+      `<plantilla clave="${k}" nombre="${pl.nombre}">\n` + pl.preguntas.map((p, i) => `${i + 1}. [${p.bloque}] ${p.texto}`).join('\n') + '\n</plantilla>').join('\n') +
+      `\n</plantillas_lectura_critica>\nLa detección automática sugiere la plantilla "${plantillaSugerida}"; usá la que corresponda al diseño que identifiques.\n`
+    : '';
+  const armar = (usarUrl) => {
+    const alcance = pdfBase64 ? 'Se adjunta el PDF completo del artículo.'
+      : usarUrl ? 'Se adjunta el PDF completo del artículo (descargado desde su enlace).'
+      : articulo.texto ? 'Se provee el texto completo del artículo.'
+      : 'ATENCIÓN: solo se dispone del título y el resumen; muchos ítems serán no determinables.';
+    const content = [];
+    if (pdfBase64) content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdfBase64 } });
+    else if (usarUrl) content.push({ type: 'document', source: { type: 'url', url: articulo.pdfUrl } });
+    content.push({ type: 'text', text: `${alcance}\n\n<metadatos>\n${meta}\n</metadatos>\n` +
+      (articulo.resumen ? `\n<resumen>\n${articulo.resumen}\n</resumen>\n` : '') +
+      (!pdfBase64 && !usarUrl && articulo.texto ? `\n<texto_completo>\n${articulo.texto}\n</texto_completo>\n` : '') +
+      plantilla +
+      '\nHacé la lectura crítica de este artículo y devolvé el resultado en el formato JSON solicitado.' });
+    return {
+      model: modelo || 'claude-opus-5-5',
+      max_tokens: 32000,
+      system: SISTEMA,
+      output_config: { effort: 'high', format: { type: 'json_schema', schema: ESQUEMA } },
+      messages: [{ role: 'user', content }],
+    };
   };
+  // Si ya hay texto completo local, no hace falta que Claude descargue el PDF.
+  let usarUrl = !pdfBase64 && !!articulo.pdfUrl && !articulo.texto;
+  let base = armar(usarUrl);
 
   const correr = async (conFallback) => {
     const params = conFallback ? { ...base, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : base;
@@ -229,18 +296,26 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, o
     return stream.finalMessage();
   };
 
-  let msg;
-  try {
-    msg = await correr(true);
-  } catch (e) {
-    // Si la cuenta o la plataforma no aceptan el parámetro de respaldo, repetir sin él.
-    if (e instanceof Anthropic.BadRequestError && /fallback/i.test(e.message)) msg = await correr(false);
-    else throw e;
+  let msg, conFallback = true, pdfNoAccesible = false;
+  for (let intento = 0; intento < 3 && !msg; intento++) {
+    try {
+      msg = await correr(conFallback);
+    } catch (e) {
+      if (!(e instanceof Anthropic.BadRequestError)) throw e;
+      // Si la cuenta o la plataforma no aceptan el parámetro de respaldo, repetir sin él.
+      if (conFallback && /fallback/i.test(e.message)) { conFallback = false; continue; }
+      // Si no se pudo descargar el PDF del enlace, seguir con el texto disponible.
+      if (usarUrl) {
+        if (!articulo.resumen && !articulo.texto) throw new Error('No se pudo descargar el PDF desde el enlace (puede requerir suscripción o inicio de sesión). Descargalo y subilo como archivo.');
+        usarUrl = false; pdfNoAccesible = true; base = armar(false); continue;
+      }
+      throw e;
+    }
   }
   if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó analizar este contenido.' + (msg.stop_details?.explanation ? ' ' + msg.stop_details.explanation : ''));
   if (msg.stop_reason === 'max_tokens') throw new Error('La respuesta se cortó por longitud. Probá de nuevo o con un texto más corto.');
   const texto = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-  return { resultado: JSON.parse(texto), modelo: msg.model, uso: msg.usage };
+  return { resultado: JSON.parse(texto), modelo: msg.model, uso: msg.usage, pdfNoAccesible, leyoPdf: !!pdfBase64 || usarUrl };
 }
 
 export function mensajeError(e) {

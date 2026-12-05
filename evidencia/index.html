@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lectura crítica de artículos — nivel de evidencia y guías de reporte</title>
 <meta name="description" content="Interpretá un artículo científico según su nivel de evidencia (Oxford CEBM, JBJS), evaluá su reporte con CONSORT, PRISMA, STROBE, STARD y otras guías, y encontrá artículos similares.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.anthropic.com https://www.ebi.ac.uk https://eutils.ncbi.nlm.nih.gov; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#694997">
 <meta name="robots" content="noindex, nofollow">
@@ -79,6 +79,10 @@ td.estado{width:150px;text-align:right}
 .evid.nf{font-style:normal;opacity:.75}
 select.est.cumple,.est-tag.cumple{color:var(--ok)}select.est.parcial,.est-tag.parcial{color:var(--warn)}select.est.no_cumple,.est-tag.no_cumple{color:var(--danger)}
 .est-tag{font-weight:700;font-size:14px}
+select.lc-si{color:var(--ok)}select.lc-no{color:var(--danger)}
+.origen{font-size:12px;color:var(--pri);margin-top:2px}
+.g-gris{background:var(--gris2);color:var(--muted)}
+.alert ul{margin:4px 0 0;padding-left:20px}
 .grade-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 .grade-grid label{font-size:13px;font-weight:600;color:var(--muted)}
 .grade-res{margin-top:12px;border-radius:10px;padding:12px}
@@ -121,15 +125,15 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
 <main>
   <section class="card" id="entrada">
     <h2>Artículo a analizar</h2>
-    <p class="intro">Interpreta un artículo según su <b>nivel de evidencia</b> (Oxford CEBM 2011 y JBJS), lo evalúa con la <b>guía de reporte</b> que corresponde a su diseño (CONSORT 2025, PRISMA 2020, STROBE, STARD, TRIPOD+AI, CARE…) y busca <b>artículos similares</b> en PubMed.</p>
+    <p class="intro">Hace la <b>lectura crítica</b> de un artículo (validez, resultados y aplicabilidad), lo interpreta según su <b>nivel de evidencia</b> (Oxford CEBM 2011 y JBJS), lo evalúa con la <b>guía de reporte</b> que corresponde a su diseño (CONSORT 2025, PRISMA 2020, STROBE, STARD, TRIPOD+AI, CARE…) y busca <b>artículos similares</b> en PubMed.</p>
     <div class="tabs">
       <button type="button" class="on" data-tab="tab-id">DOI / PMID / título</button>
-      <button type="button" data-tab="tab-pdf">Subir PDF</button>
+      <button type="button" data-tab="tab-pdf">PDF (archivo o link)</button>
       <button type="button" data-tab="tab-texto">Pegar texto</button>
     </div>
     <div class="tab" id="tab-id">
       <form class="row" id="form-id">
-        <input class="i grow" id="in-id" placeholder="Ej.: 10.1016/j.jhsa.2019.04.011 · 31185372 · título del artículo" autocomplete="off">
+        <input class="i grow" id="in-id" placeholder="DOI, PMID, título o link (10.1016/j.jhsa.2019.04.011 · 31185372 · https://…/articulo.pdf)" autocomplete="off">
         <button class="btn pri">Analizar</button>
       </form>
       <p class="sub">Si el artículo es de acceso abierto se descarga el texto completo; si no, se analiza el resumen (para un análisis completo, subí el PDF).</p>
@@ -139,6 +143,11 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
         <input type="file" id="in-pdf" accept="application/pdf,.pdf" hidden>
         <b>Arrastrá el PDF acá o tocá para elegirlo</b><br><span class="sub">El PDF se procesa en tu navegador; solo se envía a Claude si pedís el análisis con IA.</span>
       </label>
+      <form class="row" id="form-url" style="margin-top:12px">
+        <input class="i grow" id="in-url" type="url" placeholder="…o pegá el link al PDF (revista, PubMed Central, Google Drive, Dropbox, arXiv, medRxiv)" autocomplete="off">
+        <button class="btn pri">Analizar link</button>
+      </form>
+      <p class="sub">Si el sitio no deja descargar el PDF desde el navegador, el análisis con IA lo lee directamente desde el link (debe ser de acceso público, sin inicio de sesión).</p>
     </div>
     <div class="tab hidden" id="tab-texto">
       <textarea class="i" id="in-texto" placeholder="Pegá el texto completo del artículo (o al menos título y resumen)…"></textarea>
@@ -150,6 +159,7 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
   <div id="resultado" class="hidden">
     <section class="card" id="ficha"></section>
     <section class="card" id="nivel"></section>
+    <section class="card" id="lectura"></section>
     <section class="card" id="ia"></section>
     <section class="card" id="lista"></section>
     <section class="card" id="alertas"></section>
