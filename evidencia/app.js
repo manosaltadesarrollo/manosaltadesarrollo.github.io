@@ -1,15 +1,15 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js';
-import { informeMarkdown, dossierMarkdown } from './exportar.js';
-import { generarPresentacion } from './presentacion.js';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js';
+} from './guias.js?v=20261205';
+import { informeMarkdown, dossierMarkdown } from './exportar.js?v=20261205';
+import { generarPresentacion } from './presentacion.js?v=20261205';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, mensajeError,
-} from './servicios.js';
+} from './servicios.js?v=20261205';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
