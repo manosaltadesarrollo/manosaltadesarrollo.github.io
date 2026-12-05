@@ -25,21 +25,27 @@ function cargarLib() {
   return cargaLib;
 }
 
-// Logos de M.A.No (carpeta /images del sitio), como data URL para incrustarlos
-const LOGO_RATIO = 1218 / 274;
+// Identidad visual de M.A.No (carpeta marca/), incrustada como data URL.
+// Proporción ancho/alto de cada imagen, para no deformarlas.
+const MARCA = {
+  logo: ['logo-color.png', 1049 / 230], blanco: ['logo-blanco.png', 1079 / 229], iso: ['isotipo.png', 1025 / 1097],
+  fondo: ['fondo.jpg', 16 / 9], cruz: ['cruz.png', 1], check: ['check.png', 358 / 377], cuidado: ['cuidado.png', 360 / 353],
+  web: ['web.png', 1], whatsapp: ['whatsapp.png', 271 / 281], mail: ['mail.png', 330 / 247],
+};
+const CONTACTO = { web: 'cirugiademanosalta.com', whatsapp: '+54 9 387 551-5111', mail: 'cirugiademanosalta@gmail.com' };
 async function cargarImagen(ruta) {
   try {
     const r = await fetch(new URL(ruta, import.meta.url));
     if (!r.ok) return null;
     let b = await r.blob();
-    if (!b.type.startsWith('image/')) b = new Blob([b], { type: 'image/png' });
+    if (!b.type.startsWith('image/')) b = new Blob([b], { type: ruta.endsWith('.jpg') ? 'image/jpeg' : 'image/png' });
     return await new Promise((res) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = () => res(null); f.readAsDataURL(b); });
   } catch { return null; }
 }
-const cargarLogos = async () => {
-  const [color, blanco, iso] = await Promise.all(['../images/fullcolor1.png', '../images/blanco-grises1.png', '../images/mano-iso.png'].map(cargarImagen));
-  return { color, blanco, iso };
-};
+async function cargarMarca() {
+  const datos = await Promise.all(Object.values(MARCA).map(([f]) => cargarImagen('./marca/' + f)));
+  return Object.fromEntries(Object.keys(MARCA).map((k, i) => [k, datos[i]]));
+}
 
 // Extrae una sección del resumen estructurado (p. ej., "Results")
 function seccionResumen(resumen, nombres, siguientes) {
@@ -52,7 +58,9 @@ function seccionResumen(resumen, nombres, siguientes) {
 }
 
 export async function generarPresentacion(E, { similares = [] } = {}) {
-  const [PptxGenJS, logos] = await Promise.all([cargarLib(), cargarLogos()]);
+  const [PptxGenJS, M] = await Promise.all([cargarLib(), cargarMarca()]);
+  // imagen de la marca con alto h (el ancho sale de su proporción)
+  const img = (s, k, x, y, h) => { if (M[k]) s.addImage({ data: M[k], x, y, w: h * MARCA[k][1], h }); return h * MARCA[k][1]; };
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE'; // 13,33 × 7,5 in
   pptx.title = 'Lectura crítica: ' + (E.articulo.titulo || '');
@@ -76,14 +84,15 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
     objects: [
       { rect: { x: 0, y: 0, w: 13.33, h: 0.12, fill: { color: C.acc } } },
       { rect: { x: 0, y: 7.1, w: 13.33, h: 0.4, fill: { color: C.pri2 } } },
-      ...(logos.color ? [{ image: { x: 10.75, y: 7.16, w: 0.28 * LOGO_RATIO, h: 0.28, data: logos.color } }] : []),
+      ...(M.logo ? [{ image: { x: 10.75, y: 7.16, w: 0.28 * MARCA.logo[1], h: 0.28, data: M.logo } }] : []),
     ],
   });
 
   const nueva = (titulo, etiqueta) => {
     const s = pptx.addSlide({ masterName: 'BASE' });
     num++;
-    if (etiqueta) s.addText(etiqueta.toUpperCase(), { x: 0.6, y: 0.32, w: 9, h: 0.3, fontSize: 12, bold: true, color: C.acc, charSpacing: 2, fontFace: FONT });
+    if (etiqueta && M.cruz) img(s, 'cruz', 0.6, 0.33, 0.26);
+    if (etiqueta) s.addText(etiqueta.toUpperCase(), { x: M.cruz ? 0.95 : 0.6, y: 0.32, w: 9, h: 0.3, fontSize: 12, bold: true, color: C.acc, charSpacing: 2, fontFace: FONT });
     s.addText(titulo, { x: 0.6, y: 0.6, w: 12.1, h: 0.8, fontSize: 30, bold: true, color: C.pri, fontFace: FONT, valign: 'top' });
     s.addText(cita, { x: 0.6, y: 7.12, w: 10, h: 0.35, fontSize: 11, color: C.muted, fontFace: FONT, valign: 'middle' });
     s.addText(String(num), { x: 12.2, y: 7.12, w: 0.6, h: 0.35, fontSize: 11, color: C.muted, align: 'right', fontFace: FONT, valign: 'middle' });
@@ -96,25 +105,30 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
   {
     const s = pptx.addSlide();
     num++;
-    s.background = { color: C.pri };
-    s.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 0, w: 0.25, h: 7.5, fill: { color: C.acc } });
-    if (logos.blanco) s.addImage({ data: logos.blanco, x: 12.75 - 0.6 * LOGO_RATIO, y: 0.6, w: 0.6 * LOGO_RATIO, h: 0.6 });
-    s.addText('LECTURA CRÍTICA', { x: 0.9, y: 0.8, w: 8.5, h: 0.4, fontSize: 16, bold: true, color: 'F3C9B8', charSpacing: 4, fontFace: FONT });
+    if (M.fondo) s.background = { data: M.fondo }; else s.background = { color: C.pri };
+    s.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x: 0.55, y: 0.55, w: 8.6, h: 6.4, fill: { color: 'FFFFFF', transparency: 4 }, line: { color: 'FFFFFF' }, rectRadius: 0.15 });
+    img(s, 'logo', 0.95, 0.9, 0.5);
+    s.addText('LECTURA CRÍTICA', { x: 0.95, y: 1.6, w: 7.8, h: 0.35, fontSize: 14, bold: true, color: C.acc, charSpacing: 4, fontFace: FONT });
     const t = a.titulo || 'Artículo';
-    s.addText(t, { x: 0.9, y: 1.35, w: 11.6, h: 2.9, fontSize: t.length > 150 ? 28 : t.length > 90 ? 32 : 38, bold: true, color: 'FFFFFF', fontFace: FONT, valign: 'top' });
+    const fs = t.length > 160 ? 22 : t.length > 100 ? 25 : t.length > 60 ? 28 : 32;
+    // alto aproximado del título (caracteres por línea según el tamaño) para subir los autores
+    const lineas = Math.min(6, Math.ceil(t.length / (7.8 * 72 / (fs * 0.52))));
+    const hT = Math.min(2.4, lineas * fs * 1.2 / 72 + 0.15);
+    s.addText(t, { x: 0.95, y: 2.0, w: 7.8, h: hT, fontSize: fs, bold: true, color: C.pri, fontFace: FONT, valign: 'top', fit: 'shrink' });
     s.addText([
-      { text: corto(a.autores, 160), options: { breakLine: true } },
+      { text: corto(a.autores, 140), options: { breakLine: true } },
       { text: [a.revista, a.anio].filter(Boolean).join(' · '), options: { italic: true, breakLine: true } },
       { text: a.doi ? 'doi: ' + a.doi : a.pmid ? 'PMID ' + a.pmid : '' },
-    ], { x: 0.9, y: 4.4, w: 11.6, h: 1.2, fontSize: 16, color: 'E9E2F3', fontFace: FONT, valign: 'top' });
+    ], { x: 0.95, y: Math.min(4.45, 2.0 + hT + 0.3), w: 7.8, h: 1.1, fontSize: 14, color: C.muted, fontFace: FONT, valign: 'top' });
     const chip = (x, txt, col) => {
-      s.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x, y: 6.05, w: 2.9, h: 0.6, fill: { color: col }, rectRadius: 0.1, line: { color: col } });
-      s.addText(txt, { x, y: 6.05, w: 2.9, h: 0.6, fontSize: 15, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT });
+      s.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x, y: 5.7, w: 2.45, h: 0.55, fill: { color: col }, rectRadius: 0.1, line: { color: col } });
+      s.addText(txt, { x, y: 5.7, w: 2.45, h: 0.55, fontSize: 13, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT });
     };
-    chip(0.9, d.nombre.length > 24 ? corto(d.nombre.split(/[/(]/)[0], 24) : d.nombre, '4A3370');
-    if (nv.cebm && !['—', '-'].includes(nv.cebm)) chip(3.95, 'Oxford CEBM ' + nv.cebm, NIVEL_COLOR[nv.cebm] || '8A8494');
-    if (nv.jbjs && nv.jbjs !== '—') chip(7.0, 'JBJS ' + nv.jbjs, NIVEL_COLOR[String(nv.jbjs).replace(/[^IV].*/, '')] || '8A8494');
-    s.addText(new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }), { x: 10.2, y: 6.95, w: 2.8, h: 0.35, fontSize: 12, color: 'D9CFE8', align: 'right', fontFace: FONT });
+    chip(0.95, corto(d.nombre.length > 22 ? d.nombre.split(/[/(]/)[0] : d.nombre, 22), '4A3370');
+    if (nv.cebm && !['—', '-'].includes(nv.cebm)) chip(3.55, 'Oxford CEBM ' + nv.cebm, NIVEL_COLOR[nv.cebm] || '8A8494');
+    if (nv.jbjs && nv.jbjs !== '—') chip(6.15, 'JBJS ' + nv.jbjs, NIVEL_COLOR[String(nv.jbjs).replace(/[^IV].*/, '')] || '8A8494');
+    s.addText(new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }), { x: 0.95, y: 6.4, w: 7.8, h: 0.35, fontSize: 11, color: C.muted, fontFace: FONT });
+    if (M.iso) img(s, 'iso', 9.15 + (4.18 - 3.4 * MARCA.iso[1]) / 2, 2.05, 3.4);
   }
 
   // 2. Pregunta -----------------------------------------------------------------
@@ -257,7 +271,8 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
       const s = nueva('Fortalezas y limitaciones', 'Balance');
       [[fort, 'Fortalezas', C.ok, C.ok2, 0.6], [lim, 'Limitaciones', C.danger, C.danger2, 6.75]].forEach(([arr, tit, col, fondo, x]) => {
         caja(s, x, 1.6, 5.95, 0.6, fondo);
-        s.addText(tit, { x: x + 0.2, y: 1.6, w: 5.6, h: 0.6, fontSize: 20, bold: true, color: col, valign: 'middle', fontFace: FONT });
+        const ic = tit === 'Fortalezas' && M.check ? img(s, 'check', x + 0.2, 1.7, 0.4) + 0.15 : 0;
+        s.addText(tit, { x: x + 0.2 + ic, y: 1.6, w: 5.6 - ic, h: 0.6, fontSize: 20, bold: true, color: col, valign: 'middle', fontFace: FONT });
         const items = arr.slice(0, 6).map((t) => corto(t, 140));
         const total = items.join('').length;
         s.addText(items.length ? vineta(items) : 'Sin datos', { x, y: 2.35, w: 5.95, h: 4.55, fontSize: total > 600 ? 13 : total > 380 ? 15 : 17, color: C.ink, valign: 'top', fontFace: FONT });
@@ -305,6 +320,7 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
   // 12. Conclusión ---------------------------------------------------------------------------
   {
     const s = nueva('Conclusión', '¿Cambia mi práctica?');
+    img(s, 'cuidado', 12.7 - 0.85 * MARCA.cuidado[1], 0.45, 0.85);
     const partes = [];
     const veredicto = (coincide || lcIA) ? lcIA?.veredicto : '';
     const principal = veredicto || ia?.conclusion || E.lc.conclusion || `Validez interna ${sx.validez.toLowerCase()} (${sx.si} de ${sx.total} criterios). Completar la conclusión de la lectura crítica.`;
@@ -350,18 +366,20 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
     ], { x: 0.6, y: 1.7, w: 12.1, h: 4.8, fontSize: 18, color: C.ink, valign: 'top', fontFace: FONT });
   }
 
-  // Cierre con la marca
-  if (logos.color || logos.iso) {
+  // Cierre con la marca y el contacto
+  if (M.logo) {
     const s = pptx.addSlide();
     num++;
-    s.background = { color: 'FFFFFF' };
-    s.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 0, w: 13.33, h: 0.12, fill: { color: C.acc } });
-    s.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 7.38, w: 13.33, h: 0.12, fill: { color: C.pri } });
-    if (logos.color) s.addImage({ data: logos.color, x: (13.33 - 1.15 * LOGO_RATIO) / 2, y: 2.3, w: 1.5 * LOGO_RATIO, h: 1.5 });
-    else if (logos.iso) s.addImage({ data: logos.iso, x: (13.33 - 2 * 186 / 200) / 2, y: 1.9, w: 2 * 186 / 200, h: 2 });
-    s.addText('Cirugía de Mano · Salta', { x: 0.6, y: 4.6, w: 12.1, h: 0.6, fontSize: 24, bold: true, color: C.pri, align: 'center', fontFace: FONT });
-    s.addText('cirugiademanosalta.com', { x: 0.6, y: 5.2, w: 12.1, h: 0.45, fontSize: 16, color: C.acc, align: 'center', fontFace: FONT });
-    s.addText('¿Preguntas?', { x: 0.6, y: 6.2, w: 12.1, h: 0.5, fontSize: 18, color: C.muted, align: 'center', fontFace: FONT });
+    if (M.fondo) s.background = { data: M.fondo }; else s.background = { color: C.pri2 };
+    s.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x: 2.67, y: 0.9, w: 8, h: 5.7, fill: { color: 'FFFFFF', transparency: 4 }, line: { color: 'FFFFFF' }, rectRadius: 0.15 });
+    img(s, 'logo', (13.33 - 1.15 * MARCA.logo[1]) / 2, 1.4, 1.15);
+    s.addText('Cirugía de Mano · Salta', { x: 2.67, y: 2.8, w: 8, h: 0.55, fontSize: 24, bold: true, color: C.pri, align: 'center', fontFace: FONT });
+    [['web', CONTACTO.web], ['whatsapp', CONTACTO.whatsapp], ['mail', CONTACTO.mail]].forEach(([k, txt], i) => {
+      const y = 3.7 + i * 0.6;
+      if (M[k]) img(s, k, 4.55 + (0.42 - 0.38 * MARCA[k][1]) / 2, y + 0.04, 0.38);
+      s.addText(txt, { x: 5.15, y, w: 4.8, h: 0.46, fontSize: 17, color: C.ink, valign: 'middle', fontFace: FONT });
+    });
+    s.addText('¿Preguntas?', { x: 2.67, y: 5.65, w: 8, h: 0.55, fontSize: 22, bold: true, color: C.acc, align: 'center', fontFace: FONT });
   }
 
   const nombre = 'lectura-critica-' + (a.titulo || 'articulo').normalize('NFD').replace(/[^\w\s-]/g, '').trim().split(/\s+/).slice(0, 6).join('-').toLowerCase() + '.pptx';
