@@ -1,17 +1,17 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205i';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205i';
-import * as Biblio from './almacen.js?v=20261205i';
-import * as Acceso from './acceso.js?v=20261205i';
-import { generarPresentacion } from './presentacion.js?v=20261205i';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205i';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205i';
+} from './guias.js?v=20261205j';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205j';
+import * as Biblio from './almacen.js?v=20261205j';
+import * as Acceso from './acceso.js?v=20261205j';
+import { generarPresentacion } from './presentacion.js?v=20261205j';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205j';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205j';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
-  analizarConClaude, generarCuestionario, mensajeError,
-} from './servicios.js?v=20261205i';
+  analizarConClaude, generarCuestionario, NIVELES_CUESTIONARIO, mensajeError,
+} from './servicios.js?v=20261205j';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -675,6 +675,10 @@ function renderIA() {
 // Pretest y postest
 // ---------------------------------------------------------------------------
 let abortCuest = null;
+const LS_NIVEL = 'evidencia.cuest.nivel';
+const nivelCuest = () => (NIVELES_CUESTIONARIO[localStorage.getItem(LS_NIVEL)] ? localStorage.getItem(LS_NIVEL) : 'basico');
+const selectorNivel = () => `<label class="f nivel-cuest"><span>Dificultad (según el público)</span><select class="i" id="cuest-nivel">${Object.entries(NIVELES_CUESTIONARIO).map(([k, v]) => `<option value="${k}"${k === nivelCuest() ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
+const enlazarNivel = () => { const s = $('#cuest-nivel'); if (s) s.onchange = () => localStorage.setItem(LS_NIVEL, s.value); };
 function renderCuestionario() {
   const el = $('#cuestionario');
   if (!el || !E) return;
@@ -684,9 +688,10 @@ function renderCuestionario() {
     el.innerHTML = intro + `<p class="sub">5 preguntas simples (de opción múltiple y de verdadero o falso) para tomar antes de presentar el artículo y 5 “gemelas” para después, sobre el diseño, el nivel de evidencia, los resultados, los sesgos y la aplicabilidad. Se suman a las diapositivas (pretest al principio, postest al final) con las respuestas en las notas.</p>` +
       (!E.ia ? '<div class="alert info">Primero hacé el análisis con IA: las preguntas se arman a partir de él.</div>'
         : !apiKey() ? '<div class="alert info">Requiere la clave de API. <button class="btn sm" id="btn-cuest-cfg">Configurar clave</button></div>'
-        : `<button class="btn pri" id="btn-cuest">Generar pretest y postest</button>
+        : selectorNivel() + `<button class="btn pri" id="btn-cuest">Generar pretest y postest</button>
            <div id="cuest-prog" class="hidden"><div class="spinner"></div> <span id="cuest-prog-txt">Armando las preguntas…</span> <button class="btn sm" id="btn-cuest-cancel">Cancelar</button></div>`);
     $('#btn-cuest')?.addEventListener('click', correrCuestionario);
+    enlazarNivel();
     $('#btn-cuest-cfg')?.addEventListener('click', abrirConfig);
     return;
   }
@@ -704,6 +709,7 @@ function renderCuestionario() {
       <button class="btn" id="btn-cuest-copiar-r" type="button">Copiar con respuestas</button>
       <button class="btn sm" id="btn-cuest-otra" type="button">Volver a generar</button>
     </div>
+    <div class="row no-print" style="margin-top:8px;align-items:flex-end">${selectorNivel()}<span class="sub">Nivel de estas preguntas: <b>${esc(NIVELES_CUESTIONARIO[c.nivel || 'basico'] || '')}</b>. Para cambiarlo, elegí otro y tocá “Volver a generar”.</span></div>
     <div class="meet no-print" id="meet"></div>
     <p class="sub">Cada pregunta del postest evalúa el mismo tema que la del pretest con otra redacción, para comparar cuánto se aprendió. Revisá las preguntas antes de usarlas.</p>`;
   $('#cuest-ver').onchange = (e) => { el.dataset.ver = e.target.checked ? '1' : ''; renderCuestionario(); };
@@ -714,6 +720,7 @@ function renderCuestionario() {
   $('#btn-cuest-copiar').onclick = () => copiar(false);
   $('#btn-cuest-copiar-r').onclick = () => copiar(true);
   renderMeet();
+  enlazarNivel();
   $('#btn-cuest-otra').onclick = () => { if (confirm('¿Reemplazar estas preguntas por otras nuevas?')) { E.cuestionario = null; renderCuestionario(); correrCuestionario(); } };
 }
 
@@ -831,7 +838,7 @@ async function correrCuestionario() {
   const t0 = Date.now();
   const tick = setInterval(() => { const t = $('#cuest-prog-txt'); if (t) t.textContent = `Armando las preguntas… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
   try {
-    const c = await generarCuestionario({ apiKey: key, modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: actual.ia.resultado, signal: abortCuest.signal });
+    const c = await generarCuestionario({ apiKey: key, modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: actual.ia.resultado, nivel: nivelCuest(), signal: abortCuest.signal });
     if (E !== actual) return;
     E.cuestionario = c;
     renderCuestionario();
