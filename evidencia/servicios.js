@@ -382,6 +382,73 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, p
   return { resultado: normalizar(ESQUEMA, extraerJSON(texto)), modelo: msg.model, uso: msg.usage, pdfNoAccesible, leyoPdf: !!pdfBase64 || usarUrl };
 }
 
+// ---------------------------------------------------------------------------
+// Pretest y postest: 5 pares de preguntas de opción múltiple sobre el artículo
+// ---------------------------------------------------------------------------
+const PREG = obj({ enunciado: s, opciones: arr(s), correcta: { type: 'integer', description: 'Número de la opción correcta, de 1 a 4' }, explicacion: s });
+export const ESQUEMA_CUESTIONARIO = obj({ preguntas: arr(obj({ tema: s, pre: PREG, post: PREG })) });
+
+const SISTEMA_CUESTIONARIO = `Sos docente de medicina basada en la evidencia y cirugía de mano. Preparás un pretest y un postest para un ateneo o journal club sobre un artículo científico, dirigido a residentes y especialistas en cirugía de mano, ortopedia y traumatología.
+
+Armá exactamente 5 pares de preguntas de opción múltiple. Cada par evalúa el mismo concepto ("tema"): la pregunta "pre" se toma antes de presentar el artículo y la "post" después; la del postest debe evaluar el mismo concepto con otra redacción, otro ejemplo u otro dato, de modo que no se pueda responder de memoria.
+Cubrí, un tema por par y en este orden:
+1. La pregunta clínica y el diseño del estudio.
+2. El nivel de evidencia (Oxford CEBM 2011 o JBJS) y por qué.
+3. La interpretación de un resultado principal (magnitud del efecto, IC 95 %, valor p, OR/RR/NNT o diferencia mínima clínicamente importante, según lo que reporte el artículo).
+4. Un sesgo, limitación o amenaza a la validez del estudio.
+5. La aplicabilidad clínica o la conclusión correcta.
+
+Reglas:
+- Cada pregunta tiene exactamente 4 opciones, una sola correcta, con distractores plausibles (errores frecuentes de interpretación). No uses "todas las anteriores" ni "ninguna de las anteriores". Opciones breves (máx. 20 palabras), sin letra ni número al comienzo.
+- "correcta" es el número (1 a 4) de la opción correcta.
+- "explicacion": 1-3 frases que justifican la respuesta citando el dato del artículo.
+- Basate solo en el artículo y en el análisis provisto; no inventes datos. Si un dato no está disponible, elegí otro aspecto del mismo tema.
+- Enunciados de hasta 40 palabras. Escribí en español rioplatense neutro, claro.`;
+
+export async function generarCuestionario({ apiKey, modelo, articulo, analisis, signal }) {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const r = analisis || {};
+  const contexto = {
+    resumen: r.resumen, pico: r.pico, diseno: r.diseno, nivel_cebm: r.nivel_cebm, nivel_jbjs: r.nivel_jbjs,
+    resultados_clave: r.resultados_clave, estadistica: r.estadistica, riesgo_sesgo: r.riesgo_sesgo && { herramienta: r.riesgo_sesgo.herramienta, global: r.riesgo_sesgo.global, dominios: r.riesgo_sesgo.dominios },
+    certeza_grade: r.grade?.certeza_final, limitaciones: r.limitaciones, alertas: r.alertas, aplicabilidad_clinica: r.aplicabilidad_clinica, conclusion: r.conclusion,
+  };
+  const texto = (articulo.texto || '').slice(0, 120000);
+  const armar = (sinFormato) => ({
+    model: modelo || 'claude-opus-5-5',
+    max_tokens: 12000,
+    system: SISTEMA_CUESTIONARIO,
+    output_config: sinFormato ? { effort: 'medium' } : { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA_CUESTIONARIO } },
+    messages: [{ role: 'user', content: `<articulo>\nTítulo: ${articulo.titulo || ''}\n${articulo.autores ? 'Autores: ' + articulo.autores + '\n' : ''}${articulo.revista ? 'Revista: ' + articulo.revista + ' ' + (articulo.anio || '') + '\n' : ''}` +
+      (articulo.resumen ? `\nResumen:\n${articulo.resumen}\n` : '') + (texto ? `\nTexto completo:\n${texto}\n` : '') + '</articulo>\n\n' +
+      `<analisis_critico>\n${JSON.stringify(contexto)}\n</analisis_critico>\n\nArmá el pretest y el postest.` +
+      (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido (sin texto antes ni después) con esta estructura:\n' + JSON.stringify(formaDe(ESQUEMA_CUESTIONARIO)) : '') }],
+  });
+  let sinFormato = false, msg;
+  for (let intento = 0; intento < 2 && !msg; intento++) {
+    try {
+      msg = await client.messages.create(armar(sinFormato), { signal });
+    } catch (e) {
+      if (!sinFormato && e instanceof Anthropic.BadRequestError && /grammar|schema|json_schema|output_config|format/i.test(e.message)) { sinFormato = true; continue; }
+      throw e;
+    }
+  }
+  if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó generar las preguntas.');
+  if (msg.stop_reason === 'max_tokens') throw new Error('La respuesta se cortó por longitud. Probá de nuevo.');
+  const j = normalizar(ESQUEMA_CUESTIONARIO, extraerJSON(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('')));
+  // Validar y mezclar las opciones (los modelos tienden a poner la correcta siempre en el mismo lugar)
+  const mezclar = (q) => {
+    const ops = q.opciones.map((t) => t.replace(/^\s*([A-Da-d1-4][).:-]|\([A-Da-d1-4]\))\s*/, '').trim()).filter(Boolean).slice(0, 4);
+    const ok = Math.min(Math.max(q.correcta, 1), ops.length) - 1;
+    const orden = ops.map((_, i) => i).sort(() => Math.random() - 0.5);
+    return { enunciado: q.enunciado, opciones: orden.map((i) => ops[i]), correcta: orden.indexOf(ok), explicacion: q.explicacion };
+  };
+  const preguntas = j.preguntas.filter((p) => p.pre.opciones.length >= 2 && p.post.opciones.length >= 2).slice(0, 5)
+    .map((p) => ({ tema: p.tema, pre: mezclar(p.pre), post: mezclar(p.post) }));
+  if (!preguntas.length) throw new Error('No se pudieron generar las preguntas. Probá de nuevo.');
+  return { preguntas, modelo: msg.model, fecha: new Date().toISOString() };
+}
+
 export function mensajeError(e) {
   if (e instanceof Anthropic.AuthenticationError) return 'Clave de API inválida. Revisala en Configuración.';
   if (e instanceof Anthropic.PermissionDeniedError) return 'La clave no tiene permiso para usar este modelo.';

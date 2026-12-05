@@ -1,17 +1,17 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205e';
-import { informeMarkdown, dossierMarkdown, resumenFila } from './exportar.js?v=20261205e';
-import * as Biblio from './almacen.js?v=20261205e';
-import * as Acceso from './acceso.js?v=20261205e';
-import { generarPresentacion } from './presentacion.js?v=20261205e';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205e';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205e';
+} from './guias.js?v=20261205f';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto } from './exportar.js?v=20261205f';
+import * as Biblio from './almacen.js?v=20261205f';
+import * as Acceso from './acceso.js?v=20261205f';
+import { generarPresentacion } from './presentacion.js?v=20261205f';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205f';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205f';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
-  analizarConClaude, mensajeError,
-} from './servicios.js?v=20261205e';
+  analizarConClaude, generarCuestionario, mensajeError,
+} from './servicios.js?v=20261205f';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -339,6 +339,7 @@ function aBase64(buf) {
 // ---------------------------------------------------------------------------
 function iniciar(art, fuenteTexto, pdfBase64) {
   if (abortIA) abortIA.abort();
+  if (abortCuest) abortCuest.abort();
   const det = detectarDiseno({ pubTypes: art.pubTypes, mesh: art.mesh, titulo: art.titulo, texto: (art.resumen || '') + '\n' + (art.texto || '') });
   const textoTotal = (art.resumen || '') + '\n' + (art.texto || '');
   E = {
@@ -604,6 +605,7 @@ function renderIA() {
       <div id="ia-prog" class="hidden"><div class="spinner"></div> <span id="ia-prog-txt">Analizando…</span> <button class="btn sm" id="btn-ia-cancel">Cancelar</button></div>`;
     $('#btn-ia')?.addEventListener('click', correrIA);
     $('#btn-ia-cfg')?.addEventListener('click', abrirConfig);
+    renderCuestionario();
     return;
   }
   const r = ia.resultado;
@@ -666,6 +668,78 @@ function renderIA() {
     guardarHistorial();
   });
   $('#btn-ia-otra')?.addEventListener('click', () => { E.ia = null; renderIA(); correrIA(); });
+  renderCuestionario();
+}
+
+// ---------------------------------------------------------------------------
+// Pretest y postest
+// ---------------------------------------------------------------------------
+let abortCuest = null;
+function renderCuestionario() {
+  const el = $('#cuestionario');
+  if (!el || !E) return;
+  const c = E.cuestionario;
+  const intro = '<h2>Pretest y postest</h2>';
+  if (!c?.preguntas?.length) {
+    el.innerHTML = intro + `<p class="sub">5 preguntas de opción múltiple para tomar antes de presentar el artículo y 5 “gemelas” para después, sobre el diseño, el nivel de evidencia, los resultados, los sesgos y la aplicabilidad. Se suman a las diapositivas (pretest al principio, postest al final) con las respuestas en las notas.</p>` +
+      (!E.ia ? '<div class="alert info">Primero hacé el análisis con IA: las preguntas se arman a partir de él.</div>'
+        : !apiKey() ? '<div class="alert info">Requiere la clave de API. <button class="btn sm" id="btn-cuest-cfg">Configurar clave</button></div>'
+        : `<button class="btn pri" id="btn-cuest">Generar pretest y postest</button>
+           <div id="cuest-prog" class="hidden"><div class="spinner"></div> <span id="cuest-prog-txt">Armando las preguntas…</span> <button class="btn sm" id="btn-cuest-cancel">Cancelar</button></div>`);
+    $('#btn-cuest')?.addEventListener('click', correrCuestionario);
+    $('#btn-cuest-cfg')?.addEventListener('click', abrirConfig);
+    return;
+  }
+  const ver = el.dataset.ver === '1';
+  const bloque = (k, titulo) => `<div><h3>${titulo}</h3><ol class="cuest">${c.preguntas.map((p) => {
+    const q = p[k];
+    return `<li><div class="cq">${esc(q.enunciado)}</div><ol class="cop" type="A">${q.opciones.map((o, j) => `<li class="${ver && j === q.correcta ? 'ok' : ''}">${esc(o)}</li>`).join('')}</ol>${ver ? `<div class="sub cexp"><b>${'ABCD'[q.correcta]}.</b> ${esc(q.explicacion)}</div>` : ''}</li>`;
+  }).join('')}</ol></div>`;
+  el.innerHTML = intro + `<div class="row no-print" style="margin-bottom:6px">
+      <label class="row sub" style="gap:6px"><input type="checkbox" id="cuest-ver" ${ver ? 'checked' : ''}> Mostrar respuestas</label>
+    </div>
+    <div class="grid2">${bloque('pre', 'Pretest')}${bloque('post', 'Postest')}</div>
+    <div class="row no-print" style="margin-top:10px">
+      <button class="btn" id="btn-cuest-copiar" type="button">Copiar preguntas</button>
+      <button class="btn" id="btn-cuest-copiar-r" type="button">Copiar con respuestas</button>
+      <button class="btn sm" id="btn-cuest-otra" type="button">Volver a generar</button>
+    </div>
+    <p class="sub">Cada pregunta del postest evalúa el mismo tema que la del pretest con otra redacción, para comparar cuánto se aprendió. Revisá las preguntas antes de usarlas.</p>`;
+  $('#cuest-ver').onchange = (e) => { el.dataset.ver = e.target.checked ? '1' : ''; renderCuestionario(); };
+  const copiar = async (conRespuestas) => {
+    try { await navigator.clipboard.writeText(cuestionarioTexto(c, { conRespuestas })); aviso('Preguntas copiadas al portapapeles.', 'ok'); setTimeout(() => aviso(''), 2500); }
+    catch { aviso('No se pudo copiar al portapapeles.'); }
+  };
+  $('#btn-cuest-copiar').onclick = () => copiar(false);
+  $('#btn-cuest-copiar-r').onclick = () => copiar(true);
+  $('#btn-cuest-otra').onclick = () => { if (confirm('¿Reemplazar estas preguntas por otras nuevas?')) { E.cuestionario = null; renderCuestionario(); correrCuestionario(); } };
+}
+
+async function correrCuestionario() {
+  const key = apiKey();
+  if (!key) return abrirConfig();
+  if (!E?.ia) return;
+  const actual = E;
+  $('#btn-cuest')?.classList.add('hidden');
+  $('#cuest-prog')?.classList.remove('hidden');
+  abortCuest = new AbortController();
+  $('#btn-cuest-cancel').onclick = () => abortCuest?.abort();
+  const t0 = Date.now();
+  const tick = setInterval(() => { const t = $('#cuest-prog-txt'); if (t) t.textContent = `Armando las preguntas… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+  try {
+    const c = await generarCuestionario({ apiKey: key, modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: actual.ia.resultado, signal: abortCuest.signal });
+    if (E !== actual) return;
+    E.cuestionario = c;
+    renderCuestionario();
+    guardarHistorial();
+  } catch (e) {
+    if (E !== actual) return;
+    renderCuestionario();
+    $('#cuestionario').insertAdjacentHTML('beforeend', `<div class="alert danger">${esc(mensajeError(e))}</div>`);
+  } finally {
+    clearInterval(tick);
+    abortCuest = null;
+  }
 }
 
 function nombreModelo() {

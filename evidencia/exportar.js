@@ -1,7 +1,7 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261205e';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205e';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261205f';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205f';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
@@ -93,7 +93,31 @@ export function informeMarkdown(st, { nivelTitulo = 1, instrucciones = false } =
   }
   if (ia?.aplicabilidad_clinica) L.push('', `${h(2)}Aplicabilidad clínica`, ia.aplicabilidad_clinica);
   if (ia?.conclusion) L.push('', `${h(2)}Conclusión`, ia.conclusion);
+  if (st.cuestionario?.preguntas?.length && nivelTitulo === 1) L.push('', `${h(2)}Pretest y postest`, '', cuestionarioTexto(st.cuestionario, { conRespuestas: true, markdown: true }));
   return L.join('\n');
+}
+
+// Pretest y postest como texto (para copiar a un formulario, WhatsApp o imprimir).
+const LETRA = 'ABCD';
+export function cuestionarioTexto(c, { conRespuestas = false, markdown = false, cual = 'ambos' } = {}) {
+  const L = [];
+  const bloque = (k, titulo) => {
+    L.push(markdown ? `**${titulo}**` : titulo.toUpperCase(), '');
+    c.preguntas.forEach((p, i) => {
+      const q = p[k];
+      L.push(`${i + 1}. ${q.enunciado}`);
+      q.opciones.forEach((o, j) => L.push(`   ${LETRA[j]}) ${o}`));
+      L.push('');
+    });
+    if (conRespuestas) {
+      L.push(markdown ? '*Respuestas:*' : 'Respuestas:');
+      c.preguntas.forEach((p, i) => L.push(`${i + 1}. ${LETRA[p[k].correcta]} — ${p[k].explicacion}`));
+      L.push('');
+    }
+  };
+  if (cual !== 'post') bloque('pre', 'Pretest');
+  if (cual !== 'pre') bloque('post', 'Postest');
+  return L.join('\n').trim();
 }
 
 export function dossierMarkdown(estados, tema = '') {

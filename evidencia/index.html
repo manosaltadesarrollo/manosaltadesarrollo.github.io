@@ -88,6 +88,7 @@ select.lc-si{color:var(--ok)}select.lc-no{color:var(--danger)}
 .pasos{padding-left:20px}
 .g-gris{background:var(--gris2);color:var(--muted)}
 .alert ul{margin:4px 0 0;padding-left:20px}
+ol.cuest{padding-left:22px;margin:6px 0}ol.cuest>li{margin-bottom:12px}.cq{font-weight:600}ol.cop{margin:4px 0 0;padding-left:22px}ol.cop li{padding:1px 4px;border-radius:6px}ol.cop li.ok{background:var(--ok2);color:var(--ok);font-weight:700}.cexp{margin-top:4px}
 .grade-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 .grade-grid label{font-size:13px;font-weight:600;color:var(--muted)}
 .grade-res{margin-top:12px;border-radius:10px;padding:12px}
@@ -195,6 +196,7 @@ body:has(#candado) header.top,body:has(#candado) main,body:has(#candado) footer{
     <section class="card" id="nivel"></section>
     <section class="card" id="lectura"></section>
     <section class="card" id="ia"></section>
+    <section class="card" id="cuestionario"></section>
     <section class="card" id="lista"></section>
     <section class="card" id="alertas"></section>
     <section class="card" id="grade"></section>
@@ -207,7 +209,7 @@ body:has(#candado) header.top,body:has(#candado) main,body:has(#candado) footer{
         <button class="btn" id="btn-copiar" type="button">Copiar informe</button>
         <button class="btn" id="btn-imprimir" type="button">Imprimir / guardar PDF</button>
       </div>
-      <p class="sub"><b>Diapositivas:</b> presentación 16:9 para ateneo o journal club (pregunta, diseño, nivel de evidencia, resultados, lectura crítica, sesgos, alertas, conclusión y lecturas recomendadas), editable en PowerPoint, Keynote o Google Slides. Con el análisis con IA queda mucho más completa.<br>
+      <p class="sub"><b>Diapositivas:</b> presentación 16:9 para ateneo o journal club (pregunta, diseño, nivel de evidencia, resultados, lectura crítica, sesgos, alertas, conclusión y lecturas recomendadas; si generaste el pretest y postest, se suman al principio y al final), editable en PowerPoint, Keynote o Google Slides. Con el análisis con IA queda mucho más completa.<br>
       <b>NotebookLM:</b> descarga la lectura crítica en Markdown; subila como fuente en <a href="https://notebooklm.google.com" target="_blank" rel="noopener">NotebookLM</a> junto al PDF del artículo. Para varios artículos de un tema, usá “Dossier para NotebookLM” en Mis lecturas.</p>
     </section>
   </div>
@@ -238,6 +240,6 @@ body:has(#candado) header.top,body:has(#candado) main,body:has(#candado) footer{
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20261205e"></script>
+<script type="module" src="app.js?v=20261205f"></script>
 </body>
 </html>
