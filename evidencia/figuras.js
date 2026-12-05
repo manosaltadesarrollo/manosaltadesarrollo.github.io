@@ -193,6 +193,12 @@ export async function aDataURL(url) {
   } catch { return null; }
 }
 
+// ¿Es una imagen clínica (radiografía, resonancia, tomografía, ecografía, foto quirúrgica)?
+const RE_CLINICA = /radiogra|x-?ray|rx\b|\bmri\b|magnetic resonance|resonancia|t[12]-weighted|\bct\b|computed tomograph|tomogra|ultraso|ecogra|sonogra|fluorosc|radioscop|arthroscop|artroscop|intra-?operat|intraoperat|clinical photo|fotograf|photograph/i;
+export const esImagenClinica = (f) => RE_CLINICA.test(f?.leyenda || '');
+// Primero las imágenes clínicas, después el resto (manteniendo el orden del artículo).
+export const priorizarClinicas = (figs) => [...(figs || [])].sort((a, b) => esImagenClinica(b) - esImagenClinica(a));
+
 // Figura del artículo que corresponde a una figura clave elegida por la IA.
 export function figuraDe(figs, etiqueta) {
   const n = numFigura(etiqueta);

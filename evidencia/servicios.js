@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML } from './figuras.js?v=20261205n';
+import { figurasDeXML, esImagenClinica, priorizarClinicas } from './figuras.js?v=20261205o';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -313,7 +313,8 @@ Reglas:
 - En "alertas" señalá spin, conflictos de interés, desenlaces subrogados, cambios de desenlace, análisis de subgrupos no preespecificados, retractaciones.
 - "consulta_pubmed": una consulta de PubMed (con términos MeSH y [tiab]) para encontrar estudios similares, preferentemente de mayor nivel de evidencia.
 - "lectura_critica": elegí la plantilla de lectura crítica provista que corresponde al diseño del estudio (indicá su clave en "plantilla") y respondé cada una de sus preguntas (estilo CASPe), en el mismo orden y con su número, con "si", "no" o "no_se" y una justificación breve basada en el artículo. "validez" es tu juicio global de validez interna ("comprometida" si falla alguna pregunta de eliminación). "veredicto" es la conclusión de la lectura crítica en 2-4 frases: si el estudio es confiable, qué aporta y si debería cambiar la práctica.
-- "figuras_clave": elegí hasta 4 figuras del artículo que más ayuden a entender el estudio y fijar el concepto (p. ej., radiografías o fotos de la técnica, el diagrama de flujo de participantes, el gráfico del resultado principal). En "etiqueta" poné su número ("Figura 2"); en "que_muestra", qué se ve concretamente (1-2 frases); en "por_que_importa", qué concepto o resultado ayuda a entender o qué hay que mirar en ella (1-2 frases). No incluyas tablas. Si el artículo no tiene figuras o no podés verlas, dejá la lista vacía.
+- "figuras_clave": elegí hasta 5 figuras del artículo que más ayuden a entender el estudio y fijar el concepto. PRIORIZÁ las imágenes clínicas del propio trabajo (radiografías, resonancias, tomografías, ecografías, fotos clínicas o intraoperatorias): ponelas primero y usalas como ejemplos concretos. Después, si suman, el diagrama de flujo o el gráfico del resultado principal. En "etiqueta" poné su número ("Figura 2"); en "que_muestra", qué se ve concretamente, guiando la mirada como en un ateneo (incidencia o secuencia, flechas, letras o líneas de medición, el hallazgo; 1-3 frases); en "por_que_importa", qué concepto del estudio ejemplifica: cómo se mide o clasifica la variable, qué distingue a los grupos o qué resultado ilustra, y cómo se vería en un paciente propio (1-3 frases). No incluyas tablas. Si el artículo no tiene figuras o no podés verlas, dejá la lista vacía.
+- Cuando el artículo tenga imágenes clínicas, en "resumen" y en la interpretación de "resultados_clave" podés referirte a ellas como ejemplo (p. ej., "como se ve en la Figura 3, …").
 - Escribí todo en español, claro y conciso.`;
 
 export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, figuras = [], plantillas = {}, plantillaSugerida = '', onProgreso, signal }) {
@@ -342,13 +343,13 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, f
     else if (usarUrl) content.push({ type: 'document', source: { type: 'url', url: articulo.pdfUrl } });
     // Sin el PDF, se adjuntan las figuras como imágenes (con su leyenda) para que la IA las vea.
     const conImagenes = !pdfBase64 && !usarUrl && !sinImagenes;
-    if (conImagenes) figuras.filter((f) => f.src).slice(0, 8).forEach((f) => {
+    if (conImagenes) priorizarClinicas(figuras.filter((f) => f.src)).slice(0, 8).forEach((f) => {
       const m = /^data:(image\/(?:jpeg|png|gif|webp));base64,(.*)$/.exec(f.src);
       const source = m ? { type: 'base64', media_type: m[1], data: m[2] } : /^https:/.test(f.src) ? { type: 'url', url: f.src } : null;
       if (!source) return;
       content.push({ type: 'text', text: `${f.etiqueta}${f.leyenda ? ': ' + f.leyenda : ''}` }, { type: 'image', source });
     });
-    const listaFiguras = figuras.length ? `\n<figuras_del_articulo>\n${figuras.map((f) => `- ${f.etiqueta}${f.leyenda ? ': ' + f.leyenda.slice(0, 300) : ''}`).join('\n')}\n</figuras_del_articulo>\n` : '';
+    const listaFiguras = figuras.length ? `\n<figuras_del_articulo>\n${figuras.map((f) => `- ${f.etiqueta}${esImagenClinica(f) ? ' [imagen clínica]' : ''}${f.leyenda ? ': ' + f.leyenda.slice(0, 300) : ''}`).join('\n')}\n</figuras_del_articulo>\n` : '';
     content.push({ type: 'text', text: `${alcance}\n\n<metadatos>\n${meta}\n</metadatos>\n` +
       (articulo.resumen ? `\n<resumen>\n${articulo.resumen}\n</resumen>\n` : '') +
       (!pdfBase64 && !usarUrl && articulo.texto ? `\n<texto_completo>\n${articulo.texto}\n</texto_completo>\n` : '') +

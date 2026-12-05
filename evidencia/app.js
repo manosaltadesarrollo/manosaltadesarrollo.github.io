@@ -1,18 +1,18 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205n';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205n';
-import * as Biblio from './almacen.js?v=20261205n';
-import * as Acceso from './acceso.js?v=20261205n';
-import { generarPresentacion } from './presentacion.js?v=20261205n';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205n';
-import { figurasDePDF, aDataURL, figuraDe } from './figuras.js?v=20261205n';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205n';
+} from './guias.js?v=20261205o';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205o';
+import * as Biblio from './almacen.js?v=20261205o';
+import * as Acceso from './acceso.js?v=20261205o';
+import { generarPresentacion } from './presentacion.js?v=20261205o';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205o';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261205o';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205o';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261205n';
+} from './servicios.js?v=20261205o';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -496,7 +496,7 @@ function figurasHTML() {
   const fs = figurasVisibles();
   if (!fs.length) return '';
   return `<details class="figuras"><summary>Figuras del artículo (${fs.length})</summary>
-    <div class="fig-grid">${fs.map((f) => `<button type="button" class="fig-mini" data-fig="${esc(f.id)}" title="Ampliar"><img src="${esc(f.src)}" alt="${esc(f.etiqueta)}" loading="lazy"><span>${esc(f.etiqueta)}</span></button>`).join('')}</div>
+    <div class="fig-grid">${fs.map((f) => `<button type="button" class="fig-mini" data-fig="${esc(f.id)}" title="Ampliar"><img src="${esc(f.src)}" alt="${esc(f.etiqueta)}" loading="lazy"><span>${esc(f.etiqueta)}${esImagenClinica(f) ? ' · 🩻' : ''}</span></button>`).join('')}</div>
     <p class="sub" style="margin:6px 0 0">Tocá una figura para ampliarla. Las figuras clave, explicadas, aparecen en el análisis con IA y en la presentación.</p></details>`;
 }
 // Ventana para ver una figura en grande.
