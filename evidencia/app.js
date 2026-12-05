@@ -2,6 +2,8 @@ import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
 } from './guias.js';
+import { informeMarkdown, dossierMarkdown } from './exportar.js';
+import { generarPresentacion } from './presentacion.js';
 import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js';
 import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js';
 import {
@@ -827,37 +829,22 @@ function renderSimilares() {
 // ---------------------------------------------------------------------------
 // Informe, historial y configuración
 // ---------------------------------------------------------------------------
-function informeTexto() {
-  const a = E.articulo, nv = niveles(E.disenoId, E.pregunta), g = GUIAS[E.guia];
-  const L = [];
-  L.push(`# Lectura crítica: ${a.titulo}`);
-  if (a.autores) L.push(a.autores);
-  L.push([a.revista, a.anio, a.doi && 'doi:' + a.doi, a.pmid && 'PMID ' + a.pmid].filter(Boolean).join(' · '));
-  L.push('', `## Nivel de evidencia`, `- Diseño: ${DISENOS[E.disenoId].nombre}`, `- Pregunta: ${PREGUNTAS[E.pregunta]}`, `- Oxford CEBM 2011: ${nv.cebm}`, `- JBJS (${nv.jbjsTipo}): ${nv.jbjs}`);
-  const pl = PLANTILLAS[E.lc.clave], sx = sintesis(E.lc.clave, E.lc.resp);
-  L.push('', `## Lectura crítica (${pl.nombre}) — validez interna: ${sx.validez}`);
-  let bq = '';
-  pl.preguntas.forEach((p, i) => {
-    if (p.bloque !== bq) { bq = p.bloque; L.push(`### ${p.bloque}. ${BLOQUES[p.bloque]}`); }
-    const r = E.lc.resp[i];
-    L.push(`${i + 1}. ${p.texto} **${RESP[r.resp]}**${r.fuente === 'ia' && r.evidencia ? ' — ' + r.evidencia : ''}`);
-  });
-  const lcIA = E.ia?.resultado?.lectura_critica;
-  if (lcIA) L.push('', `**Veredicto:** ${lcIA.veredicto}`);
-  if (E.lc.conclusion) L.push('', `**Mi conclusión:** ${E.lc.conclusion}`);
-  L.push('', `## ${g.nombre} — ${puntaje(E.lista) ?? '—'} % reportado`);
-  E.lista.forEach((x) => L.push(`- [${ESTADOS[x.estado]}] ${x.item}`));
-  if (E.ia) {
-    const r = E.ia.resultado;
-    L.push('', '## Análisis con IA', `**Conclusión:** ${r.conclusion}`, '', r.resumen, '',
-      `- CEBM: ${r.nivel_cebm.nivel} — ${r.nivel_cebm.justificacion}`, `- JBJS: ${r.nivel_jbjs.nivel} (${r.nivel_jbjs.tipo}) — ${r.nivel_jbjs.justificacion}`,
-      `- Riesgo de sesgo (${r.riesgo_sesgo.herramienta}): ${r.riesgo_sesgo.global}`, `- Certeza GRADE: ${r.grade.certeza_final}`, '', '### Resultados clave');
-    r.resultados_clave.forEach((x) => L.push(`- ${x.desenlace}: ${x.resultado}. ${x.interpretacion}`));
-    L.push('', '### Limitaciones'); r.limitaciones.forEach((x) => L.push('- ' + x));
-    L.push('', '### Aplicabilidad clínica', r.aplicabilidad_clinica);
-  }
-  return L.join('\n');
-}
+function informeTexto() { return informeMarkdown(E); }
+
+$('#btn-diapos').onclick = async (ev) => {
+  const b = ev.currentTarget;
+  b.disabled = true;
+  const txt = b.textContent;
+  b.textContent = 'Armando diapositivas…';
+  try {
+    const items = (E.similares?.items || []).slice();
+    // Para seguir leyendo: priorizar los de mayor nivel de evidencia
+    items.sort((x, y) => (ORDEN_NIVEL[x.disenoId] ?? 99) - (ORDEN_NIVEL[y.disenoId] ?? 99) || x.rank - y.rank);
+    await generarPresentacion(E, { similares: items });
+  } catch (e) { aviso('No se pudo generar la presentación: ' + (e.message || e)); }
+  finally { b.disabled = false; b.textContent = txt; }
+};
+$('#btn-notebook').onclick = () => descargar('lectura-critica-' + nombreArchivo(E.articulo.titulo) + '.md', informeMarkdown(E, { instrucciones: true }), 'text/markdown');
 
 $('#btn-imprimir').onclick = () => window.print();
 $('#btn-copiar').onclick = async () => {
@@ -898,7 +885,14 @@ $('#btn-hist').onclick = () => {
     render();
     cargarSimilares();
   });
+  $('#hist-dossier').disabled = !h.length;
   $('#dlg-hist').showModal();
+};
+$('#hist-dossier').onclick = () => {
+  const h = historial();
+  if (!h.length) return;
+  const tema = (prompt('Tema del dossier (opcional), p. ej.: "Impactación cubital"', '') || '').trim();
+  descargar('dossier-' + (nombreArchivo(tema) || 'evidencia') + '.md', dossierMarkdown(h, tema), 'text/markdown');
 };
 
 function abrirConfig() {

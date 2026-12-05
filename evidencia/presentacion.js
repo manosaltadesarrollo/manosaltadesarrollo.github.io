@@ -1,0 +1,338 @@
+// Genera una presentación PowerPoint (.pptx) con la lectura crítica de un
+// artículo, lista para un ateneo o journal club. Usa PptxGenJS (vendor/).
+import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js';
+
+const C = { pri: '694997', pri2: 'F0EBF6', acc: 'DA5D30', ink: '1F1A2B', muted: '6B6478', line: 'E6E1EE', bg: 'FFFFFF', ok: '067647', ok2: 'E7F6EC', warn: '93370D', warn2: 'FFF4E5', danger: 'B42318', danger2: 'FDECEA', gris2: 'F1F0F4' };
+const NIVEL_COLOR = { 1: '067647', 2: '3B8A3E', 3: 'B7791F', 4: 'C4532A', 5: 'B42318', I: '067647', II: '3B8A3E', III: 'B7791F', IV: 'C4532A', V: 'B42318' };
+const RESP = { si: ['Sí', C.ok, C.ok2], no: ['No', C.danger, C.danger2], no_se: ['No sé', C.muted, C.gris2] };
+const JUICIO = { bajo: ['Bajo', C.ok, C.ok2], algunas_preocupaciones: ['Algunas preocupaciones', C.warn, C.warn2], alto: ['Alto', C.danger, C.danger2], critico: ['Crítico', C.danger, C.danger2], no_determinable: ['No determinable', C.muted, C.gris2] };
+const CERT = { alta: ['Alta', '⊕⊕⊕⊕', C.ok], moderada: ['Moderada', '⊕⊕⊕◯', '3B8A3E'], baja: ['Baja', '⊕⊕◯◯', C.warn], muy_baja: ['Muy baja', '⊕◯◯◯', C.danger] };
+const FONT = 'Calibri';
+
+const corto = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : s; };
+
+let cargaLib = null;
+function cargarLib() {
+  if (window.PptxGenJS) return Promise.resolve(window.PptxGenJS);
+  cargaLib ||= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = new URL('./vendor/pptxgen.bundle.js', import.meta.url).href;
+    s.onload = () => res(window.PptxGenJS);
+    s.onerror = () => rej(new Error('No se pudo cargar el generador de presentaciones.'));
+    document.head.appendChild(s);
+  });
+  return cargaLib;
+}
+
+// Extrae una sección del resumen estructurado (p. ej., "Results")
+function seccionResumen(resumen, nombres, siguientes) {
+  const n = norm(resumen);
+  const i = n.search(new RegExp('\\b(' + nombres + ')\\b[:.\\s]'));
+  if (i < 0) return '';
+  const resto = n.slice(i + 8);
+  const j = resto.search(new RegExp('\\b(' + siguientes + ')\\b[:.\\s]'));
+  return resumen.slice(i, j >= 0 ? i + 8 + j : i + 900).replace(/^\S+[:.]?\s*/, '').trim();
+}
+
+export async function generarPresentacion(E, { similares = [] } = {}) {
+  const PptxGenJS = await cargarLib();
+  const pptx = new PptxGenJS();
+  pptx.layout = 'LAYOUT_WIDE'; // 13,33 × 7,5 in
+  pptx.title = 'Lectura crítica: ' + (E.articulo.titulo || '');
+  pptx.subject = 'Lectura crítica de artículo científico';
+  pptx.theme = { headFontFace: FONT, bodyFontFace: FONT };
+
+  const a = E.articulo;
+  const ia = E.ia?.resultado || null;
+  const nv = niveles(E.disenoId, E.pregunta);
+  const d = DISENOS[E.disenoId];
+  const pl = PLANTILLAS[E.lc.clave];
+  const sx = sintesis(E.lc.clave, E.lc.resp);
+  const lcIA = ia?.lectura_critica || null;
+  const coincide = E.ia?.lcClave === E.lc.clave;
+  const cita = corto([a.autores && a.autores.split(/[,;]/)[0] + ' et al.', a.revista, a.anio].filter(Boolean).join(' · '), 90);
+  let num = 0;
+
+  pptx.defineSlideMaster({
+    title: 'BASE',
+    background: { color: C.bg },
+    objects: [
+      { rect: { x: 0, y: 0, w: 13.33, h: 0.12, fill: { color: C.acc } } },
+      { rect: { x: 0, y: 7.1, w: 13.33, h: 0.4, fill: { color: C.pri2 } } },
+    ],
+  });
+
+  const nueva = (titulo, etiqueta) => {
+    const s = pptx.addSlide({ masterName: 'BASE' });
+    num++;
+    if (etiqueta) s.addText(etiqueta.toUpperCase(), { x: 0.6, y: 0.32, w: 9, h: 0.3, fontSize: 12, bold: true, color: C.acc, charSpacing: 2, fontFace: FONT });
+    s.addText(titulo, { x: 0.6, y: 0.6, w: 12.1, h: 0.8, fontSize: 30, bold: true, color: C.pri, fontFace: FONT, valign: 'top' });
+    s.addText(cita, { x: 0.6, y: 7.12, w: 10, h: 0.35, fontSize: 11, color: C.muted, fontFace: FONT, valign: 'middle' });
+    s.addText(String(num), { x: 12.2, y: 7.12, w: 0.6, h: 0.35, fontSize: 11, color: C.muted, align: 'right', fontFace: FONT, valign: 'middle' });
+    return s;
+  };
+  const vineta = (items, op = {}) => items.filter(Boolean).map((t, i, arr) => ({ text: t, options: { bullet: { indent: 18 }, breakLine: i < arr.length - 1, paraSpaceAfter: 6, ...op } }));
+  const caja = (s, x, y, w, h, fill, line) => s.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x, y, w, h, fill: { color: fill }, line: { color: line || fill, width: 1 }, rectRadius: 0.08 });
+
+  // 1. Portada -----------------------------------------------------------------
+  {
+    const s = pptx.addSlide();
+    num++;
+    s.background = { color: C.pri };
+    s.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 0, w: 0.25, h: 7.5, fill: { color: C.acc } });
+    s.addText('LECTURA CRÍTICA', { x: 0.9, y: 0.8, w: 11, h: 0.4, fontSize: 16, bold: true, color: 'F3C9B8', charSpacing: 4, fontFace: FONT });
+    const t = a.titulo || 'Artículo';
+    s.addText(t, { x: 0.9, y: 1.35, w: 11.6, h: 2.9, fontSize: t.length > 150 ? 28 : t.length > 90 ? 32 : 38, bold: true, color: 'FFFFFF', fontFace: FONT, valign: 'top' });
+    s.addText([
+      { text: corto(a.autores, 160), options: { breakLine: true } },
+      { text: [a.revista, a.anio].filter(Boolean).join(' · '), options: { italic: true, breakLine: true } },
+      { text: a.doi ? 'doi: ' + a.doi : a.pmid ? 'PMID ' + a.pmid : '' },
+    ], { x: 0.9, y: 4.4, w: 11.6, h: 1.2, fontSize: 16, color: 'E9E2F3', fontFace: FONT, valign: 'top' });
+    const chip = (x, txt, col) => {
+      s.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x, y: 6.05, w: 2.9, h: 0.6, fill: { color: col }, rectRadius: 0.1, line: { color: col } });
+      s.addText(txt, { x, y: 6.05, w: 2.9, h: 0.6, fontSize: 15, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT });
+    };
+    chip(0.9, d.nombre.length > 24 ? corto(d.nombre.split(/[/(]/)[0], 24) : d.nombre, '4A3370');
+    if (nv.cebm && !['—', '-'].includes(nv.cebm)) chip(3.95, 'Oxford CEBM ' + nv.cebm, NIVEL_COLOR[nv.cebm] || '8A8494');
+    if (nv.jbjs && nv.jbjs !== '—') chip(7.0, 'JBJS ' + nv.jbjs, NIVEL_COLOR[String(nv.jbjs).replace(/[^IV].*/, '')] || '8A8494');
+    s.addText(new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }), { x: 10.2, y: 6.95, w: 2.8, h: 0.35, fontSize: 12, color: 'D9CFE8', align: 'right', fontFace: FONT });
+  }
+
+  // 2. Pregunta -----------------------------------------------------------------
+  {
+    const s = nueva('La pregunta del estudio', 'Contexto');
+    if (ia?.pico) {
+      const filas = [['Población', ia.pico.poblacion], ['Intervención / exposición', ia.pico.intervencion_exposicion], ['Comparador', ia.pico.comparador], ['Desenlaces', ia.pico.desenlaces]];
+      filas.forEach(([k, v], i) => {
+        const y = 1.65 + i * 1.3;
+        caja(s, 0.6, y, 0.95, 1.1, [C.pri, C.acc, '4A3370', 'B7791F'][i]);
+        s.addText('PICO'[i], { x: 0.6, y, w: 0.95, h: 1.1, fontSize: 36, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT });
+        s.addText([{ text: k, options: { bold: true, color: C.pri, breakLine: true, fontSize: 15 } }, { text: corto(v, 230), options: { fontSize: 16, color: C.ink } }], { x: 1.75, y, w: 11, h: 1.1, valign: 'middle', fontFace: FONT });
+      });
+    } else {
+      const obj = (a.resumen || a.resumenAprox || '').split(/(?<=\.)\s+/).find((x) => /\b(aim|objective|purpose|we (sought|investigated|evaluated|compared)|this study|objetivo|proposito)\b/i.test(x));
+      s.addText([
+        { text: 'Tipo de pregunta: ', options: { bold: true, color: C.pri } }, { text: PREGUNTAS[E.pregunta], options: { breakLine: true } },
+        { text: ' ', options: { breakLine: true } },
+        { text: obj ? corto(obj, 420) : 'Completar la pregunta PICO del estudio (población, intervención, comparador, desenlaces).', options: { italic: !!obj } },
+      ], { x: 0.6, y: 1.7, w: 12.1, h: 4.6, fontSize: 22, color: C.ink, valign: 'top', fontFace: FONT });
+    }
+    if (ia?.resumen) s.addNotes(ia.resumen);
+  }
+
+  // 3. Diseño y métodos -----------------------------------------------------------
+  {
+    const s = nueva('Diseño y métodos', 'Cómo se hizo');
+    const dat = E.datos || {};
+    const fichas = [
+      ['Diseño', d.nombre],
+      ['Pregunta', PREGUNTAS[E.pregunta]],
+      dat.n && ['Muestra (aprox.)', `${dat.n} ${dat.nUnidad === 'n' ? '' : dat.nUnidad}`],
+      dat.seguimiento && ['Seguimiento', dat.seguimiento],
+      dat.registro && ['Registro', dat.registro],
+      dat.nivelDeclarado && ['Nivel declarado por los autores', ({ 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V' }[dat.nivelDeclarado] || dat.nivelDeclarado) + (dat.nivelDeclaradoTipo ? ' · ' + dat.nivelDeclaradoTipo : '')],
+      ['Guía de reporte', GUIAS[E.guia]?.nombre],
+    ].filter(Boolean);
+    fichas.forEach(([k, v], i) => {
+      const col = i % 2, fil = Math.floor(i / 2);
+      const x = 0.6 + col * 6.15, y = 1.65 + fil * 1.2;
+      caja(s, x, y, 5.95, 1.0, C.gris2);
+      s.addText([{ text: k.toUpperCase(), options: { fontSize: 11, bold: true, color: C.muted, breakLine: true, charSpacing: 1 } }, { text: corto(v, 80), options: { fontSize: 18, bold: true, color: C.ink } }],
+        { x: x + 0.2, y, w: 5.6, h: 1.0, valign: 'middle', fontFace: FONT });
+    });
+    if (ia?.estadistica) s.addNotes('Análisis estadístico: ' + ia.estadistica);
+  }
+
+  // 4. Nivel de evidencia ---------------------------------------------------------
+  {
+    const s = nueva('Nivel de evidencia', 'Clasificación');
+    const bloque = (x, sistema, val, desc, just) => {
+      const color = NIVEL_COLOR[String(val).replace(/[^IV1-5].*/, '')] || '8A8494';
+      caja(s, x, 1.7, 1.9, 1.9, color);
+      s.addText(String(val).split(/\s/)[0], { x, y: 1.7, w: 1.9, h: 1.9, fontSize: 60, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT });
+      s.addText([{ text: sistema, options: { bold: true, fontSize: 20, color: C.ink, breakLine: true } }, { text: desc || '', options: { fontSize: 14, color: C.muted, breakLine: !!just } }, ...(just ? [{ text: corto(just, 220), options: { fontSize: 13, color: C.ink, italic: true } }] : [])],
+        { x: x + 2.1, y: 1.6, w: 3.9, h: 2.2, valign: 'middle', fontFace: FONT });
+    };
+    const cebm = ia?.nivel_cebm?.nivel || nv.cebm, jbjs = ia?.nivel_jbjs?.nivel || nv.jbjs;
+    bloque(0.6, 'Oxford CEBM 2011', cebm, CEBM_TEXTO[String(cebm).charAt(0)] || 'No aplica', ia?.nivel_cebm?.justificacion);
+    bloque(6.9, 'JBJS · ' + (ia?.nivel_jbjs?.tipo || nv.jbjsTipo), jbjs, JBJS_TEXTO[String(jbjs).replace(/[^IV].*/, '')] || 'Sin nivel clínico', ia?.nivel_jbjs?.justificacion);
+    // GRADE
+    const g = ia?.grade?.certeza_final && ia.grade.certeza_final !== 'no_aplica' ? ia.grade.certeza_final : null;
+    const gl = g ? CERT[g] : null;
+    caja(s, 0.6, 4.2, 12.1, 1.35, gl ? 'FFFFFF' : C.gris2, gl ? gl[2] : C.line);
+    s.addText(gl ? [
+      { text: 'Certeza de la evidencia (GRADE): ', options: { bold: true, color: C.ink } },
+      { text: `${gl[0]}  ${gl[1]}`, options: { bold: true, color: gl[2] } },
+    ] : [{ text: 'Certeza GRADE de partida por diseño: ', options: { bold: true } }, { text: d.grade ? CERT[d.grade][0] + '  ' + CERT[d.grade][1] : 'no aplica', options: { bold: true, color: C.pri } }],
+    { x: 0.85, y: 4.2, w: 11.6, h: 1.35, fontSize: 22, valign: 'middle', fontFace: FONT });
+    if (nv.nota) s.addText(corto(nv.nota, 260), { x: 0.6, y: 5.75, w: 12.1, h: 1.1, fontSize: 14, color: C.muted, italic: true, fontFace: FONT, valign: 'top' });
+    if (ia?.grade?.factores?.length) s.addNotes('GRADE: ' + ia.grade.factores.map((f) => `${f.factor} (${f.efecto.replace('_', ' ')}): ${f.justificacion}`).join(' | '));
+  }
+
+  // 5. Resultados -------------------------------------------------------------------
+  {
+    const s = nueva('Resultados principales', 'Qué encontraron');
+    if (ia?.resultados_clave?.length) {
+      const filas = [[
+        { text: 'Desenlace', options: { bold: true, color: 'FFFFFF', fill: { color: C.pri } } },
+        { text: 'Resultado', options: { bold: true, color: 'FFFFFF', fill: { color: C.pri } } },
+        { text: 'Interpretación', options: { bold: true, color: 'FFFFFF', fill: { color: C.pri } } },
+      ], ...ia.resultados_clave.slice(0, 6).map((r, i) => [r.desenlace, r.resultado, r.interpretacion].map((t) => ({ text: corto(t, 170), options: { fill: { color: i % 2 ? 'FFFFFF' : C.gris2 } } })))];
+      const largo = ia.resultados_clave.slice(0, 6).reduce((n, r) => n + (r.resultado + r.interpretacion).length, 0);
+      s.addTable(filas, { x: 0.6, y: 1.6, w: 12.1, colW: [2.9, 4.3, 4.9], fontSize: largo > 900 ? 12 : 14, fontFace: FONT, color: C.ink, border: { type: 'solid', color: C.line, pt: 1 }, valign: 'middle', margin: 0.08 });
+    } else {
+      const res = seccionResumen(a.resumen || a.resumenAprox || '', 'results?|resultados|findings', 'conclusions?|conclusiones|level of evidence|discussion|interpretation');
+      s.addText(res ? corto(res, 900) : 'Agregar los resultados principales (magnitud del efecto con IC 95 %).', { x: 0.6, y: 1.7, w: 12.1, h: 5.1, fontSize: res.length > 600 ? 16 : 19, color: C.ink, valign: 'top', fontFace: FONT });
+      if (res) s.addNotes('Texto tomado de la sección de resultados del resumen.');
+    }
+  }
+
+  // 6-7. Lectura crítica --------------------------------------------------------------
+  const tablaPreguntas = (s, idx, y0) => {
+    const filas = idx.map((i) => {
+      const p = pl.preguntas[i], r = E.lc.resp[i], [txt, col, fondo] = RESP[r.resp];
+      const just = r.fuente === 'ia' || r.fuente === 'usuario' ? r.evidencia : '';
+      return [
+        { text: [{ text: `${i + 1}. ${p.texto}`, options: { bold: true, breakLine: !!just } }, ...(just ? [{ text: corto(just, 150), options: { fontSize: 11, color: C.muted } }] : [])], options: { fill: { color: 'FFFFFF' } } },
+        { text: txt, options: { bold: true, color: col, fill: { color: fondo }, align: 'center' } },
+      ];
+    });
+    const conJust = filas.some((f) => f[0].text.length > 1);
+    s.addTable(filas, { x: 0.6, y: y0, w: 12.1, colW: [10.4, 1.7], fontSize: idx.length > 6 || conJust ? 13 : 15, fontFace: FONT, color: C.ink, border: { type: 'solid', color: C.line, pt: 1 }, valign: 'middle', margin: 0.07 });
+  };
+  {
+    const s = nueva(BLOQUES.A, 'Lectura crítica · ' + pl.nombre);
+    const idxA = pl.preguntas.map((p, i) => (p.bloque === 'A' ? i : -1)).filter((i) => i >= 0);
+    tablaPreguntas(s, idxA, 1.55);
+    const colorV = { alta: C.ok, moderada: '3B8A3E', baja: C.warn, muy_baja: C.danger, gris: C.muted }[sx.clase];
+    s.addText([{ text: 'Validez interna: ', options: { bold: true, color: C.ink } }, { text: sx.validez, options: { bold: true, color: colorV } },
+      { text: `   (${sx.si} de ${sx.total} criterios cumplidos)`, options: { color: C.muted, fontSize: 14 } }],
+    { x: 0.6, y: 6.45, w: 12.1, h: 0.55, fontSize: 20, fontFace: FONT, valign: 'middle' });
+  }
+  {
+    const idxBC = pl.preguntas.map((p, i) => (p.bloque !== 'A' ? i : -1)).filter((i) => i >= 0);
+    if (idxBC.length) {
+      const s = nueva(BLOQUES.B.replace('?', '') + ' y ' + BLOQUES.C.charAt(1).toLowerCase() + BLOQUES.C.slice(2), 'Lectura crítica · ' + pl.nombre);
+      tablaPreguntas(s, idxBC, 1.55);
+    }
+  }
+
+  // 8. Riesgo de sesgo (IA) --------------------------------------------------------------
+  if (ia?.riesgo_sesgo?.dominios?.length) {
+    const rs = ia.riesgo_sesgo;
+    const s = nueva('Riesgo de sesgo · ' + corto(rs.herramienta, 40), 'Calidad metodológica');
+    const filas = rs.dominios.slice(0, 8).map((dm) => {
+      const [t, col, fondo] = JUICIO[dm.juicio] || JUICIO.no_determinable;
+      return [{ text: [{ text: dm.dominio, options: { bold: true, breakLine: true } }, { text: corto(dm.justificacion, 160), options: { fontSize: 11, color: C.muted } }] }, { text: t, options: { bold: true, color: col, fill: { color: fondo }, align: 'center' } }];
+    });
+    s.addTable(filas, { x: 0.6, y: 1.55, w: 12.1, colW: [9.6, 2.5], fontSize: 13, fontFace: FONT, color: C.ink, border: { type: 'solid', color: C.line, pt: 1 }, valign: 'middle', margin: 0.07 });
+    const [t, col] = JUICIO[rs.global] || JUICIO.no_determinable;
+    s.addText([{ text: 'Riesgo global: ', options: { bold: true } }, { text: t, options: { bold: true, color: col } }], { x: 0.6, y: 6.45, w: 12.1, h: 0.55, fontSize: 20, fontFace: FONT });
+  }
+
+  // 9. Fortalezas y limitaciones ---------------------------------------------------------
+  {
+    const fort = ia?.fortalezas?.length ? ia.fortalezas : pl.preguntas.map((p, i) => (E.lc.resp[i].resp === 'si' && p.bloque === 'A' ? p.texto.replace(/^¿|\?$/g, '') : null)).filter(Boolean);
+    const lim = ia?.limitaciones?.length ? ia.limitaciones : sx.debiles.map((x) => x.replace(/^¿|\?$/g, '') + ': no');
+    if (fort.length || lim.length) {
+      const s = nueva('Fortalezas y limitaciones', 'Balance');
+      [[fort, 'Fortalezas', C.ok, C.ok2, 0.6], [lim, 'Limitaciones', C.danger, C.danger2, 6.75]].forEach(([arr, tit, col, fondo, x]) => {
+        caja(s, x, 1.6, 5.95, 0.6, fondo);
+        s.addText(tit, { x: x + 0.2, y: 1.6, w: 5.6, h: 0.6, fontSize: 20, bold: true, color: col, valign: 'middle', fontFace: FONT });
+        const items = arr.slice(0, 6).map((t) => corto(t, 140));
+        const total = items.join('').length;
+        s.addText(items.length ? vineta(items) : 'Sin datos', { x, y: 2.35, w: 5.95, h: 4.55, fontSize: total > 600 ? 13 : total > 380 ? 15 : 17, color: C.ink, valign: 'top', fontFace: FONT });
+      });
+    }
+  }
+
+  // 10. Señales de alerta ----------------------------------------------------------------
+  {
+    const loc = (a.texto || a.resumen || a.resumenAprox) ? alertas({ disenoId: E.disenoId, texto: (a.resumen || a.resumenAprox || '') + '\n' + (a.texto || ''), datos: E.datos || {}, pubTypes: a.pubTypes }) : [];
+    const lista = [...(ia?.alertas || []).map((t) => ['warn', t]), ...loc.filter(([tipo]) => tipo !== 'info' || !ia)];
+    if (lista.length) {
+      const s = nueva('Señales de alerta', 'Para tener en cuenta');
+      const items = lista.slice(0, 7);
+      const fs = items.reduce((n, [, t]) => n + t.length, 0) > 750 ? 13 : 16;
+      let y = 1.6;
+      const alto = Math.min(0.85, 5.3 / items.length);
+      items.forEach(([tipo, t]) => {
+        const [col, fondo] = tipo === 'danger' ? [C.danger, C.danger2] : tipo === 'warn' ? [C.warn, C.warn2] : [C.pri, C.pri2];
+        caja(s, 0.6, y, 12.1, alto - 0.1, fondo);
+        s.addText([{ text: '⚠  ', options: { color: col, bold: true } }, { text: corto(t, 230), options: { color: C.ink } }], { x: 0.8, y, w: 11.8, h: alto - 0.1, fontSize: fs, valign: 'middle', fontFace: FONT });
+        y += alto;
+      });
+    }
+  }
+
+  // 11. Calidad del reporte ----------------------------------------------------------------
+  if (E.lista?.length && (a.texto || a.resumen || a.resumenAprox)) {
+    const g = GUIAS[E.guia];
+    const ap = E.lista.filter((x) => x.estado !== 'no_aplica');
+    const pct = ap.length ? Math.round(ap.reduce((n, x) => n + (x.estado === 'cumple' ? 1 : x.estado === 'parcial' ? 0.5 : 0), 0) / ap.length * 100) : 0;
+    const faltan = E.lista.filter((x) => ['no_cumple', 'no_determinable'].includes(x.estado)).map((x) => x.item);
+    const s = nueva('Calidad del reporte · ' + g.nombre, 'Guía de reporte');
+    s.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 1.75, w: 9.6, h: 0.45, fill: { color: C.gris2 }, line: { color: C.gris2 }, rectRadius: 0.2 });
+    if (pct > 0) s.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 1.75, w: Math.max(0.3, 9.6 * pct / 100), h: 0.45, fill: { color: pct >= 75 ? C.ok : pct >= 50 ? 'B7791F' : C.danger }, line: { color: 'FFFFFF', width: 0 }, rectRadius: 0.2 });
+    s.addText(`${pct} %`, { x: 10.4, y: 1.55, w: 2.3, h: 0.85, fontSize: 36, bold: true, color: C.pri, fontFace: FONT });
+    s.addText('de los ítems clave reportados', { x: 0.6, y: 2.3, w: 9, h: 0.4, fontSize: 14, color: C.muted, fontFace: FONT });
+    if (faltan.length) {
+      s.addText('No reportado o no encontrado:', { x: 0.6, y: 2.95, w: 12, h: 0.45, fontSize: 18, bold: true, color: C.ink, fontFace: FONT });
+      s.addText(vineta(faltan.slice(0, 8).map((t) => corto(t, 110))), { x: 0.6, y: 3.45, w: 12.1, h: 3.4, fontSize: faltan.length > 5 ? 14 : 16, color: C.ink, valign: 'top', fontFace: FONT });
+    }
+    s.addNotes('Ítems clave seleccionados y abreviados de ' + g.nombre + '. Consultar la lista oficial completa en la red EQUATOR.');
+  }
+
+  // 12. Conclusión ---------------------------------------------------------------------------
+  {
+    const s = nueva('Conclusión', '¿Cambia mi práctica?');
+    const partes = [];
+    const veredicto = (coincide || lcIA) ? lcIA?.veredicto : '';
+    const principal = veredicto || ia?.conclusion || E.lc.conclusion || `Validez interna ${sx.validez.toLowerCase()} (${sx.si} de ${sx.total} criterios). Completar la conclusión de la lectura crítica.`;
+    caja(s, 0.6, 1.6, 12.1, 2.35, C.pri2, C.pri);
+    s.addShape(pptx.shapes.RECTANGLE, { x: 0.6, y: 1.6, w: 0.12, h: 2.35, fill: { color: C.pri }, line: { color: C.pri } });
+    s.addText(corto(principal, 420), { x: 0.95, y: 1.65, w: 11.6, h: 2.25, fontSize: principal.length > 300 ? 18 : 22, bold: true, color: C.ink, valign: 'middle', fontFace: FONT });
+    if (lcIA?.importancia_resultados) partes.push(['Importancia de los resultados', lcIA.importancia_resultados]);
+    if (ia?.aplicabilidad_clinica || lcIA?.aplicabilidad) partes.push(['Aplicabilidad', ia?.aplicabilidad_clinica || lcIA.aplicabilidad]);
+    if (E.lc.conclusion && E.lc.conclusion !== principal) partes.push(['Mi conclusión', E.lc.conclusion]);
+    let y = 4.15;
+    const h = partes.length ? Math.min(1.45, 2.8 / partes.length) : 0;
+    partes.forEach(([k, v]) => {
+      s.addText([{ text: k + ': ', options: { bold: true, color: C.pri } }, { text: corto(v, 300), options: { color: C.ink } }], { x: 0.6, y, w: 12.1, h, fontSize: 15, valign: 'top', fontFace: FONT });
+      y += h;
+    });
+  }
+
+  // 13. Para seguir leyendo ------------------------------------------------------------------
+  const sim = similares.filter((x) => x.titulo).slice(0, 5);
+  if (sim.length) {
+    const s = nueva('Para seguir leyendo', 'Evidencia relacionada');
+    sim.forEach((x, i) => {
+      const y = 1.6 + i * 1.05;
+      const j = String(x.nivel?.jbjs || '—').replace(/[^IV].*/, '') || '—';
+      caja(s, 0.6, y, 0.85, 0.85, NIVEL_COLOR[j] || '8A8494');
+      s.addText(j, { x: 0.6, y, w: 0.85, h: 0.85, fontSize: 20, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT });
+      s.addText([
+        { text: corto(x.titulo, 150), options: { bold: true, color: C.ink, breakLine: true } },
+        { text: `${DISENOS[x.disenoId]?.nombre || ''} · ${corto(x.revista, 40)} ${x.anio || ''}${x.pmid ? ' · PMID ' + x.pmid : x.doi ? ' · doi ' + x.doi : ''}`, options: { color: C.muted, fontSize: 12 } },
+      ], { x: 1.6, y: y - 0.05, w: 11.1, h: 0.95, fontSize: 15, valign: 'middle', fontFace: FONT });
+    });
+    s.addNotes('Nivel JBJS estimado según el tipo de publicación indexado; confirmar con la lectura de cada artículo.');
+  }
+
+  // Cierre: referencia completa
+  {
+    const s = nueva('Referencia', 'Fuente');
+    s.addText([
+      { text: [a.autores, a.titulo + '.', a.revista, a.anio].filter(Boolean).join(' ') + (a.doi ? ` doi:${a.doi}` : '') + (a.pmid ? ` PMID ${a.pmid}` : ''), options: { breakLine: true } },
+      { text: ' ', options: { breakLine: true } },
+      { text: 'Niveles de evidencia: Oxford CEBM 2011 y JBJS. Lectura crítica basada en el enfoque CASPe / JBI. Guías de reporte: red EQUATOR.', options: { fontSize: 13, color: C.muted, breakLine: true } },
+      ...(E.ia ? [{ text: 'Análisis asistido por IA: verificar los datos críticos en el artículo original.', options: { fontSize: 13, color: C.muted } }] : []),
+    ], { x: 0.6, y: 1.7, w: 12.1, h: 4.8, fontSize: 18, color: C.ink, valign: 'top', fontFace: FONT });
+  }
+
+  const nombre = 'lectura-critica-' + (a.titulo || 'articulo').normalize('NFD').replace(/[^\w\s-]/g, '').trim().split(/\s+/).slice(0, 6).join('-').toLowerCase() + '.pptx';
+  await pptx.writeFile({ fileName: nombre });
+  return nombre;
+}

@@ -184,10 +184,17 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
     <section class="card" id="alertas"></section>
     <section class="card" id="grade"></section>
     <section class="card" id="similares"></section>
-    <div class="row no-print" style="justify-content:flex-end">
-      <button class="btn" id="btn-copiar" type="button">Copiar informe</button>
-      <button class="btn pri" id="btn-imprimir" type="button">Imprimir / guardar PDF</button>
-    </div>
+    <section class="card no-print" id="exportar">
+      <h2>Usar esta lectura</h2>
+      <div class="row">
+        <button class="btn pri" id="btn-diapos" type="button">Armar diapositivas (PowerPoint)</button>
+        <button class="btn" id="btn-notebook" type="button">Exportar para NotebookLM</button>
+        <button class="btn" id="btn-copiar" type="button">Copiar informe</button>
+        <button class="btn" id="btn-imprimir" type="button">Imprimir / guardar PDF</button>
+      </div>
+      <p class="sub"><b>Diapositivas:</b> presentación 16:9 para ateneo o journal club (pregunta, diseño, nivel de evidencia, resultados, lectura crítica, sesgos, alertas, conclusión y lecturas recomendadas), editable en PowerPoint, Keynote o Google Slides. Con el análisis con IA queda mucho más completa.<br>
+      <b>NotebookLM:</b> descarga la lectura crítica en Markdown; subila como fuente en <a href="https://notebooklm.google.com" target="_blank" rel="noopener">NotebookLM</a> junto al PDF del artículo. Para varios artículos de un tema, usá “Dossier para NotebookLM” en el Historial.</p>
+    </section>
   </div>
 </main>
 <footer>
@@ -198,7 +205,7 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
 
 <dialog id="dlg-hist">
   <div class="cab"><h2>Historial</h2><button class="cerrar" type="button" aria-label="Cerrar">×</button></div>
-  <div class="cuerpo"><p class="sub">Guardado solo en este navegador.</p><ul class="list" id="hist-lista"></ul></div>
+  <div class="cuerpo"><div class="row"><p class="sub grow">Guardado solo en este navegador.</p><button class="btn sm pri" id="hist-dossier" type="button" title="Todas las lecturas guardadas en un solo documento, ordenadas por nivel de evidencia">Dossier para NotebookLM</button></div><ul class="list" id="hist-lista"></ul></div>
 </dialog>
 
 <dialog id="dlg-cfg">
