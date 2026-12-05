@@ -1,21 +1,23 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205b';
-import { informeMarkdown, dossierMarkdown, resumenFila } from './exportar.js?v=20261205b';
-import * as Biblio from './almacen.js?v=20261205b';
-import { generarPresentacion } from './presentacion.js?v=20261205b';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205b';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205b';
+} from './guias.js?v=20261205c';
+import { informeMarkdown, dossierMarkdown, resumenFila } from './exportar.js?v=20261205c';
+import * as Biblio from './almacen.js?v=20261205c';
+import { generarPresentacion } from './presentacion.js?v=20261205c';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205c';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205c';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, mensajeError,
-} from './servicios.js?v=20261205b';
+} from './servicios.js?v=20261205c';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const LS = { key: 'evidencia.apikey', modelo: 'evidencia.modelo', hist: 'evidencia.historial' };
+const LS = { key: 'evidencia.apikey', modelo: 'evidencia.modelo', hist: 'evidencia.historial', acceso: 'evidencia.acceso' };
+// La primera vez que se abre la app en un dispositivo, mostrar su acceso en la página principal.
+try { if (localStorage.getItem(LS.acceso) === null) localStorage.setItem(LS.acceso, '1'); } catch { /* sin almacenamiento */ }
 
 let E = null; // estado del análisis actual
 let abortIA = null;
@@ -965,6 +967,7 @@ $('#btn-hist').onclick = () => $('#biblioteca').scrollIntoView({ behavior: 'smoo
 function abrirConfig() {
   $('#cfg-key').value = apiKey();
   $('#cfg-recordar').checked = !!localStorage.getItem(LS.key);
+  $('#cfg-acceso').checked = localStorage.getItem(LS.acceso) === '1';
   $('#cfg-modelo').value = localStorage.getItem(LS.modelo) || 'claude-opus-5-5';
   $('#dlg-cfg').showModal();
 }
@@ -975,6 +978,7 @@ $('#cfg-guardar').onclick = (e) => {
   keySesion = k;
   if ($('#cfg-recordar').checked && k) localStorage.setItem(LS.key, k); else localStorage.removeItem(LS.key);
   localStorage.setItem(LS.modelo, $('#cfg-modelo').value);
+  localStorage.setItem(LS.acceso, $('#cfg-acceso').checked ? '1' : '0');
   $('#dlg-cfg').close();
   if (E && !E.ia) renderIA();
 };

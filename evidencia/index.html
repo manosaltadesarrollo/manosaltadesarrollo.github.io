@@ -213,6 +213,7 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
     <p class="sub">El análisis con IA usa la API de Anthropic con tu propia clave. Se crea en <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (el uso se factura a tu cuenta). La clave se envía directamente desde tu navegador a api.anthropic.com.</p>
     <label class="f"><span>Clave de API de Anthropic</span><input class="i" id="cfg-key" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
     <label class="row" style="margin-bottom:12px"><input type="checkbox" id="cfg-recordar"> <span>Recordar en este dispositivo (no lo marques en computadoras compartidas)</span></label>
+    <label class="row" style="margin-bottom:12px"><input type="checkbox" id="cfg-acceso"> <span>Mostrar el botón “📚 Lectura crítica” en la página principal del sitio (solo en este dispositivo)</span></label>
     <label class="f"><span>Modelo</span>
       <select class="i" id="cfg-modelo">
         <option value="claude-opus-5-5">Claude Opus 5.5 (recomendado, máxima calidad)</option>
@@ -225,6 +226,6 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20261205b"></script>
+<script type="module" src="app.js?v=20261205c"></script>
 </body>
 </html>
