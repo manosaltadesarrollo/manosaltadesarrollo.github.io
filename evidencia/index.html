@@ -21,6 +21,7 @@ a{color:var(--pri)}
 .hidden{display:none!important}
 header.top{position:sticky;top:0;z-index:20;background:var(--card);padding:8px 16px;padding-top:max(8px,env(safe-area-inset-top));display:flex;align-items:center;gap:8px;border-bottom:3px solid var(--acc);box-shadow:var(--shadow)}
 header.top h1{font-size:16px;margin:0;flex:1;font-weight:700;color:var(--pri);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top a.hbtn{background:var(--pri2);color:var(--pri);border-radius:10px;padding:8px 12px;font-size:15px;font-weight:600;text-decoration:none;min-height:38px;display:inline-flex;align-items:center}
 header.top button{background:var(--pri2);border:0;color:var(--pri);border-radius:10px;padding:8px 12px;cursor:pointer;font-size:15px;font-weight:600;min-height:38px}
 main{max-width:920px;margin:0 auto;padding:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--rad);padding:16px 18px;margin-bottom:14px;box-shadow:var(--shadow)}
@@ -112,6 +113,7 @@ dialog .cab h2{flex:1;margin:0;font-size:17px}
 dialog .cuerpo{padding:16px 18px;max-height:70vh;overflow:auto}
 .cerrar{border:0;background:none;font-size:22px;cursor:pointer;color:var(--muted)}
 footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font-size:13px}
+@media (max-width:480px){header.top h1{font-size:14px}header.top a.hbtn,header.top button{padding:8px 9px;font-size:14px}}
 @media print{
   header.top,#entrada,.no-print,#ia button,#similares form,#similares .chips,.acciones,footer,#aviso{display:none!important}
   body{background:#fff;color:#000}.card{box-shadow:none;border:1px solid #ccc;break-inside:avoid-page}
@@ -123,6 +125,7 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
 <body>
 <header class="top">
   <h1>Lectura crítica de artículos</h1>
+  <a class="hbtn" href="glosario.html">Diccionario</a>
   <button id="btn-hist" type="button">Historial</button>
   <button id="btn-cfg" type="button">Configuración</button>
 </header>

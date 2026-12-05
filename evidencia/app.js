@@ -485,8 +485,8 @@ function renderNivel() {
     </div>
     <div class="sub">Detección automática (confianza ${esc(E.deteccion.confianza)}): ${E.deteccion.razones.map(esc).join(' ')} ${E.disenoId !== E.deteccion.id ? '<b>Modificado manualmente.</b>' : ''}</div>
     <div class="niveles">
-      <div class="nivel-box"><div class="nivel-num c${esc(nv.cebm)}">${esc(nv.cebm)}</div><div><b>Oxford CEBM 2011</b><br><span class="sub">${esc(CEBM_TEXTO[nv.cebm] || 'No aplica a este diseño')}</span></div></div>
-      <div class="nivel-box"><div class="nivel-num j${esc(String(nv.jbjs).replace(/\W.*/, ''))}">${esc(nv.jbjs)}</div><div><b>JBJS / AAOS — ${esc(nv.jbjsTipo)}</b><br><span class="sub">${esc(JBJS_TEXTO[String(nv.jbjs).replace(/[^IV].*/, '')] || 'Sin nivel clínico asignable')}</span></div></div>
+      <div class="nivel-box"><div class="nivel-num c${esc(nv.cebm)}">${esc(nv.cebm)}</div><div><b>Oxford CEBM 2011</b><br><span class="sub">${esc(CEBM_TEXTO[nv.cebm] || 'No aplica a este diseño')}</span><br><a class="sub" href="glosario.html#escala-cebm2011" target="_blank">¿Qué significa? Ver la escala</a></div></div>
+      <div class="nivel-box"><div class="nivel-num j${esc(String(nv.jbjs).replace(/\W.*/, ''))}">${esc(nv.jbjs)}</div><div><b>JBJS / AAOS — ${esc(nv.jbjsTipo)}</b><br><span class="sub">${esc(JBJS_TEXTO[String(nv.jbjs).replace(/[^IV].*/, '')] || 'Sin nivel clínico asignable')}</span><br><a class="sub" href="glosario.html#escala-jbjs" target="_blank">¿Qué significa? Ver la escala</a></div></div>
     </div>
     ${nv.nota ? `<div class="alert info">${esc(nv.nota)}</div>` : ''}
     <div class="sub">El nivel por diseño es un punto de partida: puede bajar por calidad metodológica (riesgo de sesgo, imprecisión, inconsistencia, evidencia indirecta) o subir si el efecto es muy grande.</div>

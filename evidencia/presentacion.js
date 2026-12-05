@@ -25,6 +25,22 @@ function cargarLib() {
   return cargaLib;
 }
 
+// Logos de M.A.No (carpeta /images del sitio), como data URL para incrustarlos
+const LOGO_RATIO = 1218 / 274;
+async function cargarImagen(ruta) {
+  try {
+    const r = await fetch(new URL(ruta, import.meta.url));
+    if (!r.ok) return null;
+    let b = await r.blob();
+    if (!b.type.startsWith('image/')) b = new Blob([b], { type: 'image/png' });
+    return await new Promise((res) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = () => res(null); f.readAsDataURL(b); });
+  } catch { return null; }
+}
+const cargarLogos = async () => {
+  const [color, blanco, iso] = await Promise.all(['../images/fullcolor1.png', '../images/blanco-grises1.png', '../images/mano-iso.png'].map(cargarImagen));
+  return { color, blanco, iso };
+};
+
 // Extrae una sección del resumen estructurado (p. ej., "Results")
 function seccionResumen(resumen, nombres, siguientes) {
   const n = norm(resumen);
@@ -36,7 +52,7 @@ function seccionResumen(resumen, nombres, siguientes) {
 }
 
 export async function generarPresentacion(E, { similares = [] } = {}) {
-  const PptxGenJS = await cargarLib();
+  const [PptxGenJS, logos] = await Promise.all([cargarLib(), cargarLogos()]);
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE'; // 13,33 × 7,5 in
   pptx.title = 'Lectura crítica: ' + (E.articulo.titulo || '');
@@ -60,6 +76,7 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
     objects: [
       { rect: { x: 0, y: 0, w: 13.33, h: 0.12, fill: { color: C.acc } } },
       { rect: { x: 0, y: 7.1, w: 13.33, h: 0.4, fill: { color: C.pri2 } } },
+      ...(logos.color ? [{ image: { x: 10.75, y: 7.16, w: 0.28 * LOGO_RATIO, h: 0.28, data: logos.color } }] : []),
     ],
   });
 
@@ -81,7 +98,8 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
     num++;
     s.background = { color: C.pri };
     s.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 0, w: 0.25, h: 7.5, fill: { color: C.acc } });
-    s.addText('LECTURA CRÍTICA', { x: 0.9, y: 0.8, w: 11, h: 0.4, fontSize: 16, bold: true, color: 'F3C9B8', charSpacing: 4, fontFace: FONT });
+    if (logos.blanco) s.addImage({ data: logos.blanco, x: 12.75 - 0.6 * LOGO_RATIO, y: 0.6, w: 0.6 * LOGO_RATIO, h: 0.6 });
+    s.addText('LECTURA CRÍTICA', { x: 0.9, y: 0.8, w: 8.5, h: 0.4, fontSize: 16, bold: true, color: 'F3C9B8', charSpacing: 4, fontFace: FONT });
     const t = a.titulo || 'Artículo';
     s.addText(t, { x: 0.9, y: 1.35, w: 11.6, h: 2.9, fontSize: t.length > 150 ? 28 : t.length > 90 ? 32 : 38, bold: true, color: 'FFFFFF', fontFace: FONT, valign: 'top' });
     s.addText([
@@ -330,6 +348,20 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
       { text: 'Niveles de evidencia: Oxford CEBM 2011 y JBJS. Lectura crítica basada en el enfoque CASPe / JBI. Guías de reporte: red EQUATOR.', options: { fontSize: 13, color: C.muted, breakLine: true } },
       ...(E.ia ? [{ text: 'Análisis asistido por IA: verificar los datos críticos en el artículo original.', options: { fontSize: 13, color: C.muted } }] : []),
     ], { x: 0.6, y: 1.7, w: 12.1, h: 4.8, fontSize: 18, color: C.ink, valign: 'top', fontFace: FONT });
+  }
+
+  // Cierre con la marca
+  if (logos.color || logos.iso) {
+    const s = pptx.addSlide();
+    num++;
+    s.background = { color: 'FFFFFF' };
+    s.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 0, w: 13.33, h: 0.12, fill: { color: C.acc } });
+    s.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 7.38, w: 13.33, h: 0.12, fill: { color: C.pri } });
+    if (logos.color) s.addImage({ data: logos.color, x: (13.33 - 1.15 * LOGO_RATIO) / 2, y: 2.3, w: 1.5 * LOGO_RATIO, h: 1.5 });
+    else if (logos.iso) s.addImage({ data: logos.iso, x: (13.33 - 2 * 186 / 200) / 2, y: 1.9, w: 2 * 186 / 200, h: 2 });
+    s.addText('Cirugía de Mano · Salta', { x: 0.6, y: 4.6, w: 12.1, h: 0.6, fontSize: 24, bold: true, color: C.pri, align: 'center', fontFace: FONT });
+    s.addText('cirugiademanosalta.com', { x: 0.6, y: 5.2, w: 12.1, h: 0.45, fontSize: 16, color: C.acc, align: 'center', fontFace: FONT });
+    s.addText('¿Preguntas?', { x: 0.6, y: 6.2, w: 12.1, h: 0.5, fontSize: 18, color: C.muted, align: 'center', fontFace: FONT });
   }
 
   const nombre = 'lectura-critica-' + (a.titulo || 'articulo').normalize('NFD').replace(/[^\w\s-]/g, '').trim().split(/\s+/).slice(0, 6).join('-').toLowerCase() + '.pptx';
