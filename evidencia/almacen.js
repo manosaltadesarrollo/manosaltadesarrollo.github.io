@@ -1,7 +1,9 @@
-// Biblioteca de lecturas guardadas en el dispositivo (IndexedDB).
+// Biblioteca de lecturas guardadas en el dispositivo (IndexedDB), cifradas con
+// la llave derivada de la clave de acceso (AES-GCM, ver acceso.js).
 // Guarda cada análisis completo (incluido el texto) y, aparte, el PDF, para
 // poder reabrirlo y volver a analizarlo con IA. Si IndexedDB no está
 // disponible, usa localStorage (sin PDF).
+import { cifrar, descifrar } from './acceso.js?v=20261205d';
 
 const DB = 'evidencia', V = 1, LECT = 'lecturas', PDFS = 'pdfs';
 const LS_VIEJO = 'evidencia.historial';
@@ -38,6 +40,24 @@ async function tx(store, modo, fn) {
 const lsLeer = () => { try { return JSON.parse(localStorage.getItem(LS_RESPALDO) || '[]'); } catch { return []; } };
 const lsEscribir = (l) => { try { localStorage.setItem(LS_RESPALDO, JSON.stringify(l)); return true; } catch { return false; } };
 
+// Registro guardado: { id, actualizado, cif: {iv, c} }. Los registros sin cifrar
+// (de antes de la clave) se leen igual y se cifran al guardarlos de nuevo.
+async function sellar(snap) { return { id: snap.id, actualizado: snap.actualizado || snap.fecha || '', cif: await cifrar(JSON.stringify(snap)) }; }
+async function abrirRegistro(r) {
+  if (!r) return null;
+  if (!r.cif) return r.articulo ? r : null;
+  try { return JSON.parse(await descifrar(r.cif)); } catch { return null; } // cifrado con otra clave
+}
+async function escribir(snap) {
+  const reg = await sellar(snap);
+  const db = await abrir();
+  if (db) await tx(LECT, 'readwrite', (s) => prom(s.put(reg)));
+  else {
+    const l = [reg, ...lsLeer().filter((x) => x.id !== reg.id)];
+    while (l.length && !lsEscribir(l)) l.pop();
+  }
+}
+
 // Pide al navegador que no borre los datos (Safari los borra tras 7 días sin uso si no).
 let persistido = null;
 export async function pedirPersistencia() {
@@ -48,16 +68,24 @@ export async function pedirPersistencia() {
 
 export async function listar() {
   const db = await abrir();
-  const l = db ? await tx(LECT, 'readonly', (s) => prom(s.getAll())) : lsLeer();
-  return (l || []).sort((a, b) => (b.actualizado || b.fecha || '').localeCompare(a.actualizado || a.fecha || ''));
+  const regs = (db ? await tx(LECT, 'readonly', (s) => prom(s.getAll())) : lsLeer()) || [];
+  const l = [];
+  for (const r of regs) {
+    const x = await abrirRegistro(r);
+    if (!x) continue;
+    if (!r.cif) escribir(x).catch(() => {}); // cifrar los registros anteriores
+    l.push(x);
+  }
+  return l.sort((a, b) => (b.actualizado || b.fecha || '').localeCompare(a.actualizado || a.fecha || ''));
 }
 
 export async function obtener(id) {
   const db = await abrir();
-  if (!db) return lsLeer().find((x) => x.id === id) || null;
-  const x = await tx(LECT, 'readonly', (s) => prom(s.get(id)));
+  if (!db) return abrirRegistro(lsLeer().find((x) => x.id === id));
+  const x = await abrirRegistro(await tx(LECT, 'readonly', (s) => prom(s.get(id))));
   if (!x) return null;
-  const pdf = await tx(PDFS, 'readonly', (s) => prom(s.get(id)));
+  let pdf = await tx(PDFS, 'readonly', (s) => prom(s.get(id)));
+  if (pdf && typeof pdf === 'object') { try { pdf = await descifrar(pdf); } catch { pdf = null; } }
   return { ...x, pdfBase64: pdf || null };
 }
 
@@ -68,14 +96,13 @@ export async function guardar(estado) {
   const db = await abrir();
   if (!db) {
     snap.articulo = { ...snap.articulo, textoLargo: (snap.articulo.texto || '').length, texto: '' };
-    const l = [snap, ...lsLeer().filter((x) => x.id !== snap.id)];
-    while (l.length && !lsEscribir(l)) l.pop();
+    await escribir(snap);
     return { ok: true, sinPdf: true };
   }
-  await tx(LECT, 'readwrite', (s) => prom(s.put(snap)));
+  await escribir(snap);
   let pdfGuardado = false;
   if (pdfBase64 && pdfBase64.length <= MAX_PDF) {
-    try { await tx(PDFS, 'readwrite', (s) => prom(s.put(pdfBase64, snap.id))); pdfGuardado = true; } catch { /* sin espacio para el PDF */ }
+    try { const c = await cifrar(pdfBase64); await tx(PDFS, 'readwrite', (s) => prom(s.put(c, snap.id))); pdfGuardado = true; } catch { /* sin espacio para el PDF */ }
   }
   pedirPersistencia();
   return { ok: true, pdfGuardado };
@@ -94,17 +121,15 @@ export async function migrar() {
   if (!viejo) return 0;
   let l = [];
   try { l = JSON.parse(viejo) || []; } catch { l = []; }
-  const db = await abrir();
-  if (!db) return 0;
   const existentes = new Set((await listar()).map((x) => x.id));
   let n = 0;
-  for (const x of l) if (x?.id && !existentes.has(x.id)) { await tx(LECT, 'readwrite', (s) => prom(s.put({ ...x, actualizado: x.fecha }))); n++; }
+  for (const x of l) if (x?.id && x.articulo && !existentes.has(x.id)) { await escribir({ ...x, actualizado: x.fecha }); n++; }
   localStorage.removeItem(LS_VIEJO);
   return n;
 }
 
-// Copia de seguridad: todas las lecturas (con su texto) en un archivo JSON.
-// Los PDF no se incluyen para que el archivo no sea enorme.
+// Copia de seguridad: todas las lecturas (con su texto) en un archivo JSON sin
+// cifrar, para poder restaurarla en cualquier dispositivo. Los PDF no se incluyen.
 export async function exportar() {
   const lecturas = await listar();
   return JSON.stringify({ app: 'evidencia-lectura-critica', version: 1, fecha: new Date().toISOString(), lecturas }, null, 1);
@@ -122,9 +147,7 @@ export async function importar(texto) {
     if (!x?.id || !x.articulo) continue;
     const y = actuales.get(x.id);
     if (y && (y.actualizado || y.fecha || '') >= (x.actualizado || x.fecha || '')) continue;
-    const db = await abrir();
-    if (db) await tx(LECT, 'readwrite', (s) => prom(s.put(x)));
-    else lsEscribir([x, ...lsLeer().filter((z) => z.id !== x.id)]);
+    await escribir(x);
     y ? actualizadas++ : nuevas++;
   }
   return { nuevas, actualizadas };

@@ -1,0 +1,173 @@
+// Acceso con clave a la app de lectura crítica.
+//
+// En el código se guarda solo un verificador de la clave (PBKDF2-SHA-256), nunca
+// la clave. De la misma derivación sale la llave AES-GCM con la que se cifran las
+// lecturas guardadas y la clave de API en el dispositivo.
+//
+// Mientras VERIFICADOR esté vacío, la app pide crear la clave y muestra el código
+// "v1$…" que hay que copiar acá. Una vez publicado, solo vale esa clave (para
+// cambiarla: vaciar VERIFICADOR, crear la nueva y publicar su código; antes hacer
+// una copia de seguridad de las lecturas, porque se cifran con la clave).
+export const VERIFICADOR = '';
+
+const ITER = 600000;
+const SES = 'evidencia.sesion';          // llave de la sesión (solo esta pestaña)
+const INTENTOS = 'evidencia.intentos';   // { n, hasta }
+const LOCAL = 'evidencia.verificador';   // verificador creado en este dispositivo (antes de publicarlo)
+
+const enc = new TextEncoder();
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+let LLAVE = null; // CryptoKey AES-GCM de la sesión
+
+async function derivar(clave, sal, iter = ITER) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(clave.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: iter }, base, 512));
+  return { verif: bits.slice(0, 32), llave: bits.slice(32) };
+}
+const iguales = (a, b) => a.length === b.length && a.reduce((d, x, i) => d | (x ^ b[i]), 0) === 0;
+
+function verificadorActivo() { return VERIFICADOR || localStorage.getItem(LOCAL) || ''; }
+
+async function comprobar(clave) {
+  const [v, iter, sal, hash] = verificadorActivo().split('$');
+  if (v !== 'v1') return null;
+  const d = await derivar(clave, deB64(sal), +iter);
+  return iguales(d.verif, deB64(hash)) ? d.llave : null;
+}
+
+async function crearVerificador(clave) {
+  const sal = crypto.getRandomValues(new Uint8Array(16));
+  const d = await derivar(clave, sal);
+  return { codigo: `v1$${ITER}$${b64(sal)}$${b64(d.verif)}`, llave: d.llave };
+}
+
+async function activar(raw) {
+  LLAVE = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  try { sessionStorage.setItem(SES, b64(raw)); } catch { /* sin almacenamiento de sesión */ }
+}
+
+// ── Cifrado ─────────────────────────────────────────────────────────────────
+export async function cifrar(texto) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, LLAVE, enc.encode(texto));
+  return { iv: b64(iv), c: b64(c) };
+}
+export async function descifrar(x) {
+  const p = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(x.iv) }, LLAVE, deB64(x.c));
+  return new TextDecoder().decode(p);
+}
+export const hayLlave = () => !!LLAVE;
+
+export function salir() {
+  try { sessionStorage.removeItem(SES); } catch { /* nada */ }
+  location.reload();
+}
+
+// ── Pantalla de acceso ──────────────────────────────────────────────────────
+const AVISO = `<div class="cand-aviso"><b>⚠️ Área privada.</b> Esta herramienta es de uso exclusivo del Dr. Fernando Juarez Cesca y no está destinada a pacientes ni al público. Si no sos el titular, no intentes ingresar y volvé a la <a href="/">página principal</a>.</div>`;
+
+function estadoIntentos() { try { return JSON.parse(localStorage.getItem(INTENTOS)) || { n: 0, hasta: 0 }; } catch { return { n: 0, hasta: 0 }; } }
+
+// Muestra la pantalla de acceso y resuelve cuando la clave es correcta.
+export async function desbloquear() {
+  const el = document.getElementById('candado');
+  // ¿Sesión ya abierta en esta pestaña?
+  const ses = sessionStorage.getItem(SES);
+  if (ses && verificadorActivo()) {
+    try { await activar(deB64(ses)); el.remove(); return; } catch { sessionStorage.removeItem(SES); }
+  }
+  if (!verificadorActivo()) await pantallaCrear(el);
+  else await pantallaIngresar(el);
+  el.remove();
+}
+
+function pantallaIngresar(el) {
+  return new Promise((res) => {
+    el.innerHTML = `<form class="cand-caja" autocomplete="on">
+      <img src="marca/logo-color.png" alt="M.A.No" class="cand-logo">
+      <div class="cand-ico">🔒</div>
+      <h1>Lectura crítica de artículos</h1>
+      ${AVISO}
+      <input type="text" name="username" value="lectura-critica" autocomplete="username" hidden>
+      <label class="f"><span>Clave</span><input class="i" id="cand-clave" type="password" autocomplete="current-password" required autofocus></label>
+      <div class="alert danger hidden" id="cand-err"></div>
+      <button class="btn pri" id="cand-ok" type="submit" style="width:100%">Ingresar</button>
+    </form>`;
+    const form = el.querySelector('form'), err = el.querySelector('#cand-err'), bt = el.querySelector('#cand-ok');
+    const mostrar = (m) => { err.textContent = m; err.classList.toggle('hidden', !m); };
+    let reloj = null;
+    const revisarBloqueo = () => {
+      const st = estadoIntentos(), falta = Math.ceil((st.hasta - Date.now()) / 1000);
+      clearTimeout(reloj);
+      if (falta > 0) {
+        bt.disabled = true;
+        mostrar(`Demasiados intentos fallidos. Esperá ${falta >= 60 ? Math.ceil(falta / 60) + ' min' : falta + ' s'} para volver a intentar.`);
+        reloj = setTimeout(revisarBloqueo, 1000);
+        return true;
+      }
+      bt.disabled = false;
+      return false;
+    };
+    revisarBloqueo();
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (revisarBloqueo()) return;
+      bt.disabled = true; bt.textContent = 'Verificando…'; mostrar('');
+      const raw = await comprobar(el.querySelector('#cand-clave').value);
+      bt.textContent = 'Ingresar';
+      if (raw) {
+        localStorage.removeItem(INTENTOS);
+        await activar(raw);
+        res();
+        return;
+      }
+      const st = estadoIntentos();
+      st.n++;
+      if (st.n >= 5) st.hasta = Date.now() + Math.min(60 * 60, 30 * 2 ** (st.n - 5)) * 1000;
+      localStorage.setItem(INTENTOS, JSON.stringify(st));
+      el.querySelector('#cand-clave').value = '';
+      if (!revisarBloqueo()) { bt.disabled = false; mostrar(`Clave incorrecta.${st.n >= 3 ? ' Después de 5 intentos fallidos el acceso se bloquea temporalmente.' : ''}`); }
+    };
+  });
+}
+
+function pantallaCrear(el) {
+  return new Promise((res) => {
+    el.innerHTML = `<form class="cand-caja" autocomplete="on">
+      <img src="marca/logo-color.png" alt="M.A.No" class="cand-logo">
+      <div class="cand-ico">🔑</div>
+      <h1>Crear la clave de acceso</h1>
+      ${AVISO}
+      <p class="sub">Elegí una clave de al menos 10 caracteres que no uses en otro lado (no la de tu correo ni la del banco). Si la olvidás, las lecturas guardadas cifradas no se pueden recuperar (las copias de seguridad sí).</p>
+      <input type="text" name="username" value="lectura-critica" autocomplete="username" hidden>
+      <label class="f"><span>Clave nueva</span><input class="i" id="cand-c1" type="password" autocomplete="new-password" minlength="10" required autofocus></label>
+      <label class="f"><span>Repetila</span><input class="i" id="cand-c2" type="password" autocomplete="new-password" minlength="10" required></label>
+      <div class="alert danger hidden" id="cand-err"></div>
+      <button class="btn pri" type="submit" style="width:100%">Crear clave</button>
+    </form>`;
+    const form = el.querySelector('form'), err = el.querySelector('#cand-err');
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const c1 = el.querySelector('#cand-c1').value, c2 = el.querySelector('#cand-c2').value;
+      if (c1.length < 10) { err.textContent = 'La clave tiene que tener al menos 10 caracteres.'; err.classList.remove('hidden'); return; }
+      if (c1 !== c2) { err.textContent = 'Las dos claves no coinciden.'; err.classList.remove('hidden'); return; }
+      form.querySelector('button').disabled = true; form.querySelector('button').textContent = 'Creando…';
+      const { codigo, llave } = await crearVerificador(c1);
+      localStorage.setItem(LOCAL, codigo);
+      el.innerHTML = `<div class="cand-caja">
+        <div class="cand-ico">✅</div>
+        <h1>Clave creada</h1>
+        <p>Ya funciona en este dispositivo. Para que <b>sea la única clave válida en todos lados</b> (y nadie pueda crear otra), mandale a Claude este código. Es una huella cifrada: <b>no contiene tu clave</b>.</p>
+        <textarea class="i" readonly rows="3" id="cand-codigo" style="font-family:monospace;font-size:13px;min-height:0">${codigo}</textarea>
+        <div class="row" style="margin-top:10px"><button class="btn" id="cand-copiar" type="button">Copiar código</button><button class="btn pri" id="cand-seguir" type="button">Entrar a la app</button></div>
+      </div>`;
+      el.querySelector('#cand-copiar').onclick = async () => { try { await navigator.clipboard.writeText(codigo); el.querySelector('#cand-copiar').textContent = 'Copiado ✓'; } catch { el.querySelector('#cand-codigo').select(); } };
+      el.querySelector('#cand-seguir').onclick = async () => {
+        await activar(llave);
+        res();
+      };
+    };
+  });
+}
