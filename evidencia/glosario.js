@@ -1,7 +1,8 @@
 // Diccionario de medicina basada en la evidencia: términos y escalas de niveles.
 // Cada término: t (término), s (siglas / sinónimos), c (categoría), d (definición),
 // e (ejemplo, opcional), o (ojo / error frecuente, opcional), v (ver también, opcional),
-// x (tablas con la estructura y la clasificación de escalas y herramientas, opcional).
+// x (tablas con la estructura y la clasificación de escalas y herramientas, opcional),
+// i (cómo interpretar el resultado, opcional).
 
 export const CATEGORIAS = {
   mbe: 'Medicina basada en la evidencia',
@@ -554,3 +555,34 @@ const NUEVOS = [
 ];
 NUEVOS.forEach((x) => TERMINOS.push(x));
 TERMINOS.forEach((x) => { if (DETALLES[x.t]) x.x = DETALLES[x.t]; });
+
+// ── Cómo interpretar el resultado de cada escala (i) ─────────────────────────
+const INTERPRETAR = {
+  'Escala de Newcastle-Ottawa': 'Si un estudio tiene 8 o 9 estrellas, sus grupos se eligieron y compararon bien y su resultado es creíble para un observacional. Con 5 o 6, tomalo con cautela y fijate qué dominio falla. Con 4 o menos, es muy probable que esté sesgado. Mirá siempre la comparabilidad: 0 estrellas ahí significa que no controló la confusión y la asociación puede ser falsa aunque el resto esté bien.',
+  'RoB 2': '"Bajo riesgo": podés confiar en que el efecto informado no está distorsionado por el diseño. "Algunas preocupaciones": el resultado probablemente es válido, pero hay dudas en algún dominio (frecuente en cirugía por la falta de cegamiento). "Alto riesgo": el efecto puede estar exagerado o ser falso; no lo uses solo para cambiar tu práctica. El juicio es por desenlace: el dolor (subjetivo) puede tener alto riesgo y la tasa de reoperación (objetiva), bajo.',
+  'ROBINS-I': 'Compara el estudio con un ensayo aleatorizado "ideal". "Bajo": tan confiable como un buen ECA (raro). "Moderado": es un buen observacional, el resultado es razonablemente creíble. "Serio": hay un problema importante (casi siempre confusión: los grupos eran distintos de entrada) y el efecto puede deberse a eso más que a la intervención. "Crítico": no debería usarse para sacar conclusiones. En una revisión, los estudios con riesgo serio o crítico deberían bajar la certeza GRADE o excluirse.',
+  'QUADAS-2': 'Si los cuatro dominios tienen bajo riesgo, la sensibilidad y la especificidad informadas son creíbles. Un riesgo alto en "selección de pacientes" (p. ej., casos graves contra sanos) suele inflar la exactitud de la prueba. Las preocupaciones de aplicabilidad indican que la prueba puede rendir distinto en tus pacientes aunque el estudio esté bien hecho.',
+  'AMSTAR 2': 'No mide la calidad de los estudios incluidos sino la de la revisión. "Alta" o "moderada": podés usar sus conclusiones como resumen confiable de la evidencia. "Baja": usala con cautela. "Críticamente baja": no la uses como base de decisiones aunque esté en una revista importante; buscá otra revisión o los estudios originales.',
+  'PROBAST': 'Si el modelo predictivo tiene alto riesgo de sesgo (en general por el análisis: pocos eventos, sin validación), sus predicciones probablemente sean demasiado optimistas. Antes de usar un modelo en tus pacientes, fijate que tenga bajo riesgo y validación externa en una población parecida.',
+  'MINORS': 'Cuanto más cerca de 16 (no comparativos) o 24 (comparativos), mejor diseñado está el estudio. Mirá qué ítems tienen 0: los más importantes son la recolección prospectiva, las pérdidas de seguimiento y, en los comparativos, la equivalencia basal de los grupos. Dos estudios con el mismo puntaje pueden tener fallas muy distintas.',
+  'Coleman Methodology Score': 'Un puntaje de 85 o más indica un estudio quirúrgico bien diseñado y reportado. Entre 55 y 69 (regular) es lo más común en series de casos. Por debajo de 55, los resultados deben tomarse como muy preliminares. Al leer una revisión que usa Coleman, fijate el puntaje promedio de los estudios incluidos: si es bajo, la conclusión de la revisión también es débil.',
+  'Plantillas CASPe y JBI': 'No dan un número: el resultado es un juicio. Si falla una pregunta de eliminación (p. ej., la pregunta no está bien definida o el diseño es inadecuado), el estudio no sirve para tu pregunta. Si pasa la validez, mirá la magnitud y precisión del efecto y, al final, si se aplica a tus pacientes.',
+  'GRADE': 'La certeza dice cuánto podés confiar en el número. "Alta": es muy poco probable que nuevos estudios cambien el resultado. "Moderada": podría cambiar. "Baja": es bastante probable que cambie. "Muy baja": cualquier estimación es muy incierta. Una recomendación "fuerte" significa que casi todos los pacientes elegirían esa opción; una "condicional", que la decisión depende del paciente y conviene compartirla.',
+  'Riesgo de sesgo de Cochrane (versión 1)': 'Mirá sobre todo el ocultamiento de la asignación y el cegamiento del evaluador: si son "alto riesgo", el efecto suele estar exagerado. Muchos "poco claro" indican un reporte pobre más que un mal estudio, pero igual reducen la confianza.',
+  'Escala de Jadad': 'Un ensayo con 3 o más puntos describe bien su aleatorización y sus pérdidas. Un puntaje bajo en cirugía muchas veces se debe a que no puede ser doble ciego, no necesariamente a que esté mal hecho: por eso hoy se prefiere RoB 2.',
+  'Escala PEDro': 'Con 6 o más puntos el ensayo de rehabilitación es de buena calidad. Fijate los ítems de cegamiento del evaluador y de intención de tratar: son los que más influyen en sobreestimar el efecto de un tratamiento.',
+  'Lista de Downs y Black': 'Puntajes de 20 o más (en la versión de 28) indican estudios de buena calidad. Al comparar con otras revisiones, chequeá que usen la misma versión del ítem de potencia.',
+  'AGREE II': 'Una guía con puntaje alto en "rigor en la elaboración" se basó en una revisión sistemática y vincula cada recomendación con la evidencia. Si ese dominio es bajo, sus recomendaciones pueden ser opinión de expertos aunque la guía sea de una sociedad prestigiosa.',
+  'DASH': 'Mayor puntaje = más discapacidad. Un cambio menor a 10–15 puntos entre dos tratamientos probablemente no lo note el paciente aunque sea estadísticamente significativo. Un valor alrededor de 10 es parecido al de la población general.',
+  'QuickDASH': 'Igual que el DASH: mayor puntaje = peor. Diferencias menores a unos 12–16 puntos entre grupos difícilmente sean clínicamente relevantes.',
+  'PRWE': 'Mayor puntaje = peor muñeca. Sirve para comparar evolución en el tiempo o entre tratamientos: diferencias menores a 11–14 puntos probablemente no sean perceptibles para el paciente.',
+  'Cuestionario de Boston para túnel carpiano': 'Puntajes de 1 a 5, mayor = peor. Tras una liberación exitosa la escala de síntomas suele bajar más de 1 punto; mejoras menores a 0,7–1 pueden no ser relevantes para el paciente.',
+  'Cuestionario de Michigan': 'Al revés que el DASH: mayor puntaje = mejor. Permite ver por separado dolor, función, estética y satisfacción, y comparar la mano operada con la sana.',
+  'Escala visual analógica de dolor': 'Una diferencia de menos de 1,5–2 puntos (o 15–20 mm) entre grupos probablemente no sea relevante. Más que el promedio, importa cuántos pacientes logran una mejoría de al menos 30–50 %.',
+  'Mayo Wrist Score': '90 o más es un resultado excelente; menos de 65, malo. Como mezcla datos del paciente y del examinador, comparalo con un cuestionario reportado por el paciente (PRWE o DASH) para tener una visión completa.',
+  'CONSORT': 'Si un ensayo no informa ítems clave (ocultamiento de la asignación, diagrama de flujo, desenlace primario predefinido), no podés evaluar su riesgo de sesgo: tomalo como una señal de alerta.',
+  'PRISMA': 'Una revisión que cumple PRISMA te deja reproducir la búsqueda y ver qué estudios se excluyeron. Cumplir PRISMA no garantiza calidad: para eso usá AMSTAR 2.',
+  'STROBE': 'Indica si el observacional informa lo necesario (cómo se eligieron los participantes, confusores, pérdidas). Para juzgar el riesgo de sesgo usá Newcastle-Ottawa o ROBINS-I.',
+  'STARD': 'Si falta la tabla 2 × 2 o no se sabe cómo se eligieron los pacientes, desconfiá de la sensibilidad y especificidad informadas.',
+};
+TERMINOS.forEach((x) => { if (INTERPRETAR[x.t]) x.i = INTERPRETAR[x.t]; });

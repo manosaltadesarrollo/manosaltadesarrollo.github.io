@@ -1,4 +1,5 @@
-import { CATEGORIAS, TERMINOS, ESCALAS } from './glosario.js?v=20261205l';
+import { CATEGORIAS, TERMINOS, ESCALAS } from './glosario.js?v=20261205m';
+import * as Acceso from './acceso.js?v=20261205m';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -7,7 +8,7 @@ const slug = (s) => base(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const letra = (t) => base(t)[0].toUpperCase();
 
 const textoTablas = (x) => (x.x || []).map((t) => [t.t, ...(t.h || []), ...t.f.flat()].join(' ')).join(' ');
-const TODOS = TERMINOS.map((x) => ({ ...x, id: 't-' + slug(x.t), _b: base([x.t, x.s, x.d, x.e, x.o, textoTablas(x)].join(' ')) }))
+const TODOS = TERMINOS.map((x) => ({ ...x, id: 't-' + slug(x.t), _b: base([x.t, x.s, x.d, x.e, x.o, x.i, textoTablas(x)].join(' ')) }))
   .sort((a, b) => a.t.localeCompare(b.t, 'es'));
 const porNombre = new Map();
 TODOS.forEach((x) => { porNombre.set(base(x.t), x); (x.s || '').split(/,\s*/).forEach((s) => s && !porNombre.has(base(s)) && porNombre.set(base(s), x)); });
@@ -15,8 +16,9 @@ TODOS.forEach((x) => { porNombre.set(base(x.t), x); (x.s || '').split(/,\s*/).fo
 // ── Vistas ───────────────────────────────────────────────────────────────────
 function vista(nombre) {
   document.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('on', b.dataset.vista === nombre));
-  ['terminos', 'escalas', 'repaso'].forEach((v) => $('#v-' + v).classList.toggle('hidden', v !== nombre));
+  ['terminos', 'escalas', 'repaso', 'preguntar'].forEach((v) => $('#v-' + v).classList.toggle('hidden', v !== nombre));
   if (nombre === 'repaso') siguiente();
+  if (nombre === 'preguntar') setTimeout(() => $('#ia-q').focus(), 50);
 }
 document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => { vista(b.dataset.vista); history.replaceState(null, '', '#' + b.dataset.vista); }));
 
@@ -46,9 +48,11 @@ function tarjetaHTML(x, q) {
     <h3>${resaltar(x.t, q)}${x.s ? `<span class="sig">${resaltar(x.s, q)}</span>` : ''}</h3>
     <p>${resaltar(x.d, q)}</p>
     ${tablasHTML(x, q)}
+    ${x.i ? `<div class="interp"><b>Cómo interpretarlo:</b> ${resaltar(x.i, q)}</div>` : ''}
     ${x.e ? `<div class="ej"><b>Ejemplo:</b> ${resaltar(x.e, q)}</div>` : ''}
     ${x.o ? `<div class="ojo"><b>Ojo:</b> ${resaltar(x.o, q)}</div>` : ''}
     ${x.v ? `<div class="ver">Ver también: ${verTambien(x.v)}</div>` : ''}
+    <button type="button" class="preg no-print" data-preguntar="${esc(x.t)}">💬 Preguntar a la IA sobre esto</button>
   </article>`;
 }
 function renderTerminos() {
@@ -119,7 +123,7 @@ function siguiente() {
 function pintar() {
   const x = actual; if (!x) return;
   $('#tarjeta').innerHTML = `<div class="tt">${esc(x.t)}</div>${x.s ? `<div class="ts">${esc(x.s)}</div>` : ''}
-    ${abierta ? `<div class="td"><p>${esc(x.d)}</p>${x.e ? `<p class="sub"><b>Ejemplo:</b> ${esc(x.e)}</p>` : ''}${x.o ? `<p class="sub"><b>Ojo:</b> ${esc(x.o)}</p>` : ''}${tablasHTML(x, '')}</div>`
+    ${abierta ? `<div class="td"><p>${esc(x.d)}</p>${x.e ? `<p class="sub"><b>Ejemplo:</b> ${esc(x.e)}</p>` : ''}${x.o ? `<p class="sub"><b>Ojo:</b> ${esc(x.o)}</p>` : ''}${tablasHTML(x, '')}${x.i ? `<p class="sub"><b>Cómo interpretarlo:</b> ${esc(x.i)}</p>` : ''}</div>`
       : `<div class="pista">${esc(CATEGORIAS[x.c])}<br>¿Lo podés definir? Tocá para ver la respuesta.</div>`}`;
 }
 const voltear = () => { if (actual) { abierta = !abierta; pintar(); } };
@@ -132,12 +136,124 @@ $('#rep-cat').addEventListener('change', siguiente);
 $('#rep-pend').addEventListener('change', siguiente);
 $('#rep-reset').addEventListener('click', () => { if (confirm('¿Borrar tu progreso de repaso?')) { prog = {}; guardar(); siguiente(); } });
 
+// ── Preguntar a la IA ────────────────────────────────────────────────────────
+// Usa la clave de API guardada por la app (cifrada con la llave de la sesión).
+// Solo funciona si en esta pestaña se ingresó a la app con la clave de acceso.
+const CHAT = [];
+let abortar = null;
+async function claveApi() {
+  if (!(Acceso.hayLlave() || (await Acceso.restaurarSesion()))) return { error: 'sesion' };
+  const c = localStorage.getItem('evidencia.apikey.c') || sessionStorage.getItem('evidencia.apikey.s');
+  if (!c) return { error: 'clave' };
+  try { return { clave: await Acceso.descifrar(JSON.parse(c)) }; } catch { return { error: 'clave' }; }
+}
+// Términos del diccionario relacionados con la pregunta (para darle contexto a la IA).
+function relacionados(q) {
+  const pal = base(q).split(/[^a-z0-9²+-]+/).filter((w) => w.length > 2);
+  const pts = TODOS.map((x) => {
+    const nom = base(x.t + ' ' + (x.s || ''));
+    let n = 0;
+    pal.forEach((w) => { if (nom.includes(w)) n += 5; else if (x._b.includes(w)) n += 1; });
+    return [n, x];
+  }).filter(([n]) => n > 1).sort((a, b) => b[0] - a[0]).slice(0, 6).map(([, x]) => x);
+  return pal.length ? pts : [];
+}
+const fichaTermino = (x) => [`### ${x.t}${x.s ? ' (' + x.s + ')' : ''}`, x.d, x.o && 'Ojo: ' + x.o, x.i && 'Cómo interpretarlo: ' + x.i,
+  ...(x.x || []).map((t) => `${t.t}:\n` + t.f.map((f) => '- ' + f.filter(Boolean).join(': ')).join('\n'))].filter(Boolean).join('\n');
+
+const SISTEMA_GLOSARIO = `Sos docente de medicina basada en la evidencia y lectura crítica para residentes de ortopedia y traumatología (algunos interesados en cirugía de mano). Respondés preguntas del diccionario de evidencia científica de la app.
+
+Cómo responder:
+- En español rioplatense (voseo), claro y didáctico, para un residente de traumatología general.
+- Empezá por la respuesta directa en 1-2 frases. Después explicá con un ejemplo concreto de traumatología o cirugía de mano (puede ser hipotético; aclaralo).
+- Cuando la pregunta sea sobre una escala, herramienta o medida, incluí siempre una sección breve "Cómo interpretarlo" (qué significa el resultado en la práctica) y, si corresponde, "Errores frecuentes".
+- Usá la información del diccionario que se te da como referencia principal. No inventes datos, puntos de corte ni citas; si algo no tiene un valor oficial o no estás seguro, decilo.
+- Breve: hasta 300 palabras salvo que pidan más detalle. Formato simple: párrafos cortos, **negritas** para lo clave, listas con "- " y subtítulos con "### ". Sin tablas.`;
+
+function mdAHtml(t) {
+  const lineas = esc(t).split('\n');
+  let html = '', lista = null;
+  const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+  const cerrar = () => { if (lista) { html += `</${lista}>`; lista = null; } };
+  lineas.forEach((l) => {
+    let m;
+    if ((m = /^\s*#{1,4}\s+(.*)/.exec(l))) { cerrar(); html += `<h4>${inline(m[1])}</h4>`; }
+    else if ((m = /^\s*[-•*]\s+(.*)/.exec(l))) { if (lista !== 'ul') { cerrar(); html += '<ul>'; lista = 'ul'; } html += `<li>${inline(m[1])}</li>`; }
+    else if ((m = /^\s*\d+[.)]\s+(.*)/.exec(l))) { if (lista !== 'ol') { cerrar(); html += '<ol>'; lista = 'ol'; } html += `<li>${inline(m[1])}</li>`; }
+    else if (!l.trim()) cerrar();
+    else { cerrar(); html += `<p>${inline(l)}</p>`; }
+  });
+  cerrar();
+  return html;
+}
+
+function pintarChat() {
+  $('#ia-chat').innerHTML = CHAT.map((m) => m.role === 'user'
+    ? `<div class="msg yo">${esc(m.content)}</div>`
+    : `<div class="msg ia">${mdAHtml(m.content) || '<span class="sub">Pensando…</span>'}${m.terminos?.length ? `<div class="ver">Del diccionario: ${m.terminos.map((x) => `<a href="#${x.id}">${esc(x.t)}</a>`).join(' · ')}</div>` : ''}</div>`).join('');
+  $('#ia-vacio').classList.toggle('hidden', CHAT.length > 0);
+  $('#ia-borrar').classList.toggle('hidden', !CHAT.length);
+}
+
+async function preguntar(q) {
+  q = q.trim();
+  if (!q || abortar) return;
+  const k = await claveApi();
+  if (k.error) {
+    $('#ia-estado').innerHTML = k.error === 'sesion'
+      ? 'Para preguntar, primero <a href="./">ingresá a la app de Lectura crítica</a> con tu clave y volvé con el botón “Diccionario” (en la misma pestaña).'
+      : 'Falta la clave de API de Anthropic: cargala en la app (Configuración) y marcá “Recordar en este dispositivo”.';
+    return;
+  }
+  $('#ia-estado').textContent = '';
+  const rel = relacionados(q + ' ' + (CHAT.filter((m) => m.role === 'user').slice(-1)[0]?.content || ''));
+  CHAT.push({ role: 'user', content: q }, { role: 'assistant', content: '', terminos: rel });
+  $('#ia-q').value = '';
+  pintarChat();
+  const resp = CHAT[CHAT.length - 1];
+  const enviar = $('#ia-enviar');
+  enviar.textContent = 'Detener';
+  abortar = new AbortController();
+  try {
+    const { default: Anthropic } = await import('./vendor/anthropic.min.js');
+    const client = new Anthropic({ apiKey: k.clave, dangerouslyAllowBrowser: true });
+    const historia = CHAT.slice(0, -1).slice(-8).map((m) => ({ role: m.role, content: m.content }));
+    const ctx = rel.length ? `<diccionario>\n${rel.map(fichaTermino).join('\n\n')}\n</diccionario>\n\n` : '';
+    historia[historia.length - 1] = { role: 'user', content: ctx + 'Pregunta: ' + q };
+    const stream = client.messages.stream({ model: localStorage.getItem('evidencia.modelo') || 'claude-opus-5-5', max_tokens: 2500, system: SISTEMA_GLOSARIO, messages: historia }, { signal: abortar.signal });
+    stream.on('text', (t) => { resp.content += t; pintarChat(); });
+    await stream.finalMessage();
+  } catch (e) {
+    if (e?.name !== 'AbortError' && !/abort/i.test(e?.message || '')) resp.content += (resp.content ? '\n\n' : '') + '⚠️ No se pudo obtener la respuesta: ' + (e?.status === 401 ? 'la clave de API no es válida.' : e?.message || e);
+    if (!resp.content) resp.content = '(Detenido)';
+  } finally {
+    abortar = null;
+    enviar.textContent = 'Preguntar';
+    pintarChat();
+    try { sessionStorage.setItem('evidencia.glosario.chat', JSON.stringify(CHAT.map(({ role, content }) => ({ role, content })))); } catch { /* nada */ }
+  }
+}
+$('#ia-form').addEventListener('submit', (e) => { e.preventDefault(); if (abortar) abortar.abort(); else preguntar($('#ia-q').value); });
+$('#ia-q').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#ia-form').requestSubmit(); } });
+$('#ia-borrar').addEventListener('click', () => { CHAT.length = 0; sessionStorage.removeItem('evidencia.glosario.chat'); pintarChat(); });
+$('#ia-ejemplos').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) { $('#ia-q').value = b.dataset.q; $('#ia-q').focus(); } });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-preguntar]');
+  if (!b) return;
+  vista('preguntar'); history.replaceState(null, '', '#preguntar');
+  $('#ia-q').value = `Explicame ${b.dataset.preguntar} con un ejemplo de traumatología y cómo interpreto su resultado.`;
+  $('#ia-q').focus();
+});
+try { (JSON.parse(sessionStorage.getItem('evidencia.glosario.chat')) || []).forEach((m) => CHAT.push(m)); } catch { /* nada */ }
+pintarChat();
+
 // ── Inicio ───────────────────────────────────────────────────────────────────
 renderTerminos();
 function irAlHash() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h === 'escalas' || h.startsWith('escala-')) { vista('escalas'); if (h !== 'escalas') document.getElementById(h)?.scrollIntoView(); }
   else if (h === 'repaso') vista('repaso');
+  else if (h === 'preguntar') vista('preguntar');
   else if (h === 'terminos') vista('terminos');
   else if (h.startsWith('t-') || h.startsWith('L-')) {
     if ($('#v-terminos').classList.contains('hidden')) vista('terminos');
