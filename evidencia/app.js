@@ -1,17 +1,17 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205f';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto } from './exportar.js?v=20261205f';
-import * as Biblio from './almacen.js?v=20261205f';
-import * as Acceso from './acceso.js?v=20261205f';
-import { generarPresentacion } from './presentacion.js?v=20261205f';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205f';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205f';
+} from './guias.js?v=20261205g';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta } from './exportar.js?v=20261205g';
+import * as Biblio from './almacen.js?v=20261205g';
+import * as Acceso from './acceso.js?v=20261205g';
+import { generarPresentacion } from './presentacion.js?v=20261205g';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205g';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205g';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, mensajeError,
-} from './servicios.js?v=20261205f';
+} from './servicios.js?v=20261205g';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -681,7 +681,7 @@ function renderCuestionario() {
   const c = E.cuestionario;
   const intro = '<h2>Pretest y postest</h2>';
   if (!c?.preguntas?.length) {
-    el.innerHTML = intro + `<p class="sub">5 preguntas de opción múltiple para tomar antes de presentar el artículo y 5 “gemelas” para después, sobre el diseño, el nivel de evidencia, los resultados, los sesgos y la aplicabilidad. Se suman a las diapositivas (pretest al principio, postest al final) con las respuestas en las notas.</p>` +
+    el.innerHTML = intro + `<p class="sub">5 preguntas simples (de opción múltiple y de verdadero o falso) para tomar antes de presentar el artículo y 5 “gemelas” para después, sobre el diseño, el nivel de evidencia, los resultados, los sesgos y la aplicabilidad. Se suman a las diapositivas (pretest al principio, postest al final) con las respuestas en las notas.</p>` +
       (!E.ia ? '<div class="alert info">Primero hacé el análisis con IA: las preguntas se arman a partir de él.</div>'
         : !apiKey() ? '<div class="alert info">Requiere la clave de API. <button class="btn sm" id="btn-cuest-cfg">Configurar clave</button></div>'
         : `<button class="btn pri" id="btn-cuest">Generar pretest y postest</button>
@@ -693,7 +693,7 @@ function renderCuestionario() {
   const ver = el.dataset.ver === '1';
   const bloque = (k, titulo) => `<div><h3>${titulo}</h3><ol class="cuest">${c.preguntas.map((p) => {
     const q = p[k];
-    return `<li><div class="cq">${esc(q.enunciado)}</div><ol class="cop" type="A">${q.opciones.map((o, j) => `<li class="${ver && j === q.correcta ? 'ok' : ''}">${esc(o)}</li>`).join('')}</ol>${ver ? `<div class="sub cexp"><b>${'ABCD'[q.correcta]}.</b> ${esc(q.explicacion)}</div>` : ''}</li>`;
+    return `<li><div class="cq">${q.vf ? '<span class="pill">V o F</span> ' : ''}${esc(q.enunciado)}</div><ol class="cop${q.vf ? ' vf' : ''}" type="A">${q.opciones.map((o, j) => `<li class="${ver && j === q.correcta ? 'ok' : ''}">${esc(o)}</li>`).join('')}</ol>${ver ? `<div class="sub cexp"><b>${esc(letraCorrecta(q))}.</b> ${esc(q.explicacion)}</div>` : ''}</li>`;
   }).join('')}</ol></div>`;
   el.innerHTML = intro + `<div class="row no-print" style="margin-bottom:6px">
       <label class="row sub" style="gap:6px"><input type="checkbox" id="cuest-ver" ${ver ? 'checked' : ''}> Mostrar respuestas</label>

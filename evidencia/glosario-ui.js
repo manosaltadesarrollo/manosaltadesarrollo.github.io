@@ -1,4 +1,4 @@
-import { CATEGORIAS, TERMINOS, ESCALAS } from './glosario.js?v=20261205f';
+import { CATEGORIAS, TERMINOS, ESCALAS } from './glosario.js?v=20261205g';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
