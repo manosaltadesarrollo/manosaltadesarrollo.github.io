@@ -96,7 +96,7 @@ select.lc-si{color:var(--ok)}select.lc-no{color:var(--danger)}
 .list{list-style:none;margin:10px 0 0;padding:0}
 .list li{display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line)}
 .list li .name{font-weight:600;line-height:1.3}
-#hist-lista li{cursor:pointer}#hist-lista li:hover{background:var(--pri2)}
+#bib-lista li[data-id]:hover{background:var(--pri2)}#bib-lista .name{word-break:break-word}
 .acciones{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:center}
 .chips{margin:10px 0}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:5px 12px;cursor:pointer;font-size:14px}
@@ -126,7 +126,7 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
 <header class="top">
   <h1>Lectura crítica de artículos</h1>
   <a class="hbtn" href="glosario.html">Diccionario</a>
-  <button id="btn-hist" type="button">Historial</button>
+  <button id="btn-hist" type="button">Mis lecturas</button>
   <button id="btn-cfg" type="button">Configuración</button>
 </header>
 <main>
@@ -196,20 +196,16 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
         <button class="btn" id="btn-imprimir" type="button">Imprimir / guardar PDF</button>
       </div>
       <p class="sub"><b>Diapositivas:</b> presentación 16:9 para ateneo o journal club (pregunta, diseño, nivel de evidencia, resultados, lectura crítica, sesgos, alertas, conclusión y lecturas recomendadas), editable en PowerPoint, Keynote o Google Slides. Con el análisis con IA queda mucho más completa.<br>
-      <b>NotebookLM:</b> descarga la lectura crítica en Markdown; subila como fuente en <a href="https://notebooklm.google.com" target="_blank" rel="noopener">NotebookLM</a> junto al PDF del artículo. Para varios artículos de un tema, usá “Dossier para NotebookLM” en el Historial.</p>
+      <b>NotebookLM:</b> descarga la lectura crítica en Markdown; subila como fuente en <a href="https://notebooklm.google.com" target="_blank" rel="noopener">NotebookLM</a> junto al PDF del artículo. Para varios artículos de un tema, usá “Dossier para NotebookLM” en Mis lecturas.</p>
     </section>
   </div>
+  <section class="card no-print" id="biblioteca" style="scroll-margin-top:70px"></section>
 </main>
 <footer>
   Herramienta de apoyo para la lectura crítica; no reemplaza el juicio del lector. Datos bibliográficos de Europe PMC y PubMed (NCBI). Niveles: Oxford CEBM 2011 y <em>Journal of Bone &amp; Joint Surgery</em>. Guías: red EQUATOR.
 </footer>
 
 <div id="cargando" class="hidden"><div><div class="spinner"></div><span id="cargando-txt"></span></div></div>
-
-<dialog id="dlg-hist">
-  <div class="cab"><h2>Historial</h2><button class="cerrar" type="button" aria-label="Cerrar">×</button></div>
-  <div class="cuerpo"><div class="row"><p class="sub grow">Guardado solo en este navegador.</p><button class="btn sm pri" id="hist-dossier" type="button" title="Todas las lecturas guardadas en un solo documento, ordenadas por nivel de evidencia">Dossier para NotebookLM</button></div><ul class="list" id="hist-lista"></ul></div>
-</dialog>
 
 <dialog id="dlg-cfg">
   <div class="cab"><h2>Configuración</h2><button class="cerrar" type="button" aria-label="Cerrar">×</button></div>
@@ -229,6 +225,6 @@ footer{max-width:920px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20261205"></script>
+<script type="module" src="app.js?v=20261205b"></script>
 </body>
 </html>

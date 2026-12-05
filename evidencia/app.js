@@ -1,15 +1,16 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205';
-import { informeMarkdown, dossierMarkdown } from './exportar.js?v=20261205';
-import { generarPresentacion } from './presentacion.js?v=20261205';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205';
+} from './guias.js?v=20261205b';
+import { informeMarkdown, dossierMarkdown, resumenFila } from './exportar.js?v=20261205b';
+import * as Biblio from './almacen.js?v=20261205b';
+import { generarPresentacion } from './presentacion.js?v=20261205b';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205b';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205b';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, textoCompleto, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, mensajeError,
-} from './servicios.js?v=20261205';
+} from './servicios.js?v=20261205b';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -852,48 +853,114 @@ $('#btn-copiar').onclick = async () => {
   catch { aviso('No se pudo copiar al portapapeles.'); }
 };
 
-function historial() { try { return JSON.parse(localStorage.getItem(LS.hist) || '[]'); } catch { return []; } }
+// ---------------------------------------------------------------------------
+// Mis lecturas: biblioteca guardada en el dispositivo
+// ---------------------------------------------------------------------------
+let tGuardar = null, pendiente = null;
+// Guarda el análisis actual (con una pequeña espera para no guardar en cada tecla).
 function guardarHistorial() {
   if (!E) return;
-  const { pdfBase64, similares, ...resto } = E;
-  const snap = { ...resto, articulo: { ...E.articulo, texto: '' , textoLargo: (E.articulo.texto || '').length } };
-  let h = historial().filter((x) => x.id !== E.id);
-  h.unshift(snap);
-  h = h.slice(0, 25);
-  try { localStorage.setItem(LS.hist, JSON.stringify(h)); }
-  catch { try { localStorage.setItem(LS.hist, JSON.stringify(h.slice(0, 5))); } catch { /* sin espacio */ } }
+  clearTimeout(tGuardar);
+  pendiente = E;
+  tGuardar = setTimeout(guardarAhora, 400);
+}
+async function guardarAhora() {
+  clearTimeout(tGuardar);
+  const estado = pendiente;
+  pendiente = null;
+  if (!estado) return;
+  try { await Biblio.guardar(estado); } catch (e) { console.warn('No se pudo guardar la lectura', e); }
+  renderBiblioteca();
+}
+// En iPad la pestaña puede cerrarse en cualquier momento: guardar al ocultarse.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarAhora(); });
+window.addEventListener('pagehide', () => guardarAhora());
+
+const BIB = { busqueda: '', lista: [] };
+const COLOR_J = { I: 'jI', II: 'jII', III: 'jIII', IV: 'jIV', V: 'jV' };
+const fechaCorta = (f) => new Date(f).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
+
+async function renderBiblioteca() {
+  const el = $('#biblioteca');
+  BIB.lista = await Biblio.listar();
+  const q = norm(BIB.busqueda.trim());
+  const vis = q ? BIB.lista.filter((x) => norm([x.articulo?.titulo, x.articulo?.autores, x.articulo?.revista, x.articulo?.anio, DISENOS[x.disenoId]?.nombre, x.lc?.conclusion].join(' ')).includes(q)) : BIB.lista;
+  const n = BIB.lista.length;
+  const fila = (x) => {
+    const f = resumenFila(x), j = String(f.jbjs || '').replace(/[^IV].*/, '');
+    return `<li data-id="${esc(x.id)}" tabindex="0" role="button" style="cursor:pointer">
+      <div class="nv-mini ${COLOR_J[j] || ''}" title="Nivel JBJS">${esc(j || '—')}</div>
+      <div class="grow"><div class="name">${esc(x.articulo?.titulo || 'Sin título')}</div>
+      <div class="sub">${esc([x.articulo?.revista, x.articulo?.anio].filter(Boolean).join(' '))} · ${esc(f.diseno)} · CEBM ${esc(f.cebm)}${f.validez && f.validez !== '—' ? ' · validez ' + esc(String(f.validez).toLowerCase()) : ''}${x.ia ? ' · <span class="pill">IA</span>' : ''}${x.lc?.conclusion ? ' · <span class="pill ok">con conclusión</span>' : ''}</div>
+      <div class="sub">Guardada el ${fechaCorta(x.actualizado || x.fecha)}</div></div>
+      <button class="btn sm danger" data-del="${esc(x.id)}" type="button" title="Eliminar" aria-label="Eliminar">✕</button></li>`;
+  };
+  el.innerHTML = `
+    <h2>Mis lecturas${n ? ` <span class="pill">${n}</span>` : ''}</h2>
+    <p class="sub" style="margin:0 0 10px">Cada análisis se guarda solo en este dispositivo, con tus respuestas, tu conclusión, el análisis con IA y el PDF, para reabrirlo cuando quieras. Para no perderlas o pasarlas a otro dispositivo, hacé una <b>copia de seguridad</b> y guardala en Archivos, iCloud o Drive.</p>
+    ${n > 3 ? `<input class="i" id="bib-buscar" type="search" placeholder="Buscar por título, autor, revista, diseño o tu conclusión…" value="${esc(BIB.busqueda)}">` : ''}
+    <ul class="list" id="bib-lista">${vis.length ? vis.map(fila).join('') : `<li class="sub">${n ? 'Ninguna lectura coincide con la búsqueda.' : 'Todavía no analizaste artículos. Cuando analices uno, va a aparecer acá.'}</li>`}</ul>
+    <div class="row" style="margin-top:12px">
+      ${n ? `<button class="btn sm pri" id="bib-dossier" type="button" title="Las lecturas mostradas en un solo documento, ordenadas por nivel de evidencia">Dossier para NotebookLM${q ? ' (filtradas)' : ''}</button>
+      <button class="btn sm" id="bib-exportar" type="button">Copia de seguridad</button>` : ''}
+      <label class="btn sm" style="cursor:pointer">Restaurar copia<input type="file" id="bib-importar" accept=".json,application/json" hidden></label>
+    </div>`;
+  const b = $('#bib-buscar');
+  if (b) b.oninput = (e) => {
+    BIB.busqueda = e.target.value;
+    const pos = e.target.selectionStart;
+    renderBiblioteca().then(() => { const nb = $('#bib-buscar'); if (nb) { nb.focus(); nb.setSelectionRange(pos, pos); } });
+  };
+  $$('#bib-lista li[data-id]').forEach((li) => {
+    li.onclick = (e) => { if (!e.target.closest('[data-del]')) abrirLectura(li.dataset.id); };
+    li.onkeydown = (e) => { if (e.key === 'Enter') abrirLectura(li.dataset.id); };
+  });
+  $$('#bib-lista [data-del]').forEach((bt) => bt.onclick = async () => {
+    const x = BIB.lista.find((y) => y.id === bt.dataset.del);
+    if (!confirm(`¿Eliminar la lectura de “${x?.articulo?.titulo || ''}”? No se puede deshacer.`)) return;
+    await Biblio.borrar(bt.dataset.del);
+    renderBiblioteca();
+  });
+  if ($('#bib-dossier')) $('#bib-dossier').onclick = async () => {
+    const tema = (prompt('Tema del dossier (opcional), p. ej.: "Impactación cubital"', BIB.busqueda) || '').trim();
+    await guardarAhora();
+    const ids = new Set(vis.map((x) => x.id));
+    const lista = (await Biblio.listar()).filter((x) => ids.has(x.id));
+    descargar('dossier-' + (nombreArchivo(tema) || 'evidencia') + '.md', dossierMarkdown(lista, tema), 'text/markdown');
+  };
+  if ($('#bib-exportar')) $('#bib-exportar').onclick = async () => {
+    await guardarAhora();
+    descargar(`lecturas-criticas-${new Date().toISOString().slice(0, 10)}.json`, await Biblio.exportar(), 'application/json');
+  };
+  $('#bib-importar').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      const r = await Biblio.importar(await f.text());
+      aviso(`Copia restaurada: ${r.nuevas} lectura(s) nueva(s)${r.actualizadas ? ` y ${r.actualizadas} actualizada(s)` : ''}.`, 'ok');
+    } catch (err) { aviso(err.message); }
+    renderBiblioteca();
+  };
 }
 
-$('#btn-hist').onclick = () => {
-  const h = historial();
-  $('#hist-lista').innerHTML = h.length ? h.map((x) => `
-    <li data-id="${esc(x.id)}"><div class="grow"><div class="name">${esc(x.articulo.titulo)}</div>
-    <div class="sub">${new Date(x.fecha).toLocaleDateString('es-AR')} · ${esc(DISENOS[x.disenoId]?.nombre || '')} ${x.ia ? '· <span class="pill">IA</span>' : ''}</div></div>
-    <button class="btn sm danger" data-del="${esc(x.id)}" title="Eliminar">✕</button></li>`).join('') : '<li class="sub">Todavía no analizaste artículos.</li>';
-  $$('#hist-lista li[data-id]').forEach((li) => li.onclick = (e) => {
-    if (e.target.dataset.del) {
-      localStorage.setItem(LS.hist, JSON.stringify(historial().filter((x) => x.id !== e.target.dataset.del)));
-      li.remove();
-      return;
-    }
-    const x = historial().find((y) => y.id === li.dataset.id);
-    if (!x) return;
-    E = { ...x, pdfBase64: null, similares: null };
-    if (!E.lc) iniciarLectura();
-    if (E.articulo.textoLargo) E.fuenteTexto += ' (texto no guardado: volvé a cargarlo para re-analizar con IA)';
-    $('#dlg-hist').close();
-    render();
-    cargarSimilares();
-  });
-  $('#hist-dossier').disabled = !h.length;
-  $('#dlg-hist').showModal();
-};
-$('#hist-dossier').onclick = () => {
-  const h = historial();
-  if (!h.length) return;
-  const tema = (prompt('Tema del dossier (opcional), p. ej.: "Impactación cubital"', '') || '').trim();
-  descargar('dossier-' + (nombreArchivo(tema) || 'evidencia') + '.md', dossierMarkdown(h, tema), 'text/markdown');
-};
+async function abrirLectura(id) {
+  const x = await Biblio.obtener(id);
+  if (!x) return;
+  if (abortIA) abortIA.abort();
+  E = { ...x, similares: null };
+  if (!E.lc) iniciarLectura();
+  if (E.articulo.textoLargo && !E.articulo.texto && !E.pdfBase64 && !/texto no guardado/.test(E.fuenteTexto || '')) E.fuenteTexto += ' (texto no guardado: volvé a cargarlo para re-analizar con IA)';
+  render();
+  cargarSimilares();
+  $('#resultado').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+$('#btn-hist').onclick = () => $('#biblioteca').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+(async () => {
+  try { await Biblio.migrar(); } catch { /* sin historial anterior */ }
+  renderBiblioteca();
+})();
 
 function abrirConfig() {
   $('#cfg-key').value = apiKey();
