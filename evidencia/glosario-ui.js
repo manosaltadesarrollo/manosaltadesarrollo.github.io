@@ -1,4 +1,4 @@
-import { CATEGORIAS, TERMINOS, ESCALAS } from './glosario.js?v=20261205k';
+import { CATEGORIAS, TERMINOS, ESCALAS } from './glosario.js?v=20261205l';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -6,7 +6,8 @@ const base = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 const slug = (s) => base(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const letra = (t) => base(t)[0].toUpperCase();
 
-const TODOS = TERMINOS.map((x) => ({ ...x, id: 't-' + slug(x.t), _b: base([x.t, x.s, x.d, x.e, x.o].join(' ')) }))
+const textoTablas = (x) => (x.x || []).map((t) => [t.t, ...(t.h || []), ...t.f.flat()].join(' ')).join(' ');
+const TODOS = TERMINOS.map((x) => ({ ...x, id: 't-' + slug(x.t), _b: base([x.t, x.s, x.d, x.e, x.o, textoTablas(x)].join(' ')) }))
   .sort((a, b) => a.t.localeCompare(b.t, 'es'));
 const porNombre = new Map();
 TODOS.forEach((x) => { porNombre.set(base(x.t), x); (x.s || '').split(/,\s*/).forEach((s) => s && !porNombre.has(base(s)) && porNombre.set(base(s), x)); });
@@ -34,11 +35,17 @@ function resaltar(texto, q) {
 function verTambien(v) {
   return v.split(/;\s*/).map((n) => { const x = porNombre.get(base(n)); return x ? `<a href="#${x.id}">${esc(x.t)}</a>` : esc(n); }).join(' · ');
 }
+function tablasHTML(x, q) {
+  return (x.x || []).map((t) => `<div class="estr"><div class="estr-t">${resaltar(t.t, q)}</div><div class="tabla-wrap"><table class="mini">
+    ${t.h ? `<thead><tr>${t.h.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>` : ''}
+    <tbody>${t.f.map((f) => `<tr>${f.map((c) => `<td>${resaltar(c, q)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('');
+}
 function tarjetaHTML(x, q) {
   return `<article class="term" id="${x.id}">
     <div class="cat">${esc(CATEGORIAS[x.c])}</div>
     <h3>${resaltar(x.t, q)}${x.s ? `<span class="sig">${resaltar(x.s, q)}</span>` : ''}</h3>
     <p>${resaltar(x.d, q)}</p>
+    ${tablasHTML(x, q)}
     ${x.e ? `<div class="ej"><b>Ejemplo:</b> ${resaltar(x.e, q)}</div>` : ''}
     ${x.o ? `<div class="ojo"><b>Ojo:</b> ${resaltar(x.o, q)}</div>` : ''}
     ${x.v ? `<div class="ver">Ver también: ${verTambien(x.v)}</div>` : ''}
@@ -112,7 +119,7 @@ function siguiente() {
 function pintar() {
   const x = actual; if (!x) return;
   $('#tarjeta').innerHTML = `<div class="tt">${esc(x.t)}</div>${x.s ? `<div class="ts">${esc(x.s)}</div>` : ''}
-    ${abierta ? `<div class="td"><p>${esc(x.d)}</p>${x.e ? `<p class="sub"><b>Ejemplo:</b> ${esc(x.e)}</p>` : ''}${x.o ? `<p class="sub"><b>Ojo:</b> ${esc(x.o)}</p>` : ''}</div>`
+    ${abierta ? `<div class="td"><p>${esc(x.d)}</p>${x.e ? `<p class="sub"><b>Ejemplo:</b> ${esc(x.e)}</p>` : ''}${x.o ? `<p class="sub"><b>Ojo:</b> ${esc(x.o)}</p>` : ''}${tablasHTML(x, '')}</div>`
       : `<div class="pista">${esc(CATEGORIAS[x.c])}<br>¿Lo podés definir? Tocá para ver la respuesta.</div>`}`;
 }
 const voltear = () => { if (actual) { abierta = !abierta; pintar(); } };
