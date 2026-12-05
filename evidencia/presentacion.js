@@ -30,9 +30,11 @@ function cargarLib() {
 const MARCA = {
   logo: ['logo-color.png', 1049 / 230], blanco: ['logo-blanco.png', 1079 / 229], iso: ['isotipo.png', 1025 / 1097],
   fondo: ['fondo.jpg', 16 / 9], cruz: ['cruz.png', 1], check: ['check.png', 358 / 377], cuidado: ['cuidado.png', 360 / 353],
-  web: ['web.png', 1], whatsapp: ['whatsapp.png', 271 / 281], mail: ['mail.png', 330 / 247],
+  web: ['web.png', 1], whatsapp: ['whatsapp.png', 271 / 281], mail: ['mail.png', 330 / 247], instagram: ['instagram.png', 1],
+  flecha: ['flecha.png', 311 / 384], mano: ['mano.png', 200 / 357], movimiento: ['movimiento.png', 385 / 362],
 };
-const CONTACTO = { web: 'cirugiademanosalta.com', whatsapp: '+54 9 387 551-5111', mail: 'cirugiademanosalta@gmail.com' };
+// Si se completa instagram (p. ej. '@usuario'), aparece en la diapositiva de cierre.
+const CONTACTO = { web: 'cirugiademanosalta.com', whatsapp: '+54 9 387 551-5111', mail: 'cirugiademanosalta@gmail.com', instagram: '' };
 async function cargarImagen(ruta) {
   try {
     const r = await fetch(new URL(ruta, import.meta.url));
@@ -88,12 +90,15 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
     ],
   });
 
-  const nueva = (titulo, etiqueta) => {
+  // icono: ícono de la marca arriba a la derecha
+  const nueva = (titulo, etiqueta, icono) => {
     const s = pptx.addSlide({ masterName: 'BASE' });
     num++;
     if (etiqueta && M.cruz) img(s, 'cruz', 0.6, 0.33, 0.26);
     if (etiqueta) s.addText(etiqueta.toUpperCase(), { x: M.cruz ? 0.95 : 0.6, y: 0.32, w: 9, h: 0.3, fontSize: 12, bold: true, color: C.acc, charSpacing: 2, fontFace: FONT });
-    s.addText(titulo, { x: 0.6, y: 0.6, w: 12.1, h: 0.8, fontSize: 30, bold: true, color: C.pri, fontFace: FONT, valign: 'top' });
+    const conIcono = icono && M[icono];
+    if (conIcono) img(s, icono, 12.75 - 0.85 * MARCA[icono][1], 0.4, 0.85);
+    s.addText(titulo, { x: 0.6, y: 0.6, w: conIcono ? 11.2 : 12.1, h: 0.8, fontSize: 30, bold: true, color: C.pri, fontFace: FONT, valign: 'top' });
     s.addText(cita, { x: 0.6, y: 7.12, w: 10, h: 0.35, fontSize: 11, color: C.muted, fontFace: FONT, valign: 'middle' });
     s.addText(String(num), { x: 12.2, y: 7.12, w: 0.6, h: 0.35, fontSize: 11, color: C.muted, align: 'right', fontFace: FONT, valign: 'middle' });
     return s;
@@ -133,7 +138,7 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
 
   // 2. Pregunta -----------------------------------------------------------------
   {
-    const s = nueva('La pregunta del estudio', 'Contexto');
+    const s = nueva('La pregunta del estudio', 'Contexto', 'mano');
     if (ia?.pico) {
       const filas = [['Población', ia.pico.poblacion], ['Intervención / exposición', ia.pico.intervencion_exposicion], ['Comparador', ia.pico.comparador], ['Desenlaces', ia.pico.desenlaces]];
       filas.forEach(([k, v], i) => {
@@ -245,7 +250,7 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
   {
     const idxBC = pl.preguntas.map((p, i) => (p.bloque !== 'A' ? i : -1)).filter((i) => i >= 0);
     if (idxBC.length) {
-      const s = nueva(BLOQUES.B.replace('?', '') + ' y ' + BLOQUES.C.charAt(1).toLowerCase() + BLOQUES.C.slice(2), 'Lectura crítica · ' + pl.nombre);
+      const s = nueva(BLOQUES.B.replace('?', '') + ' y ' + BLOQUES.C.charAt(1).toLowerCase() + BLOQUES.C.slice(2), 'Lectura crítica · ' + pl.nombre, 'movimiento');
       tablaPreguntas(s, idxBC, 1.55);
     }
   }
@@ -319,8 +324,7 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
 
   // 12. Conclusión ---------------------------------------------------------------------------
   {
-    const s = nueva('Conclusión', '¿Cambia mi práctica?');
-    img(s, 'cuidado', 12.7 - 0.85 * MARCA.cuidado[1], 0.45, 0.85);
+    const s = nueva('Conclusión', '¿Cambia mi práctica?', 'cuidado');
     const partes = [];
     const veredicto = (coincide || lcIA) ? lcIA?.veredicto : '';
     const principal = veredicto || ia?.conclusion || E.lc.conclusion || `Validez interna ${sx.validez.toLowerCase()} (${sx.si} de ${sx.total} criterios). Completar la conclusión de la lectura crítica.`;
@@ -341,7 +345,7 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
   // 13. Para seguir leyendo ------------------------------------------------------------------
   const sim = similares.filter((x) => x.titulo).slice(0, 5);
   if (sim.length) {
-    const s = nueva('Para seguir leyendo', 'Evidencia relacionada');
+    const s = nueva('Para seguir leyendo', 'Evidencia relacionada', 'flecha');
     sim.forEach((x, i) => {
       const y = 1.6 + i * 1.05;
       const j = String(x.nivel?.jbjs || '—').replace(/[^IV].*/, '') || '—';
@@ -374,8 +378,9 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
     s.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x: 2.67, y: 0.9, w: 8, h: 5.7, fill: { color: 'FFFFFF', transparency: 4 }, line: { color: 'FFFFFF' }, rectRadius: 0.15 });
     img(s, 'logo', (13.33 - 1.15 * MARCA.logo[1]) / 2, 1.4, 1.15);
     s.addText('Cirugía de Mano · Salta', { x: 2.67, y: 2.8, w: 8, h: 0.55, fontSize: 24, bold: true, color: C.pri, align: 'center', fontFace: FONT });
-    [['web', CONTACTO.web], ['whatsapp', CONTACTO.whatsapp], ['mail', CONTACTO.mail]].forEach(([k, txt], i) => {
-      const y = 3.7 + i * 0.6;
+    const filas = ['web', 'whatsapp', 'mail', 'instagram'].filter((k) => CONTACTO[k]).map((k) => [k, CONTACTO[k]]);
+    filas.forEach(([k, txt], i) => {
+      const y = 3.6 + i * (filas.length > 3 ? 0.47 : 0.6);
       if (M[k]) img(s, k, 4.55 + (0.42 - 0.38 * MARCA[k][1]) / 2, y + 0.04, 0.38);
       s.addText(txt, { x: 5.15, y, w: 4.8, h: 0.46, fontSize: 17, color: C.ink, valign: 'middle', fontFace: FONT });
     });
