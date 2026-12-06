@@ -106,7 +106,9 @@ function pantallaIngresar(el) {
       <label class="f"><span>Clave</span><input class="i" id="cand-clave" type="password" autocomplete="current-password" required autofocus></label>
       <div class="alert danger hidden" id="cand-err"></div>
       <button class="btn pri" id="cand-ok" type="submit" style="width:100%">Ingresar</button>
+      <p class="sub" style="text-align:center;margin:10px 0 0"><a href="#" id="cand-olvide">¿Olvidaste la clave?</a></p>
     </form>`;
+    el.querySelector('#cand-olvide').onclick = (e) => { e.preventDefault(); pantallaNueva(el, () => pantallaIngresar(el).then(res)); };
     const form = el.querySelector('form'), err = el.querySelector('#cand-err'), bt = el.querySelector('#cand-ok');
     const mostrar = (m) => { err.textContent = m; err.classList.toggle('hidden', !m); };
     let reloj = null;
@@ -143,6 +145,43 @@ function pantallaIngresar(el) {
       if (!revisarBloqueo()) { bt.disabled = false; mostrar(`Clave incorrecta.${st.n >= 3 ? ' Después de 5 intentos fallidos el acceso se bloquea temporalmente.' : ''}`); }
     };
   });
+}
+
+// Clave olvidada: genera el código de una clave nueva para publicarlo. NO da acceso:
+// la clave anterior sigue siendo la única válida hasta que se publique el código nuevo.
+function pantallaNueva(el, volver) {
+  el.innerHTML = `<form class="cand-caja" autocomplete="off">
+    <img src="marca/logo-color.png" alt="M.A.No" class="cand-logo">
+    <div class="cand-ico">🔑</div>
+    <h1>Clave nueva</h1>
+    ${AVISO}
+    <p class="sub">La clave anterior no se puede recuperar. Elegí una nueva (al menos 10 caracteres) y mandale a Claude el código que aparece: cuando lo publique, la nueva clave reemplaza a la anterior.</p>
+    <div class="alert warn">Las lecturas guardadas en este dispositivo están cifradas con la clave anterior: con la nueva no se van a poder abrir (las copias de seguridad .json sí se restauran). También vas a tener que volver a cargar la clave de API y reinstalar el asistente de Google.</div>
+    <label class="f"><span>Clave nueva</span><input class="i" id="cand-n1" type="password" autocomplete="new-password" minlength="10" required autofocus></label>
+    <label class="f"><span>Repetila</span><input class="i" id="cand-n2" type="password" autocomplete="new-password" minlength="10" required></label>
+    <div class="alert danger hidden" id="cand-err"></div>
+    <button class="btn pri" type="submit" style="width:100%">Generar el código</button>
+    <p class="sub" style="text-align:center;margin:10px 0 0"><a href="#" id="cand-volver">Volver</a></p>
+  </form>`;
+  const form = el.querySelector('form'), err = el.querySelector('#cand-err');
+  el.querySelector('#cand-volver').onclick = (e) => { e.preventDefault(); volver(); };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const c1 = el.querySelector('#cand-n1').value, c2 = el.querySelector('#cand-n2').value;
+    if (c1.length < 10) { err.textContent = 'La clave tiene que tener al menos 10 caracteres.'; err.classList.remove('hidden'); return; }
+    if (c1 !== c2) { err.textContent = 'Las dos claves no coinciden.'; err.classList.remove('hidden'); return; }
+    form.querySelector('button').disabled = true; form.querySelector('button').textContent = 'Generando…';
+    const { codigo } = await crearVerificador(c1);
+    el.innerHTML = `<div class="cand-caja">
+      <div class="cand-ico">📋</div>
+      <h1>Código de la clave nueva</h1>
+      <p>Mandale a Claude este código. Es una huella cifrada: <b>no contiene tu clave</b>. Cuando esté publicado, recargá la página e ingresá con la clave nueva.</p>
+      <textarea class="i" readonly rows="3" id="cand-codigo" style="font-family:monospace;font-size:13px;min-height:0">${codigo}</textarea>
+      <div class="row" style="margin-top:10px"><button class="btn pri" id="cand-copiar" type="button">Copiar código</button><button class="btn" id="cand-volver2" type="button">Volver</button></div>
+    </div>`;
+    el.querySelector('#cand-copiar').onclick = async () => { try { await navigator.clipboard.writeText(codigo); el.querySelector('#cand-copiar').textContent = 'Copiado ✓'; } catch { el.querySelector('#cand-codigo').select(); } };
+    el.querySelector('#cand-volver2').onclick = volver;
+  };
 }
 
 function pantallaCrear(el) {

@@ -1,18 +1,18 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261206a';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261206a';
-import * as Biblio from './almacen.js?v=20261206a';
-import * as Acceso from './acceso.js?v=20261206a';
-import { generarPresentacion } from './presentacion.js?v=20261206a';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261206a';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261206a';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261206a';
+} from './guias.js?v=20261206b';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261206b';
+import * as Biblio from './almacen.js?v=20261206b';
+import * as Acceso from './acceso.js?v=20261206b';
+import { generarPresentacion } from './presentacion.js?v=20261206b';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261206b';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261206b';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261206b';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261206a';
+} from './servicios.js?v=20261206b';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
