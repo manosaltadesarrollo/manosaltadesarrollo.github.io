@@ -1,8 +1,8 @@
 // Genera una presentación PowerPoint (.pptx) con la lectura crítica de un
 // artículo, lista para un ateneo o journal club. Usa PptxGenJS (vendor/).
-import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261205o';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205o';
-import { figuraDe, priorizarClinicas } from './figuras.js?v=20261205o';
+import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261206a';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261206a';
+import { figuraDe, priorizarClinicas } from './figuras.js?v=20261206a';
 
 const C = { pri: '694997', pri2: 'F0EBF6', acc: 'DA5D30', ink: '1F1A2B', muted: '6B6478', line: 'E6E1EE', bg: 'FFFFFF', ok: '067647', ok2: 'E7F6EC', warn: '93370D', warn2: 'FFF4E5', danger: 'B42318', danger2: 'FDECEA', gris2: 'F1F0F4' };
 const NIVEL_COLOR = { 1: '067647', 2: '3B8A3E', 3: 'B7791F', 4: 'C4532A', 5: 'B42318', I: '067647', II: '3B8A3E', III: 'B7791F', IV: 'C4532A', V: 'B42318' };
@@ -113,9 +113,31 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
   // Pretest / postest: una diapositiva por pregunta, respuesta en las notas
   const cuest = E.cuestionario?.preguntas?.length ? E.cuestionario.preguntas : null;
   const LETRA = 'ABCD';
+  const DIM = {};
+  for (const f of E.figuras || []) if (/^data:image\//.test(f.src || '')) DIM[f.id] = f.ancho && f.alto ? [f.ancho, f.alto] : await medidas(f.src);
   const preguntas = (k, nombre) => cuest.forEach((p, i) => {
     const q = p[k];
     const s = nueva(`Pregunta ${i + 1} de ${cuest.length}` + (q.vf ? ' · Verdadero o falso' : ''), nombre + (p.tema ? ' · ' + corto(p.tema, 60) : ''));
+    const fq = q.figuraId ? (E.figuras || []).find((f) => f.id === q.figuraId && DIM[f.id]) : null;
+    if (fq) {
+      // Imagen a la izquierda, enunciado y opciones a la derecha.
+      const [iw, ih] = DIM[fq.id], bw = 6.1, bh = 5.3, r = Math.min(bw / iw, bh / ih);
+      s.addImage({ data: fq.src, x: 0.6 + (bw - iw * r) / 2, y: 1.55 + (bh - ih * r) / 2, w: iw * r, h: ih * r, altText: fq.etiqueta });
+      s.addText(fq.etiqueta, { x: 0.6, y: 6.75, w: bw, h: 0.3, fontSize: 11, color: C.muted, fontFace: FONT });
+      s.addText(corto(q.enunciado, 260), { x: 6.95, y: 1.5, w: 5.75, h: 1.7, fontSize: q.enunciado.length > 150 ? 17 : 20, bold: true, color: C.ink, valign: 'middle', fontFace: FONT });
+      const ops = q.vf ? ['Verdadero', 'Falso'] : q.opciones.slice(0, 4);
+      const col = [C.pri, C.acc, '4A3370', 'B7791F'];
+      const alto = q.vf ? 1.4 : 0.85, paso = alto + 0.15;
+      ops.forEach((o, j) => {
+        const y = 3.35 + j * paso;
+        caja(s, 6.95, y, 5.75, alto, C.gris2);
+        s.addShape(pptx.shapes.OVAL, { x: 7.1, y: y + (alto - 0.6) / 2, w: 0.6, h: 0.6, fill: { color: col[j] }, line: { color: col[j] } });
+        s.addText(q.vf ? o[0] : LETRA[j], { x: 7.1, y: y + (alto - 0.6) / 2, w: 0.6, h: 0.6, fontSize: 18, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT });
+        s.addText(corto(o, 110), { x: 7.85, y, w: 4.75, h: alto, fontSize: q.vf ? 22 : o.length > 70 ? 13 : 15, bold: !!q.vf, color: C.ink, valign: 'middle', fontFace: FONT });
+      });
+      s.addNotes(`Respuesta correcta: ${q.vf ? q.opciones[q.correcta] : LETRA[q.correcta] + ') ' + q.opciones[q.correcta]}\n${q.explicacion}${q.cita ? `\nFuente: «${q.cita}»` : ''}\n${fq.etiqueta}${fq.leyenda ? ': ' + fq.leyenda : ''}`);
+      return;
+    }
     s.addText(corto(q.enunciado, 320), { x: 0.6, y: 1.5, w: 12.1, h: 1.45, fontSize: q.enunciado.length > 200 ? 20 : 24, bold: true, color: C.ink, valign: 'middle', fontFace: FONT });
     const col = [C.pri, C.acc, '4A3370', 'B7791F'];
     if (q.vf) {

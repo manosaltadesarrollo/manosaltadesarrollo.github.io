@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML, esImagenClinica, priorizarClinicas } from './figuras.js?v=20261205o';
+import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20261206a';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -407,7 +407,7 @@ export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, f
 // ---------------------------------------------------------------------------
 // Pretest y postest: 5 pares de preguntas de opción múltiple sobre el artículo
 // ---------------------------------------------------------------------------
-const PREG = obj({ enunciado: s, opciones: arr(s), correcta: { type: 'integer', description: 'Número de la opción correcta (1 a 4; en verdadero o falso: 1 = Verdadero, 2 = Falso)' }, explicacion: s, cita: s });
+const PREG = obj({ enunciado: s, opciones: arr(s), correcta: { type: 'integer', description: 'Número de la opción correcta (1 a 4; en verdadero o falso: 1 = Verdadero, 2 = Falso)' }, explicacion: s, cita: s, figura: s });
 export const ESQUEMA_CUESTIONARIO = obj({ preguntas: arr(obj({ tema: s, tipo: cat('tipo'), pre: PREG, post: PREG })) });
 
 // Nivel de dificultad del pretest y postest según el público del ateneo.
@@ -447,10 +447,17 @@ Temas, uno por par y en este orden:
 3. Qué muestra el resultado principal.
 4. Una limitación o sesgo importante.
 5. Si cambia la práctica o cómo se aplica.
+6. SOLO si se adjuntan imágenes del artículo: lectura de una imagen del trabajo (ver abajo).
 
 Tipos ("tipo", el mismo para la pre y la post de cada par):
 - "verdadero_falso" en 2 o 3 de los 5 pares: el enunciado es una afirmación corta y las opciones son exactamente ["Verdadero", "Falso"]. Repartí: que no todas sean verdaderas ni todas falsas.
 - "multiple" en el resto: 4 opciones, una sola correcta, sin letra ni número al comienzo. Nada de "todas las anteriores" ni "ninguna de las anteriores".
+
+Pregunta con imagen (par 6, solo si se adjuntan imágenes):
+- Elegí una imagen clínica del propio trabajo (radiografía, resonancia, tomografía, ecografía, foto clínica o intraoperatoria); si no hay ninguna, un gráfico o esquema clave. En "figura" poné su etiqueta exacta (p. ej. "Figura 2"). En los pares 1 a 5 dejá "figura" vacío.
+- La pregunta se responde mirando la imagen: qué se está midiendo o señalando (flechas, letras, líneas), qué hallazgo se ve, en qué tipo o grupo de la clasificación del estudio entra, o qué resultado muestra. Empezá el enunciado con "En la imagen," o similar. No copies la leyenda de la figura en el enunciado (delataría la respuesta).
+- Para el postest usá otra imagen del mismo tipo si hay (otro panel u otra figura); si no, la misma imagen preguntando otro aspecto. Respetá el nivel de dificultad.
+- "cita": la frase de la leyenda o del texto que respalda la respuesta (textual, como en las demás).
 
 Reglas generales:
 - "correcta" es el número de la opción correcta (en verdadero o falso: 1 = Verdadero, 2 = Falso).
@@ -458,7 +465,15 @@ Reglas generales:
 - "cita": la frase del artículo de donde sale la respuesta correcta, COPIADA TEXTUALMENTE del resumen o del texto completo provistos: entre 8 y 35 palabras seguidas, en el idioma original (aunque sea inglés), sin traducir, sin cambiar ni agregar palabras, sin comillas y sin puntos suspensivos. Si la respuesta surge del análisis y no de una frase concreta (p. ej. el nivel de evidencia), copiá la frase del artículo que describe el diseño o los métodos. Si no tenés el texto del artículo, dejala vacía.
 - Español rioplatense neutro, claro (salvo la cita, que va en el idioma original).`;
 
-export async function generarCuestionario({ apiKey, modelo, articulo, analisis, nivel = 'basico', signal }) {
+// Figuras para la pregunta con imagen: primero las figuras clave clínicas, después el resto de las clínicas.
+function figurasParaCuestionario(figuras, analisis) {
+  const conImg = (figuras || []).filter((f) => f.src && f.num);
+  const clave = (analisis?.figuras_clave || []).map((k) => figuraDe(conImg, k.etiqueta)).filter(Boolean);
+  const orden = [...priorizarClinicas(clave), ...priorizarClinicas(conImg)];
+  return [...new Set(orden)].sort((a, b) => esImagenClinica(b) - esImagenClinica(a)).slice(0, 4);
+}
+
+export async function generarCuestionario({ apiKey, modelo, articulo, analisis, figuras = [], nivel = 'basico', signal }) {
   if (!PUBLICO[nivel]) nivel = 'basico';
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
   const r = analisis || {};
@@ -468,28 +483,38 @@ export async function generarCuestionario({ apiKey, modelo, articulo, analisis, 
     certeza_grade: r.grade?.certeza_final, limitaciones: r.limitaciones, alertas: r.alertas, aplicabilidad_clinica: r.aplicabilidad_clinica, conclusion: r.conclusion,
   };
   const texto = (articulo.texto || '').slice(0, 120000);
-  const armar = (sinFormato) => ({
+  const figs = figurasParaCuestionario(figuras, analisis);
+  const imagenes = (sinImg) => sinImg ? [] : figs.flatMap((f) => {
+    const m = /^data:(image\/(?:jpeg|png|gif|webp));base64,(.*)$/.exec(f.src);
+    const source = m ? { type: 'base64', media_type: m[1], data: m[2] } : /^https:/.test(f.src) ? { type: 'url', url: f.src } : null;
+    return source ? [{ type: 'text', text: `${f.etiqueta}${esImagenClinica(f) ? ' (imagen clínica)' : ''}${f.leyenda ? ' — leyenda: ' + f.leyenda.slice(0, 400) : ''}` }, { type: 'image', source }] : [];
+  });
+  const armar = (sinFormato, sinImg = false) => ({
     model: modelo || 'claude-opus-5-5',
     max_tokens: 8000,
     system: sistemaCuestionario(nivel),
     output_config: sinFormato ? { effort: 'medium' } : { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA_CUESTIONARIO } },
-    messages: [{ role: 'user', content: `<articulo>\nTítulo: ${articulo.titulo || ''}\n${articulo.autores ? 'Autores: ' + articulo.autores + '\n' : ''}${articulo.revista ? 'Revista: ' + articulo.revista + ' ' + (articulo.anio || '') + '\n' : ''}` +
+    messages: [{ role: 'user', content: [...imagenes(sinImg), { type: 'text', text: `<articulo>\nTítulo: ${articulo.titulo || ''}\n${articulo.autores ? 'Autores: ' + articulo.autores + '\n' : ''}${articulo.revista ? 'Revista: ' + articulo.revista + ' ' + (articulo.anio || '') + '\n' : ''}` +
       (articulo.resumen || articulo.resumenAprox ? `\nResumen:\n${articulo.resumen || articulo.resumenAprox}\n` : '') + (texto ? `\nTexto completo:\n${texto}\n` : '') + '</articulo>\n\n' +
-      `<analisis_critico>\n${JSON.stringify(contexto)}\n</analisis_critico>\n\nArmá el pretest y el postest.` +
-      (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido (sin texto antes ni después) con esta estructura:\n' + JSON.stringify(formaDe(ESQUEMA_CUESTIONARIO)) : '') }],
+      `<analisis_critico>\n${JSON.stringify(contexto)}\n</analisis_critico>\n\n` +
+      (imagenes(sinImg).length ? `Se adjuntan ${figs.length} imagen(es) del artículo: armá los 6 pares (el 6.º con imagen).` : 'No se adjuntan imágenes: armá solo los pares 1 a 5 (con "figura" vacío).') + ' Armá el pretest y el postest.' +
+      (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido (sin texto antes ni después) con esta estructura:\n' + JSON.stringify(formaDe(ESQUEMA_CUESTIONARIO)) : '') }] }],
   });
-  let sinFormato = false, msg;
-  for (let intento = 0; intento < 2 && !msg; intento++) {
+  let sinFormato = false, sinImg = false, msg;
+  for (let intento = 0; intento < 3 && !msg; intento++) {
     try {
-      msg = await client.messages.create(armar(sinFormato), { signal });
+      msg = await client.messages.create(armar(sinFormato, sinImg), { signal });
     } catch (e) {
       if (!sinFormato && e instanceof Anthropic.BadRequestError && /grammar|schema|json_schema|output_config|format/i.test(e.message)) { sinFormato = true; continue; }
+      if (!sinImg && figs.length && e instanceof Anthropic.BadRequestError && /image|url|download|fetch/i.test(e.message)) { sinImg = true; continue; }
       throw e;
     }
   }
   if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó generar las preguntas.');
   if (msg.stop_reason === 'max_tokens') throw new Error('La respuesta se cortó por longitud. Probá de nuevo.');
   const j = normalizar(ESQUEMA_CUESTIONARIO, extraerJSON(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('')));
+  // La figura de la pregunta (si la eligió la IA y existe en el artículo)
+  const conFigura = (q) => { const f = q.figura ? figuraDe(figs, q.figura) : null; return f ? { figura: f.etiqueta, figuraId: f.id } : {}; };
   // Validar y mezclar las opciones (los modelos tienden a poner la correcta siempre en el mismo lugar)
   const mezclar = (q, vf) => {
     const limpias = q.opciones.map((t) => t.replace(/^\s*([A-Da-d1-4][).:-]|\([A-Da-d1-4]\))\s*/, '').trim()).filter(Boolean);
@@ -497,16 +522,19 @@ export async function generarCuestionario({ apiKey, modelo, articulo, analisis, 
       // la correcta según el texto de la opción elegida, si el modelo la escribió
       const elegida = limpias[Math.min(Math.max(q.correcta, 1), limpias.length || 1) - 1] || '';
       const falso = /^f/i.test(elegida) || (!elegida && q.correcta === 2);
-      return { enunciado: q.enunciado, opciones: ['Verdadero', 'Falso'], correcta: falso ? 1 : 0, explicacion: q.explicacion, cita: q.cita, vf: true };
+      return { enunciado: q.enunciado, opciones: ['Verdadero', 'Falso'], correcta: falso ? 1 : 0, explicacion: q.explicacion, cita: q.cita, vf: true, ...conFigura(q) };
     }
     const ops = limpias.slice(0, 4);
     const ok = Math.min(Math.max(q.correcta, 1), ops.length) - 1;
     const orden = ops.map((_, i) => i).sort(() => Math.random() - 0.5);
-    return { enunciado: q.enunciado, opciones: orden.map((i) => ops[i]), correcta: orden.indexOf(ok), explicacion: q.explicacion, cita: q.cita };
+    return { enunciado: q.enunciado, opciones: orden.map((i) => ops[i]), correcta: orden.indexOf(ok), explicacion: q.explicacion, cita: q.cita, ...conFigura(q) };
   };
   const esVF = (p) => p.tipo === 'verdadero_falso' || (p.pre.opciones.length === 2 && /^v/i.test(p.pre.opciones[0] || ''));
-  const preguntas = j.preguntas.filter((p) => esVF(p) || (p.pre.opciones.length >= 2 && p.post.opciones.length >= 2)).slice(0, 5)
-    .map((p) => { const vf = esVF(p); return { tema: p.tema, tipo: vf ? 'verdadero_falso' : 'multiple', pre: mezclar(p.pre, vf), post: mezclar(p.post, vf) }; });
+  const preguntas = j.preguntas.filter((p) => esVF(p) || (p.pre.opciones.length >= 2 && p.post.opciones.length >= 2))
+    .map((p) => { const vf = esVF(p); return { tema: p.tema, tipo: vf ? 'verdadero_falso' : 'multiple', pre: mezclar(p.pre, vf), post: mezclar(p.post, vf) }; })
+    // Un par con imagen cuya figura no se encontró no se puede responder: se descarta.
+    .filter((p) => !((p.pre.figura === undefined && /imagen|figura/i.test(p.tema + p.pre.enunciado) && /^en (la|esta) (imagen|figura)/i.test(p.pre.enunciado))))
+    .slice(0, 6);
   if (!preguntas.length) throw new Error('No se pudieron generar las preguntas. Probá de nuevo.');
   return { preguntas, nivel, modelo: msg.model, fecha: new Date().toISOString() };
 }
