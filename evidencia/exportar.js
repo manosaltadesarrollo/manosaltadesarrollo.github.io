@@ -1,7 +1,7 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261205o';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261205o';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261206a';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261206a';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
@@ -113,7 +113,7 @@ export function cuestionarioTexto(c, { conRespuestas = false, markdown = false, 
     L.push(markdown ? `**${titulo}**` : titulo.toUpperCase(), '');
     c.preguntas.forEach((p, i) => {
       const q = p[k];
-      L.push(`${i + 1}. ${q.vf ? '(Verdadero o falso) ' : ''}${q.enunciado}`);
+      L.push(`${i + 1}. ${q.vf ? '(Verdadero o falso) ' : ''}${q.figura ? `[Mirá la ${q.figura} del artículo] ` : ''}${q.enunciado}`);
       if (q.vf) L.push('   ( ) Verdadero    ( ) Falso');
       else q.opciones.forEach((o, j) => L.push(`   ${LETRA[j]}) ${o}`));
       L.push('');
@@ -169,8 +169,11 @@ const CREAR_FORMULARIOS = String.raw`function crearFormularios(DATOS) {
     form.addTextItem().setTitle('Nombre y apellido').setHelpText('Usá el mismo nombre en el pretest y en el postest.').setRequired(true);
     DATOS.preguntas.forEach(function (p, i) {
       const q = p[k];
+      if (q.imagen) {
+        try { form.addImageItem().setTitle(q.figura || '').setImage(Utilities.newBlob(Utilities.base64Decode(q.imagen), 'image/jpeg', 'figura.jpg')); } catch (e) { /* sin imagen */ }
+      }
       const it = form.addMultipleChoiceItem();
-      it.setTitle((i + 1) + '. ' + (q.vf ? 'Verdadero o falso: ' : '') + q.enunciado)
+      it.setTitle((i + 1) + '. ' + (q.vf ? 'Verdadero o falso: ' : '') + (q.figura && !q.imagen ? '[' + q.figura + ', en pantalla] ' : '') + q.enunciado)
         .setChoices(q.opciones.map(function (o, j) { return it.createChoice(o, j === q.correcta); }))
         .setPoints(1)
         .setRequired(true);
@@ -235,9 +238,15 @@ const CREAR_FORMULARIOS = String.raw`function crearFormularios(DATOS) {
 }
 `;
 
-export function datosFormularios(c, titulo) {
+// Con figuras: la imagen de cada pregunta con figura va en base64 (JPEG) para que el asistente la ponga en el formulario.
+export function datosFormularios(c, titulo, figuras = []) {
   const t = String(titulo || 'Artículo').replace(/\s+/g, ' ').trim();
-  return { titulo: t.length > 90 ? t.slice(0, 89).replace(/\s+\S*$/, '') + '…' : t, preguntas: c.preguntas.map((p) => ({ tema: p.tema, pre: p.pre, post: p.post })) };
+  const img = (q) => {
+    const f = q.figuraId ? figuras.find((x) => x.id === q.figuraId) : null;
+    const m = /^data:image\/jpeg;base64,(.*)$/.exec(f?.src || '');
+    return m ? { ...q, imagen: m[1] } : q;
+  };
+  return { titulo: t.length > 90 ? t.slice(0, 89).replace(/\s+\S*$/, '') + '…' : t, preguntas: c.preguntas.map((p) => ({ tema: p.tema, pre: img(p.pre), post: img(p.post) })) };
 }
 
 // Versión manual: se pega y se ejecuta una vez por ateneo.
@@ -261,7 +270,7 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     if (d.token !== TOKEN) throw new Error('Código de seguridad incorrecto. Volvé a instalar el asistente desde la app.');
-    r = d.accion === 'probar' ? { ok: true } : Object.assign({ ok: true }, crearFormularios(d.datos));
+    r = d.accion === 'probar' ? { ok: true, version: 2 } : Object.assign({ ok: true, version: 2 }, crearFormularios(d.datos));
   } catch (err) {
     r = { ok: false, error: String((err && err.message) || err) };
   }

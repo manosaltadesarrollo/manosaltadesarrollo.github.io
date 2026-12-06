@@ -1,18 +1,18 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261205o';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261205o';
-import * as Biblio from './almacen.js?v=20261205o';
-import * as Acceso from './acceso.js?v=20261205o';
-import { generarPresentacion } from './presentacion.js?v=20261205o';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261205o';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261205o';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261205o';
+} from './guias.js?v=20261206a';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261206a';
+import * as Biblio from './almacen.js?v=20261206a';
+import * as Acceso from './acceso.js?v=20261206a';
+import { generarPresentacion } from './presentacion.js?v=20261206a';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261206a';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261206a';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261206a';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261205o';
+} from './servicios.js?v=20261206a';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -819,7 +819,7 @@ function renderCuestionario() {
   const c = E.cuestionario;
   const intro = '<h2>Pretest y postest</h2>';
   if (!c?.preguntas?.length) {
-    el.innerHTML = intro + `<p class="sub">5 preguntas simples (de opción múltiple y de verdadero o falso) para tomar antes de presentar el artículo y 5 “gemelas” para después, sobre el diseño, el nivel de evidencia, los resultados, los sesgos y la aplicabilidad. Se suman a las diapositivas (pretest al principio, postest al final) con las respuestas en las notas.</p>` +
+    el.innerHTML = intro + `<p class="sub">5 preguntas simples (de opción múltiple y de verdadero o falso) para tomar antes de presentar el artículo y 5 “gemelas” para después, sobre el diseño, el nivel de evidencia, los resultados, los sesgos y la aplicabilidad. Si el artículo tiene figuras, se suma una 6.ª sobre una imagen del trabajo (radiografía, resonancia…). Se suman a las diapositivas (pretest al principio, postest al final) con las respuestas en las notas.</p>` +
       (!E.ia ? '<div class="alert info">Primero hacé el análisis con IA: las preguntas se arman a partir de él.</div>'
         : !apiKey() ? '<div class="alert info">Requiere la clave de API. <button class="btn sm" id="btn-cuest-cfg">Configurar clave</button></div>'
         : selectorNivel() + `<button class="btn pri" id="btn-cuest">Generar pretest y postest</button>
@@ -833,7 +833,8 @@ function renderCuestionario() {
   const TR = textoResaltado(E.articulo, c);
   const bloque = (k, titulo) => `<div><h3>${titulo}</h3><ol class="cuest">${c.preguntas.map((p, i) => {
     const q = p[k];
-    return `<li><div class="cq">${q.vf ? '<span class="pill">V o F</span> ' : ''}${esc(q.enunciado)}</div><ol class="cop${q.vf ? ' vf' : ''}" type="A">${q.opciones.map((o, j) => `<li class="${ver && j === q.correcta ? 'ok' : ''}">${esc(o)}</li>`).join('')}</ol>${ver ? `<div class="sub cexp"><b>${esc(letraCorrecta(q))}.</b> ${esc(q.explicacion)}</div>` : ''}${TR?.ubicadas.has(`fuente-${k}-${i + 1}`) ? `<button type="button" class="vfuente ${k}" data-fuente="fuente-${k}-${i + 1}">📍 Ver en el texto</button>` : q.cita && ver ? `<div class="sub cexp">Fuente: «${esc(q.cita)}»</div>` : ''}</li>`;
+    const fq = q.figuraId ? (E.figuras || []).find((f) => f.id === q.figuraId && f.src) : null;
+    return `<li><div class="cq">${q.vf ? '<span class="pill">V o F</span> ' : ''}${fq ? '<span class="pill">🩻 Imagen</span> ' : ''}${esc(q.enunciado)}</div>${fq ? `<button type="button" class="cfig" data-fig="${esc(fq.id)}" title="Ampliar"><img src="${esc(fq.src)}" alt="${esc(fq.etiqueta)}"><span>${esc(fq.etiqueta)}</span></button>` : ''}<ol class="cop${q.vf ? ' vf' : ''}" type="A">${q.opciones.map((o, j) => `<li class="${ver && j === q.correcta ? 'ok' : ''}">${esc(o)}</li>`).join('')}</ol>${ver ? `<div class="sub cexp"><b>${esc(letraCorrecta(q))}.</b> ${esc(q.explicacion)}</div>` : ''}${TR?.ubicadas.has(`fuente-${k}-${i + 1}`) ? `<button type="button" class="vfuente ${k}" data-fuente="fuente-${k}-${i + 1}">📍 Ver en el texto</button>` : q.cita && ver ? `<div class="sub cexp">Fuente: «${esc(q.cita)}»</div>` : ''}</li>`;
   }).join('')}</ol></div>`;
   el.innerHTML = intro + `<div class="row no-print" style="margin-bottom:6px">
       <label class="row sub" style="gap:6px"><input type="checkbox" id="cuest-ver" ${ver ? 'checked' : ''}> Mostrar respuestas</label>
@@ -930,9 +931,13 @@ async function crearForms() {
   b.disabled = true;
   $('#forms-prog')?.classList.remove('hidden');
   try {
-    const r = await llamarAsistente({ accion: 'crear', datos: datosFormularios(actual.cuestionario, actual.articulo.titulo) });
+    const datos = datosFormularios(actual.cuestionario, actual.articulo.titulo, actual.figuras);
+    const r = await llamarAsistente({ accion: 'crear', datos });
     actual.cuestionario.formularios = { pre: r.pre, post: r.post, hoja: r.hoja, fecha: new Date().toISOString() };
-    if (E === actual) { renderMeet(); guardarHistorial(); }
+    if (E === actual) {
+      await renderMeet(); guardarHistorial();
+      if (!(r.version >= 2) && datos.preguntas.some((p) => p.pre.imagen || p.post.imagen)) $('#meet').insertAdjacentHTML('beforeend', '<div class="alert warn">Los formularios se crearon, pero sin la imagen de la pregunta con figura: tu asistente es de una versión anterior. Para que la próxima vez la imagen aparezca dentro del formulario, actualizalo: <b>Configurar el asistente → Copiar el código actualizado</b>. Mientras tanto, mostrá la figura en pantalla (la pregunta dice cuál es).</div>');
+    }
   } catch (e) {
     if (E !== actual) return;
     b.disabled = false;
@@ -954,6 +959,13 @@ $('#forms-copiar').onclick = async () => {
   await formsGuardar({ url: cfg.url, token });
   const codigo = scriptAsistente(token);
   try { await navigator.clipboard.writeText(codigo); $('#forms-estado').textContent = 'Código copiado. Seguí con el paso 2.'; }
+  catch { descargar('asistente-formularios.gs.txt', codigo, 'text/plain'); $('#forms-estado').textContent = 'No se pudo copiar: lo descargué en un archivo de texto.'; }
+};
+$('#forms-actualizar').onclick = async () => {
+  const cfg = await formsConfig();
+  if (!cfg.token) { $('#forms-estado').textContent = 'Todavía no instalaste el asistente: seguí los pasos de arriba.'; return; }
+  const codigo = scriptAsistente(cfg.token); // mismo código de seguridad: la dirección no cambia
+  try { await navigator.clipboard.writeText(codigo); $('#forms-estado').textContent = 'Código actualizado copiado. Seguí los pasos para actualizar.'; }
   catch { descargar('asistente-formularios.gs.txt', codigo, 'text/plain'); $('#forms-estado').textContent = 'No se pudo copiar: lo descargué en un archivo de texto.'; }
 };
 $('#forms-guardar').onclick = async (e) => {
@@ -985,7 +997,7 @@ async function correrCuestionario() {
   const t0 = Date.now();
   const tick = setInterval(() => { const t = $('#cuest-prog-txt'); if (t) t.textContent = `Armando las preguntas… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
   try {
-    const c = await generarCuestionario({ apiKey: key, modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: actual.ia.resultado, nivel: nivelCuest(), signal: abortCuest.signal });
+    const c = await generarCuestionario({ apiKey: key, modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: actual.ia.resultado, figuras: actual.figuras || [], nivel: nivelCuest(), signal: abortCuest.signal });
     if (E !== actual) return;
     E.cuestionario = c;
     renderCuestionario();

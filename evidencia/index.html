@@ -142,6 +142,9 @@ details.figuras{margin-top:10px}details.figuras summary{cursor:pointer;font-weig
 dialog.dlg-fig{max-width:min(1100px,96vw);width:96vw;border:0;border-radius:14px;padding:14px}
 dialog.dlg-fig::backdrop{background:rgba(0,0,0,.6)}.fig-dlg img{width:100%;max-height:72vh;object-fit:contain;margin:10px 0;background:#fff}
 @media print{details.figuras{display:none}.fig-card{grid-template-columns:1fr 1fr}}
+.cfig{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px;margin:4px 0 6px;cursor:zoom-in;font:inherit;font-size:12px;color:var(--muted);max-width:100%}
+.cfig img{max-width:100%;max-height:200px;object-fit:contain}
+details.actualizar{margin:10px 0;border:1px solid var(--line);border-radius:10px;padding:8px 10px}details.actualizar summary{cursor:pointer}
 </style>
 </head>
 <body>
@@ -265,11 +268,18 @@ dialog.dlg-fig::backdrop{background:rgba(0,0,0,.6)}.fig-dlg img{width:100%;max-h
     </ol>
     <label class="f"><span>URL de la aplicación web</span><input class="i" id="forms-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
     <p class="sub" id="forms-estado" aria-live="polite"></p>
+    <details class="actualizar"><summary><b>¿Ya lo tenés instalado? Actualizarlo</b> (para que las preguntas con imagen la muestren en el formulario)</summary>
+      <ol class="pasos">
+        <li><button class="btn sm" type="button" id="forms-actualizar">Copiar el código actualizado</button> (conserva tu código de seguridad).</li>
+        <li>En <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> abrí el proyecto “Asistente M.A.No”, borrá todo, pegá el código nuevo y guardá.</li>
+        <li><b>Implementar → Gestionar implementaciones</b> → el lápiz ✏️ → en <b>Versión</b> elegí <b>Nueva versión</b> → <b>Implementar</b>. La dirección /exec queda igual: no hace falta pegarla de nuevo.</li>
+      </ol>
+    </details>
     <p class="sub">Si “Cualquier usuario” no aparece en “Quién tiene acceso”, el administrador de tu Workspace lo tiene bloqueado: se habilita en la consola de administración. Si alguna vez copiás el código de nuevo, hay que volver a implementarlo.</p>
     <div class="row" style="justify-content:flex-end"><button class="btn pri" id="forms-guardar" type="button">Guardar y probar</button></div>
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20261205o"></script>
+<script type="module" src="app.js?v=20261206a"></script>
 </body>
 </html>
