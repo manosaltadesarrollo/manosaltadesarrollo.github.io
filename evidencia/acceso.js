@@ -8,7 +8,7 @@
 // "v1$…" que hay que copiar acá. Una vez publicado, solo vale esa clave (para
 // cambiarla: vaciar VERIFICADOR, crear la nueva y publicar su código; antes hacer
 // una copia de seguridad de las lecturas, porque se cifran con la clave).
-export const VERIFICADOR = 'v1$600000$VJQ1nvqzAd3qUdprV9chiw==$dkD9C2sIEzaW0Nj44iB/mi5dC1hkpmg1P2axyyi2WhA=';
+export const VERIFICADOR = 'v1$600000$SyMXlH51rJ7clG+N0En0HQ==$Db1JMH7JM6qZZpMxnBXTW+IgeFM+CxZzCTzmgARGZZM=';
 
 const ITER = 600000;
 const SES = 'evidencia.sesion';          // llave de la sesión (solo esta pestaña)
