@@ -27,9 +27,10 @@ jobs:
           for intento in 1 2 3; do
             code=$(curl -s -o /tmp/r.txt -w '%{http_code}' -m 30 \
               "$SUPABASE_URL/rest/v1/equipos?select=id&limit=1" \
-              -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $SUPABASE_KEY") || code=000
-            echo "Intento $intento: HTTP $code"
-            if [ "$code" = "200" ]; then echo "Supabase activo."; exit 0; fi
+              -H "apikey: $SUPABASE_KEY") || code=000   # las claves "sb_publishable_" van sólo en apikey (no como Bearer)
+            echo "Intento $intento: HTTP $code"; [ "$code" = "200" ] || head -c 300 /tmp/r.txt; echo
+            # 200, o "permission denied" (42501): en ambos casos respondió la base de datos, que es la actividad que cuenta
+            if [ "$code" = "200" ] || grep -q '"42501"' /tmp/r.txt; then echo "Supabase activo (respondió la base de datos)."; exit 0; fi
             sleep 20
           done
           echo "::error::Supabase no respondió (HTTP $code). Revisá si el proyecto está pausado: https://supabase.com/dashboard/project/nqvvirmcegpjpruawhrr"
