@@ -88,6 +88,8 @@ textarea.i{resize:vertical;min-height:90px}
 details summary{cursor:pointer;font-weight:600}
 a{color:var(--pri)}
 #print{display:none}
+.arbox{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.arpill{border:0;border-radius:999px;padding:4px 10px;font-weight:700;font-size:13px;cursor:pointer}.arpill.ok{background:#e3f4e6;color:#1e7a34}.arpill.debe{background:#fdecea;color:#b3261e}
 .rxitem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
 .qxdia{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.qxdia:first-of-type{border-top:0;margin-top:0;padding-top:0}
 .qxhome{border-left:5px solid var(--pri)}
@@ -2947,7 +2949,7 @@ function cirugiasCardHTML(p){
   const cs = (p.cirugias || []).slice().sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
   return `<div class="card"><div class="row" style="margin-bottom:6px"><h2 class="grow" style="margin:0">🩺 Cirugías (${cs.length})</h2><button class="btn sm pri" data-act="cir-agendar">📅 Agendar cirugía</button><button class="btn sm" data-act="cir-nueva">➕ Registrar cirugía</button></div>
     ${(() => { const d = fechaCirDeEvol(p); return d && !(p.programadas || []).some(x => x.fecha === d) ? `<div class="alert warn" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="grow">La evolución dice que se programa para el <b>${diaSemana(d)} ${fmtDate(d)}</b>.</span><button class="btn sm pri" data-act="cir-agendar">📅 Agendar</button></div>` : ''; })()}
-    ${(p.programadas || []).filter(x => x.fecha >= isoDate(new Date())).sort((a, b) => a.fecha.localeCompare(b.fecha)).map(x => `<div class="alert info" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="grow">📅 <b>Programada: ${diaSemana(x.fecha)} ${fmtDate(x.fecha)}</b> · ${esc(x.desde)}–${esc(x.hasta)}${x.institucion ? ' · ' + esc(x.institucion) : ''}<br><span class="sub">${esc(docCap(x.dx || ''))}</span></span><button class="btn sm" data-act="cir-prog-del" data-pid2="${x.id}" title="Quitar de la lista (no borra el evento de Google)">✕</button></div>`).join('')}
+    ${(p.programadas || []).filter(x => x.fecha >= isoDate(new Date())).sort((a, b) => a.fecha.localeCompare(b.fecha)).map(x => `<div class="alert info" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="grow">📅 <b>Programada: ${diaSemana(x.fecha)} ${fmtDate(x.fecha)}</b> · ${esc(x.desde)}–${esc(x.hasta)}${x.institucion ? ' · ' + esc(x.institucion) : ''}<br><span class="sub">${esc(dxConLado(x))}${x.arancel && x.arancel.cobra ? ' · Arancel ' + (x.arancel.monto ? fmtPesos(x.arancel.monto) : '') + (x.arancel.pagado ? ' ✅ pagó' : ' ⏳ no pagó') : ''}</span></span><button class="btn sm" data-act="cir-prog-del" data-pid2="${x.id}" title="Quitar de la lista (no borra el evento de Google)">✕</button></div>`).join('')}
     ${cs.length ? `<ul class="list">${cs.map(c => `<li data-act="cir-ver" data-cid="${c.id}"><div class="grow"><div class="name">${fmtDate(c.fecha)}${c.lado ? ' · ' + ladoTxt(c.lado) : ''} · ${esc(c.dx || '')}</div>
       ${practicasHTML(c.practicas, 60)}<div class="sub">Cirujano: ${esc(c.cirujano || '')}${c.ayudante ? ' · Ayudante: ' + esc(c.ayudante) : ''}${c.anestesia ? ' · ' + esc(c.anestesia) : ''}${c.lugar ? ' · ' + esc(c.lugar) : ''}</div></div></li>`).join('')}</ul>`
     : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">Sin cirugías registradas.</div>`}</div>`;
@@ -2957,12 +2959,15 @@ const CIR_DIAS = [2, 5];   // martes y viernes
 const FERIADOS_FIJOS = ['01-01', '03-24', '04-02', '05-01', '05-25', '06-20', '07-09', '12-08', '12-25'];   // feriados nacionales de fecha fija
 const proximosDiasCir = (n = 6) => { const out = [], d = new Date(); d.setHours(0, 0, 0, 0); while (out.length < n){ d.setDate(d.getDate() + 1); if (CIR_DIAS.includes(d.getDay()) && !FERIADOS_FIJOS.includes(isoDate(d).slice(5))) out.push(isoDate(d)); } return out; };
 const hhmm = t => (t || '').replace(':', '') + '00';
+const dxConLado = x => { const d = docCap(x.dx || ''); return x.lado && !/derech|izquierd|bilateral|ambos|ambas/i.test(d) ? `${d} (${ladoTxt(x.lado)})` : d; };
+const fmtPesos = n => '$ ' + Math.round(+n || 0).toLocaleString('es-AR');
 function eventoCirugia(p, x){
   const cods = (x.codigos || []).map(i => i.c + (i.d ? ' ' + nunCorto(i.d, 70) : '')).join('; ');
-  const titulo = `Cx: ${fullName(p)} · ${docCap(x.dx || 'cirugía')}`;
+  const dxl = dxConLado(x);
+  const titulo = `Cx: ${fullName(p)} · ${dxl || 'Cirugía'}`;
   const bloque = ls => ls.filter(Boolean).join('\n');
   const det = [bloque([`Paciente: ${fullName(p)}`, p.dni ? 'DNI: ' + fmtDNI(p.dni) : '', p.nacimiento ? 'Edad: ' + edad(p.nacimiento) : '', p.obraSocial ? 'Cobertura: ' + p.obraSocial + (p.nroAfiliado ? ' Nº ' + p.nroAfiliado : '') : '', p.telefono ? 'Teléfono: ' + p.telefono : '']),
-    bloque(['Diagnóstico: ' + docCap(x.dx || ''), cods ? 'Práctica: ' + cods : '', x.anestesia ? 'Anestesia: ' + x.anestesia : '', x.materiales ? 'Materiales: ' + x.materiales.replace(/\n+/g, '; ') : '', x.notas ? 'Notas: ' + x.notas : '']),
+    bloque(['Diagnóstico: ' + dxl, cods ? 'Práctica: ' + cods : '', x.anestesia ? 'Anestesia: ' + x.anestesia : '', x.materiales ? 'Materiales: ' + x.materiales.replace(/\n+/g, '; ') : '', x.notas ? 'Notas: ' + x.notas : '']),
     'Agendado desde Historias Clínicas M.A.N.O'].join('\n\n');
   return { titulo, det, lugar: x.institucion || '' };
 }
@@ -3006,11 +3011,13 @@ function porAgendar(){
 function listaQuirofanoTexto(d){
   const l = programadasTodas(d).filter(({ x }) => x.fecha === d);
   return [`🏥 Quirófano ${diaSemana(d)} ${fmtDate(d)}${l[0] && l[0].x.institucion ? ' · ' + l[0].x.institucion : ''}`, '',
-    ...l.map(({ p, x }, i) => `${i + 1}. ${fullName(p)}${p.nacimiento ? ' (' + edad(p.nacimiento) + ')' : ''}${p.obraSocial ? ' · ' + p.obraSocial : ''}\n   ${docCap(x.dx || '')}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => c.c).join(' + ') : ''}${x.materiales ? '\n   Material: ' + x.materiales.replace(/\n+/g, '; ') : ''}${x.notas ? '\n   ' + x.notas : ''}`)].join('\n');
+    ...l.map(({ p, x }, i) => `${i + 1}. ${fullName(p)}${p.nacimiento ? ' (' + edad(p.nacimiento) + ')' : ''}${p.obraSocial ? ' · ' + p.obraSocial : ''}\n   ${dxConLado(x)}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => c.c).join(' + ') : ''}${x.materiales ? '\n   Material: ' + x.materiales.replace(/\n+/g, '; ') : ''}${x.notas ? '\n   ' + x.notas : ''}`)].join('\n');
 }
 function qxItemHTML({ p, x }, pasado, cal){
   return `<li style="cursor:default;align-items:flex-start"><div class="grow"><div class="name"><a href="#" data-act="qx-ficha" data-pid="${p.id}">${esc(fullName(p))}</a>${p.nacimiento ? ` <span class="sub">${esc(edad(p.nacimiento))}</span>` : ''}${p.obraSocial ? ` <span class="pill">${esc(p.obraSocial)}</span>` : ''}</div>
-    <div style="font-weight:600;color:var(--pri)">🩺 ${esc(docCap(x.dx || 'Sin diagnóstico'))}</div>
+    <div style="font-weight:600;color:var(--pri)">🩺 ${esc(dxConLado(x) || 'Sin diagnóstico')}</div>
+    ${p.obraSocial ? `<div class="sub">${esc(p.obraSocial)}${p.nroAfiliado ? ' · Nº ' + esc(p.nroAfiliado) : ''}${p.dni ? ' · DNI ' + esc(fmtDNI(p.dni)) : ''}${p.telefono ? ' · 📞 ' + esc(p.telefono) : ''}</div>` : ''}
+    ${x.arancel && x.arancel.cobra ? `<div style="margin-top:4px"><button class="arpill ${x.arancel.pagado ? 'ok' : 'debe'}" data-act="qx-pago" data-pid="${p.id}" data-xid="${x.id}" title="Tocá para cambiar">Arancel ${x.arancel.monto ? fmtPesos(x.arancel.monto) : ''} · ${x.arancel.pagado ? '✅ Pagó' : '⏳ No pagó'}</button></div>` : `<div class="sub" style="margin-top:2px">Sin arancel</div>`}
     <div class="sub">${esc(x.desde)}–${esc(x.hasta)}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => esc(c.c)).join(' + ') : ''}${x.anestesia ? ' · ' + esc(x.anestesia) : ''}${x.materiales ? ' · Material: ' + esc(x.materiales.replace(/\n+/g, '; ')) : ''}${x.notas ? ' · ' + esc(x.notas) : ''}${x.autor && x.autor.n ? ' · ' + esc(x.autor.n) : ''}</div></div>
     ${pasado ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm" href="${esc(urlGoogleCal(p, x, cal))}" target="_blank" rel="noopener" title="Agregar / abrir en Google Calendar">📅</a><button class="btn sm" data-act="qx-repro" data-pid="${p.id}" data-xid="${x.id}">✏️ Reprogramar</button><button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="Suspender">✕</button></div>`}</li>`;
 }
@@ -3024,7 +3031,8 @@ async function renderQuirofano(){
   <div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="home">← Volver</button><span class="grow"></span><a class="btn sm" href="${gcal}" target="_blank" rel="noopener">📅 Abrir Google Calendar</a></div>
   <div class="card"><h2>🏥 Quirófano · cirugías programadas (${prox.length})</h2>
     ${dias.length ? dias.map(d => { const l = prox.filter(({ x }) => x.fecha === d), lugar = [...new Set(l.map(({ x }) => x.institucion).filter(Boolean))].join(' / ');
-      return `<div class="qxdia"><div class="row" style="align-items:center;margin-bottom:6px"><div class="grow"><b style="font-size:17px">${diaSemana(d)} ${fmtDate(d)}</b>${d === hoy ? ' <span class="pill ok">HOY</span>' : ''}<div class="sub">${l.length} cirugía${l.length === 1 ? '' : 's'}${lugar ? ' · ' + esc(lugar) : ''}</div></div>
+      const ar = l.filter(({ x }) => x.arancel && x.arancel.cobra), cob = ar.filter(({ x }) => x.arancel.pagado).reduce((a, { x }) => a + (+x.arancel.monto || 0), 0), deb = ar.filter(({ x }) => !x.arancel.pagado).reduce((a, { x }) => a + (+x.arancel.monto || 0), 0);
+      return `<div class="qxdia"><div class="row" style="align-items:center;margin-bottom:6px"><div class="grow"><b style="font-size:17px">${diaSemana(d)} ${fmtDate(d)}</b>${d === hoy ? ' <span class="pill ok">HOY</span>' : ''}<div class="sub">${l.length} cirugía${l.length === 1 ? '' : 's'}${lugar ? ' · ' + esc(lugar) : ''}${ar.length ? ` · Aranceles: <b style="color:var(--ok,#2e7d32)">${fmtPesos(cob)} cobrado</b>${deb ? ` · <b style="color:#c0392b">${fmtPesos(deb)} pendiente</b>` : ''}` : ''}</div></div>
         <button class="btn sm" data-act="qx-enviar" data-d="${d}" title="Enviar la lista del día (WhatsApp, mail…)">📤 Enviar lista</button></div><ul class="list">${l.map(it => qxItemHTML(it, false, pf.calCirugias)).join('')}</ul></div>`; }).join('')
     : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">No hay cirugías programadas. Se agendan desde la ficha del paciente (📅 Agendar cirugía).</div>`}
   </div>
@@ -3037,7 +3045,8 @@ async function agendarCirugiaModal(base, existente){
   const ped = base || (p.pedidos || []).filter(x => x.tipoDoc === 'cirugia').slice(-1)[0] || {};
   const codigos = esIPS(ped.cobertura || p.obraSocial) ? (ped.ipsCod || []) : (ped.practicas || []);
   const dEvo = fechaCirDeEvol(p), dias = proximosDiasCir(); if (dEvo && !dias.includes(dEvo)) dias.unshift(dEvo);
-  const x = existente ? { ...existente } : { id: uid(), fecha: dEvo || dias[0], desde: '07:30', hasta: '14:00', dx: ped.dx || dxDe(p), codigos, anestesia: ped.anestesia || '', materiales: ped.materiales || '', institucion: ped.institucion || 'Hospital Privado Salta', notas: '' };
+  const x = existente ? { ...existente } : { id: uid(), fecha: dEvo || dias[0], desde: '07:30', hasta: '14:00', dx: ped.dx || dxDe(p), lado: ped.lado || (sectorDeDx(ped.dx || dxDe(p)) || {}).lado || '', codigos, anestesia: ped.anestesia || '', materiales: ped.materiales || '', institucion: ped.institucion || 'Hospital Privado Salta', notas: '', arancel: { cobra: false, monto: '', pagado: false } };
+  x.arancel = x.arancel || { cobra: false, monto: '', pagado: false };
   const dia = d => { const [y, m, dd] = d.split('-').map(Number); return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(y, m - 1, dd).getDay()] + ' ' + dd + '/' + m; };
   if (existente && !dias.includes(existente.fecha)) dias.unshift(existente.fecha);
   openModal(existente ? '📅 Reprogramar cirugía' : '📅 Agendar cirugía', `<form id="agF">
@@ -3047,6 +3056,13 @@ async function agendarCirugiaModal(base, existente){
       <input class="i" type="date" id="agFecha" value="${x.fecha}" style="margin-top:8px;max-width:220px"></label>
     <div class="grid2 keep2"><label class="f"><span>Desde</span><input class="i" type="time" id="agDesde" value="${x.desde}"></label><label class="f"><span>Hasta</span><input class="i" type="time" id="agHasta" value="${x.hasta}"></label></div>
     <label class="f"><span>Diagnóstico</span><input class="i" id="agDx" value="${esc(x.dx)}"></label>
+    <label class="f"><span>Lado</span><div class="chips" id="agLado">${LADOS.map(([v, t]) => `<button type="button" class="chip ${v === (x.lado || '') ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div></label>
+    <div class="sub" style="margin:-4px 0 10px">Cobertura: <b>${esc(p.obraSocial || 'sin cargar')}</b>${p.nroAfiliado ? ' · Nº ' + esc(p.nroAfiliado) : ''}${p.dni ? ' · DNI ' + esc(fmtDNI(p.dni)) : ''} · <a href="#" id="agDatos">editar datos</a></div>
+    <div class="arbox"><label class="pillopt" style="border:0;padding:0"><input type="checkbox" id="agCobra" ${x.arancel.cobra ? 'checked' : ''}> <b>Cobra arancel</b></label>
+      <div id="agArDet" class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;${x.arancel.cobra ? '' : 'display:none'}">
+        <label class="row" style="gap:6px;align-items:center">$ <input class="i" type="number" min="0" step="1000" inputmode="numeric" id="agMonto" value="${esc(x.arancel.monto)}" placeholder="Monto" style="width:150px"></label>
+        <div class="chips" id="agPago"><button type="button" class="chip ${x.arancel.pagado ? '' : 'on'}" data-v="0">⏳ Pendiente</button><button type="button" class="chip ${x.arancel.pagado ? 'on' : ''}" data-v="1">✅ Pagó</button></div></div>
+      <div class="sub" style="margin-top:6px">El arancel queda sólo en la app: no se manda a Google Calendar ni a la lista del quirófano.</div></div>
     ${codigos.length ? `<div class="sub" style="margin-bottom:8px">Práctica: ${codigos.map(i => '<b>' + esc(i.c) + '</b>').join(' + ')}</div>` : ''}
     <label class="f"><span>Lugar</span><input class="i" id="agLugar" value="${esc(x.institucion)}"></label>
     <label class="f"><span>Notas (opcional)</span><input class="i" id="agNotas" placeholder="Ej: primer paciente, ayuno 8 h, pedir arco en C"></label>
@@ -3056,7 +3072,11 @@ async function agendarCirugiaModal(base, existente){
     <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn" id="agIcs">⬇️ .ics</button><button class="btn pri" id="agGo">📅 Agendar en Google Calendar</button></div></form>`);
   $('#agDias').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; $('#agFecha').value = b.dataset.d; $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
   $('#agFecha').onchange = () => $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.d === $('#agFecha').value));
-  const leer = () => Object.assign(x, { fecha: $('#agFecha').value || x.fecha, desde: $('#agDesde').value || '07:30', hasta: $('#agHasta').value || '14:00', dx: $('#agDx').value.trim(), institucion: $('#agLugar').value.trim(), notas: $('#agNotas').value.trim() });
+  $('#agLado').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; x.lado = b.dataset.v; $('#agLado').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
+  $('#agCobra').onchange = () => { $('#agArDet').style.display = $('#agCobra').checked ? '' : 'none'; if ($('#agCobra').checked) $('#agMonto').focus(); };
+  $('#agPago').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; x.arancel.pagado = b.dataset.v === '1'; $('#agPago').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
+  $('#agDatos').onclick = ev => { ev.preventDefault(); leer(); patientForm(p, 'Datos del paciente', () => agendarCirugiaModal(base, { ...x })); };
+  const leer = () => Object.assign(x, { arancel: { ...x.arancel, cobra: $('#agCobra').checked, monto: $('#agMonto').value, pagado: !!x.arancel.pagado, fechaPago: x.arancel.pagado ? (x.arancel.fechaPago || Date.now()) : null }, fecha: $('#agFecha').value || x.fecha, desde: $('#agDesde').value || '07:30', hasta: $('#agHasta').value || '14:00', dx: $('#agDx').value.trim(), institucion: $('#agLugar').value.trim(), notas: $('#agNotas').value.trim() });
   const registrar = async () => { leer(); const cal = $('#agCal').value.trim();
     if (cal !== (pf.calCirugias || '')){ const nuevo = { ...pf, calCirugias: cal }; try { await Sync.savePerfil(nuevo); } catch(_){ await DB.setMeta('perfil', nuevo); } }
     delete x.cancelada; p.programadas = (p.programadas || []).filter(y => y.id !== x.id); p.programadas.push({ ...x, autor: x.autor || firmaActual(pf), creado: x.creado || Date.now(), modificado: Date.now() });
@@ -3500,6 +3520,7 @@ document.addEventListener('click', async e => {
     case 'qx-ficha': go('patient', el.dataset.pid); break;
     case 'qx-repro': App.current = el.dataset.pid; { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); agendarCirugiaModal(null, x); } break;
     case 'qx-google': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid), pf = (await DB.getMeta('perfil')) || {}; const w = window.open(urlGoogleCal(p, x, pf.calCirugias), '_blank'); if (!w) toast('Permití las ventanas emergentes para abrir Google Calendar'); } break;
+    case 'qx-pago': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); if (!x || !x.arancel) break; x.arancel.pagado = !x.arancel.pagado; x.arancel.fechaPago = x.arancel.pagado ? Date.now() : null; x.modificado = Date.now(); await savePatient(p); renderQuirofano(); toast(x.arancel.pagado ? `✅ ${fullName(p)}: arancel pagado` : `${fullName(p)}: arancel pendiente`, x.arancel.pagado); } break;
     case 'qx-cancel': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); if (!x || !confirm(`¿Suspender la cirugía de ${fullName(p)} del ${fmtDate(x.fecha)}? (El evento de Google Calendar se borra desde el calendario.)`)) break; x.cancelada = Date.now(); await savePatient(p); renderQuirofano(); toast('Cirugía suspendida'); } break;
     case 'qx-enviar': { const t = listaQuirofanoTexto(el.dataset.d); try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); toast('Lista copiada', true); } } catch(e){ if (e.name !== 'AbortError'){ try { await navigator.clipboard.writeText(t); toast('Lista copiada', true); } catch(_){ toast('No se pudo compartir'); } } } } break;
     case 'qx-agendar': App.current = el.dataset.pid; agendarCirugiaModal(); break;
