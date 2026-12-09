@@ -29,7 +29,8 @@ jobs:
               "$SUPABASE_URL/rest/v1/equipos?select=id&limit=1" \
               -H "apikey: $SUPABASE_KEY") || code=000   # las claves "sb_publishable_" van sólo en apikey (no como Bearer)
             echo "Intento $intento: HTTP $code"; [ "$code" = "200" ] || head -c 300 /tmp/r.txt; echo
-            if [ "$code" = "200" ]; then echo "Supabase activo."; exit 0; fi
+            # 200, o "permission denied" (42501): en ambos casos respondió la base de datos, que es la actividad que cuenta
+            if [ "$code" = "200" ] || grep -q '"42501"' /tmp/r.txt; then echo "Supabase activo (respondió la base de datos)."; exit 0; fi
             sleep 20
           done
           echo "::error::Supabase no respondió (HTTP $code). Revisá si el proyecto está pausado: https://supabase.com/dashboard/project/nqvvirmcegpjpruawhrr"
