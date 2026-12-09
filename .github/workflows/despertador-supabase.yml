@@ -27,8 +27,8 @@ jobs:
           for intento in 1 2 3; do
             code=$(curl -s -o /tmp/r.txt -w '%{http_code}' -m 30 \
               "$SUPABASE_URL/rest/v1/equipos?select=id&limit=1" \
-              -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $SUPABASE_KEY") || code=000
-            echo "Intento $intento: HTTP $code"
+              -H "apikey: $SUPABASE_KEY") || code=000   # las claves "sb_publishable_" van sólo en apikey (no como Bearer)
+            echo "Intento $intento: HTTP $code"; [ "$code" = "200" ] || head -c 300 /tmp/r.txt; echo
             if [ "$code" = "200" ]; then echo "Supabase activo."; exit 0; fi
             sleep 20
           done
