@@ -2912,11 +2912,11 @@ function listaQuirofanoTexto(d){
   return [`🏥 Quirófano ${diaSemana(d)} ${fmtDate(d)}${l[0] && l[0].x.institucion ? ' · ' + l[0].x.institucion : ''}`, '',
     ...l.map(({ p, x }, i) => `${i + 1}. ${fullName(p)}${p.nacimiento ? ' (' + edad(p.nacimiento) + ')' : ''}${p.obraSocial ? ' · ' + p.obraSocial : ''}\n   ${docCap(x.dx || '')}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => c.c).join(' + ') : ''}${x.materiales ? '\n   Material: ' + x.materiales.replace(/\n+/g, '; ') : ''}${x.notas ? '\n   ' + x.notas : ''}`)].join('\n');
 }
-function qxItemHTML({ p, x }, pasado){
+function qxItemHTML({ p, x }, pasado, cal){
   return `<li style="cursor:default;align-items:flex-start"><div class="grow"><div class="name"><a href="#" data-act="qx-ficha" data-pid="${p.id}">${esc(fullName(p))}</a>${p.nacimiento ? ` <span class="sub">${esc(edad(p.nacimiento))}</span>` : ''}${p.obraSocial ? ` <span class="pill">${esc(p.obraSocial)}</span>` : ''}</div>
     <div style="font-weight:600;color:var(--pri)">🩺 ${esc(docCap(x.dx || 'Sin diagnóstico'))}</div>
     <div class="sub">${esc(x.desde)}–${esc(x.hasta)}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => esc(c.c)).join(' + ') : ''}${x.anestesia ? ' · ' + esc(x.anestesia) : ''}${x.materiales ? ' · Material: ' + esc(x.materiales.replace(/\n+/g, '; ')) : ''}${x.notas ? ' · ' + esc(x.notas) : ''}${x.autor && x.autor.n ? ' · ' + esc(x.autor.n) : ''}</div></div>
-    ${pasado ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn sm" data-act="qx-google" data-pid="${p.id}" data-xid="${x.id}" title="Abrir el evento en Google Calendar">📅</button><button class="btn sm" data-act="qx-repro" data-pid="${p.id}" data-xid="${x.id}">✏️ Reprogramar</button><button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="Suspender">✕</button></div>`}</li>`;
+    ${pasado ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm" href="${esc(urlGoogleCal(p, x, cal))}" target="_blank" rel="noopener" title="Agregar / abrir en Google Calendar">📅</a><button class="btn sm" data-act="qx-repro" data-pid="${p.id}" data-xid="${x.id}">✏️ Reprogramar</button><button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="Suspender">✕</button></div>`}</li>`;
 }
 async function renderQuirofano(){
   const hoy = isoDate(new Date()), pf = (await DB.getMeta('perfil')) || {};
@@ -2929,7 +2929,7 @@ async function renderQuirofano(){
   <div class="card"><h2>🏥 Quirófano · cirugías programadas (${prox.length})</h2>
     ${dias.length ? dias.map(d => { const l = prox.filter(({ x }) => x.fecha === d), lugar = [...new Set(l.map(({ x }) => x.institucion).filter(Boolean))].join(' / ');
       return `<div class="qxdia"><div class="row" style="align-items:center;margin-bottom:6px"><div class="grow"><b style="font-size:17px">${diaSemana(d)} ${fmtDate(d)}</b>${d === hoy ? ' <span class="pill ok">HOY</span>' : ''}<div class="sub">${l.length} cirugía${l.length === 1 ? '' : 's'}${lugar ? ' · ' + esc(lugar) : ''}</div></div>
-        <button class="btn sm" data-act="qx-enviar" data-d="${d}" title="Enviar la lista del día (WhatsApp, mail…)">📤 Enviar lista</button></div><ul class="list">${l.map(it => qxItemHTML(it)).join('')}</ul></div>`; }).join('')
+        <button class="btn sm" data-act="qx-enviar" data-d="${d}" title="Enviar la lista del día (WhatsApp, mail…)">📤 Enviar lista</button></div><ul class="list">${l.map(it => qxItemHTML(it, false, pf.calCirugias)).join('')}</ul></div>`; }).join('')
     : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">No hay cirugías programadas. Se agendan desde la ficha del paciente (📅 Agendar cirugía).</div>`}
   </div>
   ${pend.length ? `<div class="card"><h2>⏳ Por agendar (${pend.length})</h2><ul class="list">${pend.map(({ p, motivo }) => `<li style="cursor:default"><div class="grow"><div class="name"><a href="#" data-act="qx-ficha" data-pid="${p.id}">${esc(fullName(p))}</a></div><div class="sub">${esc(docCap(dxDe(p) || ''))}${dxDe(p) ? ' · ' : ''}${esc(motivo)}</div></div><button class="btn sm pri" data-act="qx-agendar" data-pid="${p.id}">📅 Agendar</button></li>`).join('')}</ul></div>` : ''}
