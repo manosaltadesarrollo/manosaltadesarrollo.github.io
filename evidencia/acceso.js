@@ -82,9 +82,18 @@ function pedirSesion(espera = 600) {
     c.postMessage({ pide: true });
   });
 }
+// Pestaña abierta desde la app (window.open): leer la sesión directamente de la que la abrió.
+function sesionDelOpener() {
+  try {
+    const o = window.opener;
+    if (!o || o.location.origin !== location.origin) return null;
+    const ses = o.sessionStorage.getItem(SES);
+    return ses ? { ses, api: o.sessionStorage.getItem(API_S) || '' } : null;
+  } catch { return null; }
+}
 async function sesionDeOtraPestana() {
   if (!verificadorActivo()) return false;
-  const r = await pedirSesion();
+  const r = sesionDelOpener() || await pedirSesion(1500);
   if (!r) return false;
   try {
     await activar(deB64(r.ses));
