@@ -145,6 +145,13 @@ dialog.dlg-fig::backdrop{background:rgba(0,0,0,.6)}.fig-dlg img{width:100%;max-h
 .cfig{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px;margin:4px 0 6px;cursor:zoom-in;font:inherit;font-size:12px;color:var(--muted);max-width:100%}
 .cfig img{max-width:100%;max-height:200px;object-fit:contain}
 details.actualizar{margin:10px 0;border:1px solid var(--line);border-radius:10px;padding:8px 10px}details.actualizar summary{cursor:pointer}
+a.gl{color:inherit;text-decoration:underline dotted var(--pri);text-decoration-thickness:2px;text-underline-offset:3px;cursor:help}
+a.gl:hover{color:var(--pri)}
+dialog.dlg-gl{max-width:min(560px,94vw);border:0;border-radius:14px;padding:16px}dialog.dlg-gl::backdrop{background:rgba(0,0,0,.45)}
+.gl-cat{font-size:12px;font-weight:700;color:var(--acc,#DA5D30);text-transform:uppercase;letter-spacing:.06em}
+.gl-caja p{margin:8px 0}.gl-ej{background:var(--pri2,#F0EBF6);border-radius:8px;padding:8px 10px;margin:8px 0}
+.gl-int{background:#E7F6EC;border-left:4px solid #067647;border-radius:8px;padding:8px 10px;margin:8px 0}
+@media print{a.gl{text-decoration:none}}
 </style>
 </head>
 <body>
@@ -280,6 +287,6 @@ details.actualizar{margin:10px 0;border:1px solid var(--line);border-radius:10px
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20261206c"></script>
+<script type="module" src="app.js?v=20261209a"></script>
 </body>
 </html>

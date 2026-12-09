@@ -1,18 +1,19 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261206c';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261206c';
-import * as Biblio from './almacen.js?v=20261206c';
-import * as Acceso from './acceso.js?v=20261206c';
-import { generarPresentacion } from './presentacion.js?v=20261206c';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261206c';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261206c';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261206c';
+} from './guias.js?v=20261209a';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261209a';
+import * as Biblio from './almacen.js?v=20261209a';
+import * as Acceso from './acceso.js?v=20261209a';
+import { generarPresentacion } from './presentacion.js?v=20261209a';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261209a';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261209a';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261209a';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261209a';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261206c';
+} from './servicios.js?v=20261209a';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -419,7 +420,7 @@ function renderLectura() {
     return h + `<tr>
       <td><div><b>${i + 1}.</b> ${esc(p.texto)} ${p.elim ? '<span class="pill gris" title="Si la respuesta es No, la validez queda comprometida">eliminatoria</span>' : ''}</div>
         ${p.ayuda ? `<div class="sub">${esc(p.ayuda)}</div>` : ''}
-        ${r.evidencia ? `<div class="evid">${r.fuente === 'ia' ? '' : '“'}${esc(r.evidencia)}${r.fuente === 'ia' ? '' : '”'}</div>` : ''}
+        ${r.evidencia ? `<div class="evid${r.fuente === 'ia' ? ' ia' : ''}">${r.fuente === 'ia' ? '' : '“'}${esc(r.evidencia)}${r.fuente === 'ia' ? '' : '”'}</div>` : ''}
         ${origen ? `<div class="origen">${origen}</div>` : ''}</td>
       <td class="estado"><select class="i est lc-${r.resp}" data-lc="${i}">${Object.entries(RESP).map(([k, v]) => `<option value="${k}" ${k === r.resp ? 'selected' : ''}>${v}</option>`).join('')}</select></td></tr>`;
   }).join('');
@@ -1189,7 +1190,26 @@ function renderSimilares() {
 // ---------------------------------------------------------------------------
 // Informe, historial y configuración
 // ---------------------------------------------------------------------------
-function informeTexto() { return informeMarkdown(E); }
+// En el informe, cada término técnico enlaza a su definición en el diccionario publicado.
+const URL_GLOSARIO = 'https://cirugiademanosalta.com/evidencia/glosario.html';
+function informeTexto() { return enlazarMarkdown(informeMarkdown(E), URL_GLOSARIO); }
+
+// Términos técnicos de las secciones de análisis subrayados, con su definición al tocarlos.
+{
+  const SECCIONES = ['#nivel', '#lectura', '#lista', '#alertas', '#grade', '#ia', '#cuestionario'];
+  let pendiente = false;
+  const obs = new MutationObserver(() => {
+    if (pendiente) return;
+    pendiente = true;
+    requestAnimationFrame(() => {
+      pendiente = false;
+      obs.disconnect();
+      try { SECCIONES.forEach((sel) => enlazarEn($(sel))); } catch (e) { console.warn('enlaces al diccionario', e); }
+      obs.observe($('#resultado'), { childList: true, subtree: true });
+    });
+  });
+  obs.observe($('#resultado'), { childList: true, subtree: true });
+}
 
 $('#btn-diapos').onclick = async (ev) => {
   const b = ev.currentTarget;
@@ -1204,7 +1224,7 @@ $('#btn-diapos').onclick = async (ev) => {
   } catch (e) { aviso('No se pudo generar la presentación: ' + (e.message || e)); }
   finally { b.disabled = false; b.textContent = txt; }
 };
-$('#btn-notebook').onclick = () => descargar('lectura-critica-' + nombreArchivo(E.articulo.titulo) + '.md', informeMarkdown(E, { instrucciones: true }), 'text/markdown');
+$('#btn-notebook').onclick = () => descargar('lectura-critica-' + nombreArchivo(E.articulo.titulo) + '.md', enlazarMarkdown(informeMarkdown(E, { instrucciones: true }), URL_GLOSARIO), 'text/markdown');
 
 $('#btn-imprimir').onclick = () => window.print();
 $('#btn-copiar').onclick = async () => {
