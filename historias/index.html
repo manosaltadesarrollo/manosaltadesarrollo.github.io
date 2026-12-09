@@ -2706,8 +2706,13 @@ function sectorDeDx(dx){
 const PATOLOGIAS = 'fractura(?:\\s*-?\\s*luxaci[oó]n)?|luxaci[oó]n|subluxaci[oó]n|esguince|tenosinovitis|tendinitis|tendinopat[ií]a|tendinosis|s[ií]ndrome\\s+(?:del?\\s+)?(?:t[uú]nel|canal|compartimental|de\\s+\\w+)|dedo\\s+en\\s+(?:gatillo|resorte|martillo|mazo|ojal|cuello\\s+de\\s+cisne)|pulgar\\s+en\\s+(?:gatillo|resorte)|enfermedad\\s+de\\s+\\w+|contractura\\s+de\\s+dupuytren|rizartrosis|artrosis|osteoartritis|artritis|epicondilitis|epitrocleitis|bursitis|gangli[oó]n|quiste\\s+(?:sinovial|artrosinovial|mucoso|epidermoide)|lesi[oó]n|rotura|ruptura|desgarro|secci[oó]n|herida|amputaci[oó]n|neuropat[ií]a|neuritis|compresi[oó]n|atrapamiento|pseudoartrosis|seudoartrosis|consolidaci[oó]n\\s+viciosa|retardo\\s+de\\s+consolidaci[oó]n|necrosis|inestabilidad|rigidez|tumor|tumoraci[oó]n|lipoma|condroma|encondroma|infecci[oó]n|panadizo|paroniquia|absceso|celulitis|osteomielitis|mallet\\s+finger|quervain|kienb[oö]ck|dupuytren|postoperatorio|post\\s*operatorio|posoperatorio|pos\\s*operatorio|pop|p\\.o\\.p\\.?|post?\\s*-?\\s*qx|post?\\s*-?\\s*quir[uú]rgico';
 function dxDeTexto(t){
   const s = String(t || '').replace(/\s+/g, ' ');
-  let m = s.match(/(?:^|[\s.;(])(?:diagn[oó]stico(?:\s+(?:presuntivo|definitivo|principal))?|dx|dg|diag|idx|impresi[oó]n\s+diagn[oó]stica)\s*[:\-.]\s*([^.;\n]{3,120})/i);
-  let d = m ? m[1] : '';
+  // "Diagnóstico: …" / "Dx: …" y también dictado sin dos puntos ("diagnóstico tendinitis de…"); si hay varios, vale el último
+  let d = '', m;
+  const reEt = /(?:^|[\s.;,(])(?:diagn[oó]sticos?|dx|dg|diag|idx|impresi[oó]n\s+diagn[oó]stica)(?:\s+(?:presuntivo|presuntiva|definitivo|principal|final))?(\s*[:\-.]\s*|\s+(?:es\s+(?:una?\s+)?|de\s+(?:una?\s+)?)?)([^.;\n]{3,120})/gi;
+  const rePat = new RegExp('^(?:\\S+\\s+){0,2}?(?:' + PATOLOGIAS + ')\\b', 'i');
+  for (const x of s.matchAll(reEt)){ const conPunt = /[:\-.]/.test(x[1]), v = x[2].trim();
+    if (/^(por\s+im|diferencial|a\s+confirmar|y\b|que\b|del?\s+(paciente|caso))/i.test(v)) continue;
+    if (conPunt || rePat.test(v)) d = v; }
   // posqx / pos qx / post qx / posquirúrgico / pop en cualquier parte: "Control posqx tenorrafia…" → "posquirúrgico de tenorrafia…"
   if (!d){ m = s.match(/\b(post?\s*-?\s*(?:qx|quir[uú]rgico)|pop|p\.o\.p|post?\s*operatorio)\b\.?\s*[:\-]?\s*(?:de(?:l)?\s+|inmediato\s+de\s+|alejado\s+de\s+)?([^.;\n]{3,110})/i);
     if (m && !/^(inmediato|alejado|sin|bien|ok|normal)\b/i.test(m[2])) d = (/qx|quir/i.test(m[1]) ? 'posquirúrgico de ' : 'postoperatorio de ') + m[2]; }
