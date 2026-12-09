@@ -1,7 +1,7 @@
 // Enlaces al diccionario: subraya los términos técnicos (OR, IC 95 %, valor p,
 // curva ROC, sensibilidad, sesgos…) en los textos de la app. Al tocarlos se abre
 // la definición del diccionario, con ejemplo y cómo interpretarla.
-import { TERMINOS, CATEGORIAS } from './glosario.js?v=20261209b';
+import { TERMINOS, CATEGORIAS } from './glosario.js?v=20261209c';
 
 const base = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const slug = (s) => base(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -142,11 +142,14 @@ function mostrar(id) {
     ${x.e ? `<div class="gl-ej"><b>Ejemplo:</b> ${esc(x.e)}</div>` : ''}
     ${x.i ? `<div class="gl-int"><b>Cómo interpretarlo:</b> ${esc(x.i)}</div>` : ''}
     ${x.o ? `<p class="sub"><b>Ojo:</b> ${esc(x.o)}</p>` : ''}
-    <p style="margin:12px 0 0"><a href="${URL_GLOSARIO}#${esc(id)}" target="_blank" rel="noopener">Ver en el diccionario →</a></p>
+    <p style="margin:12px 0 0"><a href="${URL_GLOSARIO}#${esc(id)}" target="_blank" data-dicc>Ver en el diccionario →</a></p>
   </div>`;
   d.showModal();
 }
 document.addEventListener('click', (e) => {
+  // "Ver en el diccionario": abrir con referencia a esta pestaña para pasarle la sesión.
+  const v = e.target.closest('a[data-dicc]');
+  if (v && !e.metaKey && !e.ctrlKey) { e.preventDefault(); window.open(v.href, '_blank'); return; }
   const a = e.target.closest('a.gl[data-gl]');
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();

@@ -1,19 +1,19 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261209b';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261209b';
-import * as Biblio from './almacen.js?v=20261209b';
-import * as Acceso from './acceso.js?v=20261209b';
-import { generarPresentacion } from './presentacion.js?v=20261209b';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261209b';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261209b';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261209b';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261209b';
+} from './guias.js?v=20261209c';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261209c';
+import * as Biblio from './almacen.js?v=20261209c';
+import * as Acceso from './acceso.js?v=20261209c';
+import { generarPresentacion } from './presentacion.js?v=20261209c';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261209c';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261209c';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261209c';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261209c';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261209b';
+} from './servicios.js?v=20261209c';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];

@@ -1,5 +1,5 @@
-import { CATEGORIAS, TERMINOS, ESCALAS } from './glosario.js?v=20261209b';
-import * as Acceso from './acceso.js?v=20261209b';
+import { CATEGORIAS, TERMINOS, ESCALAS } from './glosario.js?v=20261209c';
+import * as Acceso from './acceso.js?v=20261209c';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -247,6 +247,8 @@ document.addEventListener('click', (e) => {
 try { (JSON.parse(sessionStorage.getItem('evidencia.glosario.chat')) || []).forEach((m) => CHAT.push(m)); } catch { /* nada */ }
 pintarChat();
 
+// Si esta pestaña se abrió desde la app, tomar su sesión enseguida (para el chat con la IA).
+if (!Acceso.hayLlave()) Acceso.restaurarSesion().catch(() => {});
 // ── Inicio ───────────────────────────────────────────────────────────────────
 renderTerminos();
 function irAlHash() {
