@@ -88,6 +88,7 @@ textarea.i{resize:vertical;min-height:90px}
 details summary{cursor:pointer;font-weight:600}
 a{color:var(--pri)}
 #print{display:none}
+.rxitem{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
 .qxdia{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.qxdia:first-of-type{border-top:0;margin-top:0;padding-top:0}
 .qxhome{border-left:5px solid var(--pri)}
 .evodx{color:var(--pri);margin-top:4px}
@@ -1006,7 +1007,7 @@ function renderPatient(){
     ${p.telefono ? `<div class="sub">📞 <a href="tel:${esc(tel)}">${esc(p.telefono)}</a> · <a href="https://wa.me/${esc(waNum)}" target="_blank" rel="noopener">WhatsApp</a>${p.telefono2 ? ` · otro: <a href="tel:${esc(digits(p.telefono2))}">${esc(p.telefono2)}</a>` : ''}</div>` : ''}</div></div>
     <div class="dxbox ${dxDe(p) ? '' : 'vacio'}"><div class="grow"><span class="dxlbl">🩺 Diagnóstico</span>${p.dxAuto ? '<span class="sub"> · tomado de la última evolución</span>' : ''}${dxDe(p) ? `<div class="dxtxt">${esc(docCap(dxDe(p)))}</div>` : '<div class="sub">Sin diagnóstico cargado</div>'}
       ${p.dxAuto && p.dxAnterior ? `<div class="sub" style="margin-top:4px">Antes: ${esc(docCap(p.dxAnterior))} · <a href="#" data-act="dxvolver">volver al anterior</a> · <a href="#" data-act="dxok">está bien</a></div>` : ''}</div>
-      <button class="btn sm" data-act="dx">${dxDe(p) ? '✏️' : '＋ Agregar'}</button>${dxDe(p) ? '<button class="btn sm pri" data-act="cert">📝 Certificado</button><button class="btn sm pri" data-act="kine">🏃 Kinesio</button>' : ''}</div>
+      <button class="btn sm" data-act="dx">${dxDe(p) ? '✏️' : '＋ Agregar'}</button>${dxDe(p) ? '<button class="btn sm pri" data-act="rx">💊 Receta</button><button class="btn sm pri" data-act="cert">📝 Certificado</button><button class="btn sm pri" data-act="kine">🏃 Kinesio</button>' : ''}</div>
     ${p.alergias ? `<div class="alert danger" style="margin:12px 0 0">⚠️ ALERGIAS: ${esc(p.alergias)}</div>` : ''}
     ${(p.antecedentes || p.medicacion) ? `<details style="margin-top:12px" open><summary>Antecedentes y medicación</summary>
       ${p.antecedentes ? `<div style="white-space:pre-wrap;margin-top:6px">${esc(p.antecedentes)}</div>` : ''}
@@ -2500,6 +2501,101 @@ async function generarCertificado(p, c, pf){
   for (const par of textoCertificado(p, c)) d.texto(par, { sz: 10.6, lh: 1.55, justify: true, after: 3.5 });
   return d.firma(d.BOT - 34);
 }
+/* ---------- Receta ---------- */
+// Frecuentes en cirugía de mano (se suman las que más usás)
+const RX_FRECUENTES = [
+  ['Ibuprofeno 600 mg comprimidos', 1, '1 comprimido cada 8 horas con las comidas, por 5 días'],
+  ['Diclofenac 75 mg comprimidos', 1, '1 comprimido cada 12 horas con las comidas, por 5 días'],
+  ['Paracetamol 1 g comprimidos', 1, '1 comprimido cada 8 horas si hay dolor'],
+  ['Ketorolac 10 mg comprimidos', 1, '1 comprimido cada 8 horas si hay dolor, máximo 5 días'],
+  ['Tramadol 50 mg comprimidos', 1, '1 comprimido cada 12 horas si el dolor no cede'],
+  ['Pregabalina 75 mg cápsulas', 1, '1 cápsula por la noche'],
+  ['Cefalexina 500 mg comprimidos', 2, '1 comprimido cada 6 horas por 7 días'],
+  ['Amoxicilina + ácido clavulánico 875/125 mg comprimidos', 1, '1 comprimido cada 12 horas por 7 días'],
+  ['Omeprazol 20 mg cápsulas', 1, '1 cápsula en ayunas mientras tome antiinflamatorios'],
+  ['Vitamina C (ácido ascórbico) 500 mg comprimidos', 1, '1 comprimido por día durante 50 días'],
+  ['Meloxicam 15 mg comprimidos', 1, '1 comprimido por día con el almuerzo, por 7 días'],
+];
+function rxFrecuentes(){
+  const cnt = new Map();
+  for (const p of App.patients) for (const r of (p.recetas || [])) for (const it of (r.items || [])) if (it.med){ const k = norm(it.med); const c = cnt.get(k) || { n: 0, it }; c.n++; c.it = it; cnt.set(k, c); }
+  const mios = [...cnt.values()].sort((a, b) => b.n - a.n).slice(0, 8).map(c => [c.it.med, c.it.cant, c.it.ind]);
+  const ya = new Set(mios.map(x => norm(x[0])));
+  return [...mios, ...RX_FRECUENTES.filter(x => !ya.has(norm(x[0])))].slice(0, 14);
+}
+async function generarReceta(p, r, pf){
+  const grupos = []; const its = r.items.filter(i => i.med);
+  for (let i = 0; i < its.length; i += (r.porHoja || 99)) grupos.push(its.slice(i, i + (r.porHoja || 99)));
+  let d = null;
+  for (let g = 0; g < grupos.length; g++){
+    if (!d) d = await docA5(pf, '', `${r.lugar || 'Salta'}, ${fechaLarga(r.fecha)}`); else { d.nuevaPag(); d.doc.setFont('helvetica', 'normal'); d.doc.setFontSize(9); d.doc.setTextColor(70, 70, 70); d.doc.text(pdfT(`${r.lugar || 'Salta'}, ${fechaLarga(r.fecha)}`), d.W - d.M, d.y, { align: 'right', baseline: 'top' }); d.y += 7; }
+    d.caja([['Paciente', fullName(p)], ['DNI', p.dni ? fmtDNI(p.dni) : ''], ['Edad', p.nacimiento ? edad(p.nacimiento) : edadAprox(p)], ['Cobertura', r.cobertura || p.obraSocial || ''], ['Nº de afiliado', p.nroAfiliado || '']]);
+    d.doc.setFont('times', 'bolditalic'); d.doc.setFontSize(20); d.doc.setTextColor(...VIOLETA); d.doc.text('Rp/', d.M, d.y, { baseline: 'top' }); d.y += 8.5;
+    for (const it of grupos[g]){
+      const n = Math.max(1, +it.cant || 1);
+      d.salto(12); d.texto(it.med, { sz: 11, bold: true, x: d.M + 4, w: d.CW - 4, lh: 1.3, after: 0.5 });
+      d.texto(`Cant.: ${n} (${numLetras(n)}) ${n === 1 ? 'envase' : 'envases'}${it.ind ? '  ·  ' + docCap(it.ind) : ''}`, { sz: 9.4, x: d.M + 4, w: d.CW - 4, lh: 1.3, color: [55, 55, 55], after: 3 });
+    }
+    if (r.dx) d.texto('Diagnóstico: ' + docDx({ dx: r.dx }), { sz: 9.6, lh: 1.3, after: 1.5 });
+    if (r.obs) d.texto('Indicaciones: ' + docCap(r.obs), { sz: 9.6, lh: 1.3, after: 1.5 });
+    if (grupos.length > 1){ d.doc.setFont('helvetica', 'normal'); d.doc.setFontSize(7.5); d.doc.setTextColor(140, 140, 140); d.doc.text(`Receta ${g + 1} de ${grupos.length}`, d.M, d.BOT - 3); }
+    if (g < grupos.length - 1){ const y0 = d.y; d.firma(d.BOT - 27); d.y = y0; }   // cada receta lleva su firma
+  }
+  return d.firma(d.BOT - 27);
+}
+async function recetaModal(prev){
+  const p = byId(App.current); if (!p) return;
+  cargarPDFLib().catch(() => {});
+  const pf = (await DB.getMeta('perfil')) || {}, lugar = (await DB.getMeta('ciudadCert')) || 'Salta', hoy = isoDate(new Date());
+  const ant = (p.recetas || []).slice().reverse(), porHoja = (await DB.getMeta('rxPorHoja')) ?? 2;
+  const r = prev ? JSON.parse(JSON.stringify(prev)) : { fecha: hoy, dx: dxDe(p), items: [{ med: '', cant: 1, ind: '' }], obs: '', porHoja };
+  const fre = rxFrecuentes();
+  openModal('🖨️ Imprimir o compartir', `
+    ${docTabs('rx')}
+    ${!pf.nombre ? '<div class="alert warn">Primero configurá tu firma (nombre, matrícula y especialidad).</div>' : ''}
+    <div class="sub" style="margin:-4px 0 10px">${esc(fullName(p))}${p.dni ? ' · DNI ' + esc(fmtDNI(p.dni)) : ''}${p.obraSocial ? ' · ' + esc(p.obraSocial) : ''}${p.nroAfiliado ? ' Nº ' + esc(p.nroAfiliado) : ''}</div>
+    ${p.alergias ? `<div class="alert danger">⚠️ ALERGIAS: ${esc(p.alergias)}</div>` : ''}
+    <form id="rxF">
+      <div class="f"><span class="lbl">Frecuentes (tocá para agregar)</span><div class="chips" id="rxFre">${fre.map((x, i) => `<button type="button" class="chip" data-i="${i}">${esc(x[0].replace(/\s+(comprimidos|cápsulas|capsulas)$/i, ''))}</button>`).join('')}</div></div>
+      <div id="rxItems"></div>
+      <button type="button" class="btn sm" id="rxAdd">＋ Otro medicamento</button>
+      <label class="f" style="margin-top:10px"><span>Diagnóstico</span><input class="i" id="rxDx" value="${esc(r.dx || '')}"></label>
+      <label class="f"><span>Indicaciones generales (opcional)</span><input class="i" id="rxObs" value="${esc(r.obs || '')}" placeholder="Ej: hielo local, mano en alto, curación cada 48 h"></label>
+      <div class="grid2"><label class="f"><span>Fecha</span><input class="i" type="date" id="rxFecha" value="${r.fecha}"></label>
+        <label class="f"><span>Medicamentos por receta</span><select class="i" id="rxPor"><option value="2" ${+r.porHoja === 2 ? 'selected' : ''}>2 (obras sociales / PAMI)</option><option value="1" ${+r.porHoja === 1 ? 'selected' : ''}>1</option><option value="0" ${!+r.porHoja ? 'selected' : ''}>Todos en una</option></select></label></div>
+      <div id="pdfRes" style="margin-top:10px"></div>
+      <div class="actions"><button type="button" class="btn" data-act="close">Cerrar</button><button class="btn pri" id="rxGo" ${pf.nombre ? '' : 'disabled'}>💊 Generar receta</button></div>
+    </form>
+    ${ant.length ? `<h4 style="margin:16px 0 6px">Recetas anteriores (para repetir)</h4><ul class="list">${ant.map(x => `<li data-rx="${x.id}"><div class="grow"><div class="name">${fmtDate(x.fecha)} · ${esc(x.items.map(i => i.med.split(' ').slice(0, 2).join(' ')).join(' + '))}</div><div class="sub">${esc((x.autor && x.autor.n) || '')}</div></div><span class="sub">repetir ›</span></li>`).join('')}</ul>` : ''}`);
+  wireDocTabs();
+  const pinta = () => { $('#rxItems').innerHTML = r.items.map((it, i) => `<div class="rxitem"><div class="row" style="gap:6px;align-items:flex-end"><label class="f grow" style="margin:0"><span>Medicamento ${i + 1} (nombre genérico, concentración y forma)</span><input class="i" data-k="med" data-i="${i}" value="${esc(it.med)}" list="rxList" placeholder="Ej: Ibuprofeno 600 mg comprimidos"></label>
+      <label class="f" style="margin:0;width:90px"><span>Envases</span><input class="i" type="number" min="1" max="9" data-k="cant" data-i="${i}" value="${esc(it.cant)}"></label>${r.items.length > 1 ? `<button type="button" class="btn sm" data-del="${i}" title="Quitar">✕</button>` : ''}</div>
+      <label class="f" style="margin:6px 0 0"><span>Indicación</span><input class="i" data-k="ind" data-i="${i}" value="${esc(it.ind)}" placeholder="Ej: 1 comprimido cada 8 horas por 5 días"></label></div>`).join('') + `<datalist id="rxList">${fre.map(x => `<option value="${esc(x[0])}">`).join('')}</datalist>`;
+    $('#rxItems').querySelectorAll('[data-k]').forEach(el => el.oninput = () => { r.items[+el.dataset.i][el.dataset.k] = el.value;
+      if (el.dataset.k === 'med'){ const f = fre.find(x => norm(x[0]) === norm(el.value)); const it = r.items[+el.dataset.i]; if (f && !it.ind){ it.ind = f[2]; it.cant = f[1]; pinta(); } } });
+    $('#rxItems').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { r.items.splice(+b.dataset.del, 1); pinta(); }); };
+  pinta();
+  $('#rxAdd').onclick = () => { r.items.push({ med: '', cant: 1, ind: '' }); pinta(); const l = $('#rxItems').querySelectorAll('[data-k=med]'); l[l.length - 1].focus(); };
+  $('#rxFre').onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const [med, cant, ind] = fre[+b.dataset.i]; const vac = r.items.find(i => !i.med.trim());
+    if (vac) Object.assign(vac, { med, cant, ind }); else r.items.push({ med, cant, ind }); pinta(); };
+  document.querySelectorAll('[data-rx]').forEach(li => li.onclick = () => { const x = p.recetas.find(y => y.id === li.dataset.rx); recetaModal({ ...x, fecha: hoy, id: undefined }); });
+  $('#rxF').onsubmit = async e => { e.preventDefault();
+    Object.assign(r, { fecha: $('#rxFecha').value || hoy, lugar, dx: $('#rxDx').value.trim(), obs: $('#rxObs').value.trim(), porHoja: +$('#rxPor').value });
+    r.items = r.items.map(i => ({ med: i.med.trim(), cant: Math.max(1, +i.cant || 1), ind: (i.ind || '').trim() })).filter(i => i.med);
+    if (!r.items.length) return toast('Agregá al menos un medicamento.');
+    await DB.setMeta('rxPorHoja', r.porHoja);
+    const b = $('#rxGo'); b.disabled = true; b.textContent = 'Generando…';
+    try {
+      const blob = await generarReceta(p, r, pf);
+      if (!p.diagnostico && r.dx) p.diagnostico = r.dx;
+      p.recetas = p.recetas || []; p.recetas.push({ id: uid(), ...JSON.parse(JSON.stringify(r)), autor: firmaActual(pf), creado: Date.now() });
+      await guardarDocs(p, [{ blob, name: pdfName('Receta', p), label: 'Receta · ' + r.items.map(i => i.med.split(' ').slice(0, 2).join(' ')).join(' + ') }], pf);
+      mostrarPDF(blob, pdfName('Receta', p), r.items.length + ' medicamento' + (r.items.length === 1 ? '' : 's'), true);
+      b.disabled = false; b.textContent = '💊 Generar de nuevo';
+    } catch(err){ $('#pdfRes').innerHTML = `<div class="alert danger">${esc(err.message)}</div>`; b.disabled = false; b.textContent = '💊 Generar receta'; }
+  };
+  if (!prev) setTimeout(() => { const m = $('#rxItems [data-k=med]'); if (m && matchMedia('(hover:hover)').matches) m.focus(); }, 50);
+}
 async function certificadoModal(prev){
   const p = byId(App.current); if (!p) return;
   cargarPDFLib().catch(() => {});
@@ -2561,8 +2657,8 @@ async function certificadoModal(prev){
   };
 }
 
-const docTabs = act => `<div class="steps tabs">${[['hc', '📄 Historia'], ['cert', '📝 Certificado'], ['kine', '🏃 Kinesiología'], ['cir', '🏥 Cirugía']].map(([k, t]) => `<span ${k === act ? 'class="on"' : `data-tab="${k}" role="button"`}>${t}</span>`).join('')}</div>`;
-function wireDocTabs(){ document.querySelectorAll('#ov [data-tab]').forEach(t => t.onclick = () => ({ hc: imprimirModal, cert: () => certificadoModal(), kine: () => kineModal(), cir: () => cirPedidoModal() })[t.dataset.tab]()); }
+const docTabs = act => `<div class="steps tabs">${[['hc', '📄 Historia'], ['rx', '💊 Receta'], ['cert', '📝 Certificado'], ['kine', '🏃 Kinesio'], ['cir', '🏥 Cirugía']].map(([k, t]) => `<span ${k === act ? 'class="on"' : `data-tab="${k}" role="button"`}>${t}</span>`).join('')}</div>`;
+function wireDocTabs(){ document.querySelectorAll('#ov [data-tab]').forEach(t => t.onclick = () => ({ hc: imprimirModal, rx: () => recetaModal(), cert: () => certificadoModal(), kine: () => kineModal(), cir: () => cirPedidoModal() })[t.dataset.tab]()); }
 
 /* ---------- Pedido de fisiokinesioterapia ---------- */
 const KINE_TIPOS = ['fisiokinesioterapia', 'terapia ocupacional', 'fisiokinesioterapia y terapia ocupacional'];
@@ -2673,7 +2769,7 @@ async function docA5(pf0, titulo, lugarFecha){
     return doc.output('blob'); };
   // título y lugar/fecha
   doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); doc.setTextColor(30, 30, 30);
-  const tl = doc.splitTextToSize(T(titulo), CW); doc.text(tl, W / 2, d.y, { align: 'center', baseline: 'top' }); d.y += tl.length * 5.4 + 2.5;
+  if (titulo){ const tl = doc.splitTextToSize(T(titulo), CW); doc.text(tl, W / 2, d.y, { align: 'center', baseline: 'top' }); d.y += tl.length * 5.4 + 2.5; }
   if (lugarFecha){ doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(70, 70, 70); doc.text(T(lugarFecha), W - M, d.y, { align: 'right', baseline: 'top' }); d.y += 7; }
   return d;
 }
@@ -3336,6 +3432,7 @@ function mergePatients(a, b){
   out.cirugias = union('cirugias');
   out.programadas = union('programadas');
   out.pedidos = union('pedidos').sort((x, y) => (x.creado || 0) - (y.creado || 0));
+  out.recetas = union('recetas').sort((x, y) => (x.creado || 0) - (y.creado || 0));
   out.certificados = union('certificados').sort((x, y) => (x.creado || 0) - (y.creado || 0));
   return out;
 }
@@ -3434,6 +3531,7 @@ document.addEventListener('click', async e => {
     case 'cir-prog-del': { const p = byId(App.current); if (!confirm('¿Quitar esta cirugía programada de la ficha? (El evento de Google Calendar se borra desde el calendario.)')) break; p.programadas = (p.programadas || []).filter(y => y.id !== el.dataset.pid2); savePatient(p).then(() => renderPatient()); break; }
     case 'dxvolver': case 'dxok': { const p = byId(App.current); if (a === 'dxvolver') p.diagnostico = p.dxAnterior; delete p.dxAnterior; delete p.dxAuto; delete p.dxSugerido; savePatient(p).then(() => renderPatient()); break; }
     case 'cert': certificadoModal(); break;
+    case 'rx': recetaModal(); break;
     case 'kine': kineModal(); break;
     case 'editp': patientForm(byId(App.current), 'Datos del paciente', () => renderPatient()); break;
     case 'newturno': turnoForm(byId(App.current)); break;
