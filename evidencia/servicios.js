@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20261206c';
+import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20261209a';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -315,6 +315,7 @@ Reglas:
 - "lectura_critica": elegí la plantilla de lectura crítica provista que corresponde al diseño del estudio (indicá su clave en "plantilla") y respondé cada una de sus preguntas (estilo CASPe), en el mismo orden y con su número, con "si", "no" o "no_se" y una justificación breve basada en el artículo. "validez" es tu juicio global de validez interna ("comprometida" si falla alguna pregunta de eliminación). "veredicto" es la conclusión de la lectura crítica en 2-4 frases: si el estudio es confiable, qué aporta y si debería cambiar la práctica.
 - "figuras_clave": elegí hasta 5 figuras del artículo que más ayuden a entender el estudio y fijar el concepto. PRIORIZÁ las imágenes clínicas del propio trabajo (radiografías, resonancias, tomografías, ecografías, fotos clínicas o intraoperatorias): ponelas primero y usalas como ejemplos concretos. Después, si suman, el diagrama de flujo o el gráfico del resultado principal. En "etiqueta" poné su número ("Figura 2"); en "que_muestra", qué se ve concretamente, guiando la mirada como en un ateneo (incidencia o secuencia, flechas, letras o líneas de medición, el hallazgo; 1-3 frases); en "por_que_importa", qué concepto del estudio ejemplifica: cómo se mide o clasifica la variable, qué distingue a los grupos o qué resultado ilustra, y cómo se vería en un paciente propio (1-3 frases). No incluyas tablas. Si el artículo no tiene figuras o no podés verlas, dejá la lista vacía.
 - Cuando el artículo tenga imágenes clínicas, en "resumen" y en la interpretación de "resultados_clave" podés referirte a ellas como ejemplo (p. ej., "como se ve en la Figura 3, …").
+- El lector es cirujano, no estadístico. Mantené el análisis técnico, pero cada vez que informes una medida o prueba estadística (OR, RR, HR, IC 95 %, valor p, AUC o curva ROC, sensibilidad, regresión, etc.) agregá a continuación, en lenguaje simple y en una frase, qué significa ese número en este estudio (p. ej., "OR 0,4 (IC 95 % 0,2-0,8): quienes tenían el semilunar tipo II tuvieron alrededor de 60 % menos chances de síntomas; como el intervalo no incluye el 1, la diferencia no parece deberse al azar"). Usá los nombres habituales de los términos (la app los enlaza a su definición).
 - Escribí todo en español, claro y conciso.`;
 
 export async function analizarConClaude({ apiKey, modelo, articulo, pdfBase64, figuras = [], plantillas = {}, plantillaSugerida = '', onProgreso, signal }) {

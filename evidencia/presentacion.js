@@ -1,8 +1,9 @@
 // Genera una presentación PowerPoint (.pptx) con la lectura crítica de un
 // artículo, lista para un ateneo o journal club. Usa PptxGenJS (vendor/).
-import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261206c';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261206c';
-import { figuraDe, priorizarClinicas } from './figuras.js?v=20261206c';
+import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261209a';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261209a';
+import { terminosEn } from './enlaces.js?v=20261209a';
+import { figuraDe, priorizarClinicas } from './figuras.js?v=20261209a';
 
 const C = { pri: '694997', pri2: 'F0EBF6', acc: 'DA5D30', ink: '1F1A2B', muted: '6B6478', line: 'E6E1EE', bg: 'FFFFFF', ok: '067647', ok2: 'E7F6EC', warn: '93370D', warn2: 'FFF4E5', danger: 'B42318', danger2: 'FDECEA', gris2: 'F1F0F4' };
 const NIVEL_COLOR = { 1: '067647', 2: '3B8A3E', 3: 'B7791F', 4: 'C4532A', 5: 'B42318', I: '067647', II: '3B8A3E', III: 'B7791F', IV: 'C4532A', V: 'B42318' };
@@ -433,6 +434,22 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
         ...['pre', 'post'].map((k) => ({ text: p[k].vf ? ['V', 'F'][p[k].correcta] : LETRA[p[k].correcta], options: { bold: true, color: C.ok, align: 'center', fill: { color: i % 2 ? 'FFFFFF' : C.gris2 } } }))])];
     s.addTable(filas, { x: 0.6, y: 1.6, w: 12.1, colW: [8.9, 1.6, 1.6], fontSize: 18, fontFace: FONT, color: C.ink, border: { type: 'solid', color: C.line, pt: 1 }, valign: 'middle', margin: 0.1, rowH: 0.75 });
     s.addNotes(cuest.map((p, i) => `${i + 1}. Pretest ${p.pre.vf ? p.pre.opciones[p.pre.correcta] : LETRA[p.pre.correcta]}: ${p.pre.explicacion} | Postest ${p.post.vf ? p.post.opciones[p.post.correcta] : LETRA[p.post.correcta]}: ${p.post.explicacion}`).join('\n'));
+  }
+
+  // 12b. Términos para entender el análisis ---------------------------------------------------
+  if (ia) {
+    const texto = [ia.resumen, ...(ia.resultados_clave || []).flatMap((r) => [r.desenlace, r.resultado, r.interpretacion]), ia.estadistica,
+      ia.riesgo_sesgo?.herramienta, ...(ia.limitaciones || []), ia.conclusion].join(' \n ');
+    const terms = terminosEn(texto, 8);
+    if (terms.length >= 2) {
+      const s = nueva('Términos para entender este análisis', 'Glosario');
+      const primera = (d) => { const m = /^.*?[.;](?=\s|$)/.exec(d); return corto(m ? m[0] : d, 190); };
+      s.addTable(terms.map((x, i) => [
+        { text: x.t + (x.s ? ` (${corto(x.s.split(/,\s*/)[0], 20)})` : ''), options: { bold: true, color: C.pri, fill: { color: i % 2 ? 'FFFFFF' : C.gris2 } } },
+        { text: primera(x.d), options: { fill: { color: i % 2 ? 'FFFFFF' : C.gris2 } } },
+      ]), { x: 0.6, y: 1.55, w: 12.1, colW: [3.6, 8.5], fontSize: terms.length > 6 ? 13 : 15, fontFace: FONT, color: C.ink, border: { type: 'solid', color: C.line, pt: 1 }, valign: 'middle', margin: 0.08 });
+      s.addNotes(terms.map((x) => `${x.t}: ${x.d}${x.i ? ' Cómo interpretarlo: ' + x.i : ''}`).join('\n\n') + '\n\nDiccionario completo: cirugiademanosalta.com/evidencia/glosario.html');
+    }
   }
 
   // 13. Para seguir leyendo ------------------------------------------------------------------
