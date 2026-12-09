@@ -2959,6 +2959,12 @@ const CIR_DIAS = [2, 5];   // martes y viernes
 const FERIADOS_FIJOS = ['01-01', '03-24', '04-02', '05-01', '05-25', '06-20', '07-09', '12-08', '12-25'];   // feriados nacionales de fecha fija
 const proximosDiasCir = (n = 6) => { const out = [], d = new Date(); d.setHours(0, 0, 0, 0); while (out.length < n){ d.setDate(d.getDate() + 1); if (CIR_DIAS.includes(d.getDay()) && !FERIADOS_FIJOS.includes(isoDate(d).slice(5))) out.push(isoDate(d)); } return out; };
 const hhmm = t => (t || '').replace(':', '') + '00';
+function ortopediasUsadas(){ const m = new Map();
+  for (const p of App.patients) for (const o of [...(p.programadas || []), ...(p.cirugias || []), ...(p.pedidos || [])]) if (o.ortopedia && o.ortopedia.trim()){ const t = o.ortopedia.trim(), k = norm(t), prev = m.get(k), lindo = x => x !== x.toLowerCase() && x !== x.toUpperCase();
+    m.set(k, { n: ((prev || {}).n || 0) + 1, t: prev && lindo(prev.t) ? prev.t : (lindo(t) ? t : titleCase(t)) }); }
+  return [...m.values()].sort((a, b) => b.n - a.n).map(x => x.t); }
+const ortoDL = id => `<datalist id="${id}">${ortopediasUsadas().map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;
+const ortoNorm = o => { const t = (o || '').trim(); if (!t) return ''; const ya = ortopediasUsadas().find(x => norm(x) === norm(t)); return ya || t; };   // misma escritura que la vez anterior
 const dxConLado = x => { const d = docCap(x.dx || ''); return x.lado && !/derech|izquierd|bilateral|ambos|ambas/i.test(d) ? `${d} (${ladoTxt(x.lado)})` : d; };
 const fmtPesos = n => '$ ' + Math.round(+n || 0).toLocaleString('es-AR');
 function eventoCirugia(p, x){
@@ -2967,7 +2973,7 @@ function eventoCirugia(p, x){
   const titulo = `Cx: ${fullName(p)} · ${dxl || 'Cirugía'}`;
   const bloque = ls => ls.filter(Boolean).join('\n');
   const det = [bloque([`Paciente: ${fullName(p)}`, p.dni ? 'DNI: ' + fmtDNI(p.dni) : '', p.nacimiento ? 'Edad: ' + edad(p.nacimiento) : '', p.obraSocial ? 'Cobertura: ' + p.obraSocial + (p.nroAfiliado ? ' Nº ' + p.nroAfiliado : '') : '', p.telefono ? 'Teléfono: ' + p.telefono : '']),
-    bloque(['Diagnóstico: ' + dxl, cods ? 'Práctica: ' + cods : '', x.anestesia ? 'Anestesia: ' + x.anestesia : '', x.materiales ? 'Materiales: ' + x.materiales.replace(/\n+/g, '; ') : '', x.notas ? 'Notas: ' + x.notas : '']),
+    bloque(['Diagnóstico: ' + dxl, cods ? 'Práctica: ' + cods : '', x.anestesia ? 'Anestesia: ' + x.anestesia : '', x.materiales ? 'Materiales: ' + x.materiales.replace(/\n+/g, '; ') + (x.ortopedia ? ' (' + x.ortopedia + ')' : '') : (x.ortopedia ? 'Ortopedia: ' + x.ortopedia : ''), x.notas ? 'Notas: ' + x.notas : '']),
     'Agendado desde Historias Clínicas M.A.N.O'].join('\n\n');
   return { titulo, det, lugar: x.institucion || '' };
 }
@@ -3011,14 +3017,14 @@ function porAgendar(){
 function listaQuirofanoTexto(d){
   const l = programadasTodas(d).filter(({ x }) => x.fecha === d);
   return [`🏥 Quirófano ${diaSemana(d)} ${fmtDate(d)}${l[0] && l[0].x.institucion ? ' · ' + l[0].x.institucion : ''}`, '',
-    ...l.map(({ p, x }, i) => `${i + 1}. ${fullName(p)}${p.nacimiento ? ' (' + edad(p.nacimiento) + ')' : ''}${p.obraSocial ? ' · ' + p.obraSocial : ''}\n   ${dxConLado(x)}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => c.c).join(' + ') : ''}${x.materiales ? '\n   Material: ' + x.materiales.replace(/\n+/g, '; ') : ''}${x.notas ? '\n   ' + x.notas : ''}`)].join('\n');
+    ...l.map(({ p, x }, i) => `${i + 1}. ${fullName(p)}${p.nacimiento ? ' (' + edad(p.nacimiento) + ')' : ''}${p.obraSocial ? ' · ' + p.obraSocial : ''}\n   ${dxConLado(x)}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => c.c).join(' + ') : ''}${x.materiales ? '\n   Material: ' + x.materiales.replace(/\n+/g, '; ') + (x.ortopedia ? ' · ' + x.ortopedia : '') : (x.ortopedia ? '\n   Ortopedia: ' + x.ortopedia : '')}${x.notas ? '\n   ' + x.notas : ''}`)].join('\n');
 }
 function qxItemHTML({ p, x }, pasado, cal){
   return `<li style="cursor:default;align-items:flex-start"><div class="grow"><div class="name"><a href="#" data-act="qx-ficha" data-pid="${p.id}">${esc(fullName(p))}</a>${p.nacimiento ? ` <span class="sub">${esc(edad(p.nacimiento))}</span>` : ''}${p.obraSocial ? ` <span class="pill">${esc(p.obraSocial)}</span>` : ''}</div>
     <div style="font-weight:600;color:var(--pri)">🩺 ${esc(dxConLado(x) || 'Sin diagnóstico')}</div>
     ${p.obraSocial ? `<div class="sub">${esc(p.obraSocial)}${p.nroAfiliado ? ' · Nº ' + esc(p.nroAfiliado) : ''}${p.dni ? ' · DNI ' + esc(fmtDNI(p.dni)) : ''}${p.telefono ? ' · 📞 ' + esc(p.telefono) : ''}</div>` : ''}
     ${x.arancel && x.arancel.cobra ? `<div style="margin-top:4px"><button class="arpill ${x.arancel.pagado ? 'ok' : 'debe'}" data-act="qx-pago" data-pid="${p.id}" data-xid="${x.id}" title="Tocá para cambiar">Arancel ${x.arancel.monto ? fmtPesos(x.arancel.monto) : ''} · ${x.arancel.pagado ? '✅ Pagó' : '⏳ No pagó'}</button></div>` : `<div class="sub" style="margin-top:2px">Sin arancel</div>`}
-    <div class="sub">${esc(x.desde)}–${esc(x.hasta)}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => esc(c.c)).join(' + ') : ''}${x.anestesia ? ' · ' + esc(x.anestesia) : ''}${x.materiales ? ' · Material: ' + esc(x.materiales.replace(/\n+/g, '; ')) : ''}${x.notas ? ' · ' + esc(x.notas) : ''}${x.autor && x.autor.n ? ' · ' + esc(x.autor.n) : ''}</div></div>
+    <div class="sub">${esc(x.desde)}–${esc(x.hasta)}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => esc(c.c)).join(' + ') : ''}${x.anestesia ? ' · ' + esc(x.anestesia) : ''}${x.materiales ? ' · Material: ' + esc(x.materiales.replace(/\n+/g, '; ')) : ''}${x.ortopedia ? ' · 🦴 <b>' + esc(x.ortopedia) + '</b>' : ''}${x.notas ? ' · ' + esc(x.notas) : ''}${x.autor && x.autor.n ? ' · ' + esc(x.autor.n) : ''}</div></div>
     ${pasado ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm" href="${esc(urlGoogleCal(p, x, cal))}" target="_blank" rel="noopener" title="Agregar / abrir en Google Calendar">📅</a><button class="btn sm" data-act="qx-repro" data-pid="${p.id}" data-xid="${x.id}">✏️ Reprogramar</button><button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="Suspender">✕</button></div>`}</li>`;
 }
 async function renderQuirofano(){
@@ -3045,7 +3051,7 @@ async function agendarCirugiaModal(base, existente){
   const ped = base || (p.pedidos || []).filter(x => x.tipoDoc === 'cirugia').slice(-1)[0] || {};
   const codigos = esIPS(ped.cobertura || p.obraSocial) ? (ped.ipsCod || []) : (ped.practicas || []);
   const dEvo = fechaCirDeEvol(p), dias = proximosDiasCir(); if (dEvo && !dias.includes(dEvo)) dias.unshift(dEvo);
-  const x = existente ? { ...existente } : { id: uid(), fecha: dEvo || dias[0], desde: '07:30', hasta: '14:00', dx: ped.dx || dxDe(p), lado: ped.lado || (sectorDeDx(ped.dx || dxDe(p)) || {}).lado || '', codigos, anestesia: ped.anestesia || '', materiales: ped.materiales || '', institucion: ped.institucion || 'Hospital Privado Salta', notas: '', arancel: { cobra: false, monto: '', pagado: false } };
+  const x = existente ? { ...existente } : { id: uid(), fecha: dEvo || dias[0], desde: '07:30', hasta: '14:00', dx: ped.dx || dxDe(p), lado: ped.lado || (sectorDeDx(ped.dx || dxDe(p)) || {}).lado || '', codigos, anestesia: ped.anestesia || '', materiales: ped.materiales || '', ortopedia: ped.ortopedia || '', institucion: ped.institucion || 'Hospital Privado Salta', notas: '', arancel: { cobra: false, monto: '', pagado: false } };
   x.arancel = x.arancel || { cobra: false, monto: '', pagado: false };
   const dia = d => { const [y, m, dd] = d.split('-').map(Number); return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(y, m - 1, dd).getDay()] + ' ' + dd + '/' + m; };
   if (existente && !dias.includes(existente.fecha)) dias.unshift(existente.fecha);
@@ -3064,6 +3070,8 @@ async function agendarCirugiaModal(base, existente){
         <div class="chips" id="agPago"><button type="button" class="chip ${x.arancel.pagado ? '' : 'on'}" data-v="0">⏳ Pendiente</button><button type="button" class="chip ${x.arancel.pagado ? 'on' : ''}" data-v="1">✅ Pagó</button></div></div>
       <div class="sub" style="margin-top:6px">El arancel queda sólo en la app: no se manda a Google Calendar ni a la lista del quirófano.</div></div>
     ${codigos.length ? `<div class="sub" style="margin-bottom:8px">Práctica: ${codigos.map(i => '<b>' + esc(i.c) + '</b>').join(' + ')}</div>` : ''}
+    <div class="grid2"><label class="f"><span>Material / implantes (osteosíntesis, etc.)</span><textarea class="i" id="agMat" style="min-height:44px" placeholder="Ej: placa volar 2,4 mm + tornillos">${esc(x.materiales || '')}</textarea></label>
+      <label class="f"><span>Ortopedia que lo provee</span><input class="i" id="agOrto" list="agOrtoL" value="${esc(x.ortopedia || '')}" placeholder="Ej: Ortopedia Citymed">${ortoDL('agOrtoL')}</label></div>
     <label class="f"><span>Lugar</span><input class="i" id="agLugar" value="${esc(x.institucion)}"></label>
     <label class="f"><span>Notas (opcional)</span><input class="i" id="agNotas" placeholder="Ej: primer paciente, ayuno 8 h, pedir arco en C"></label>
     <details style="margin:6px 0 10px" ${pf.calCirugias ? '' : 'open'}><summary class="sub">Calendario de Google: ${pf.calCirugias ? '<b>CIRUGÍAS PROGRAMADAS</b> ✓' : '<b>elegir al guardar</b>'}</summary>
@@ -3076,7 +3084,7 @@ async function agendarCirugiaModal(base, existente){
   $('#agCobra').onchange = () => { $('#agArDet').style.display = $('#agCobra').checked ? '' : 'none'; if ($('#agCobra').checked) $('#agMonto').focus(); };
   $('#agPago').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; x.arancel.pagado = b.dataset.v === '1'; $('#agPago').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
   $('#agDatos').onclick = ev => { ev.preventDefault(); leer(); patientForm(p, 'Datos del paciente', () => agendarCirugiaModal(base, { ...x })); };
-  const leer = () => Object.assign(x, { arancel: { ...x.arancel, cobra: $('#agCobra').checked, monto: $('#agMonto').value, pagado: !!x.arancel.pagado, fechaPago: x.arancel.pagado ? (x.arancel.fechaPago || Date.now()) : null }, fecha: $('#agFecha').value || x.fecha, desde: $('#agDesde').value || '07:30', hasta: $('#agHasta').value || '14:00', dx: $('#agDx').value.trim(), institucion: $('#agLugar').value.trim(), notas: $('#agNotas').value.trim() });
+  const leer = () => Object.assign(x, { arancel: { ...x.arancel, cobra: $('#agCobra').checked, monto: $('#agMonto').value, pagado: !!x.arancel.pagado, fechaPago: x.arancel.pagado ? (x.arancel.fechaPago || Date.now()) : null }, fecha: $('#agFecha').value || x.fecha, desde: $('#agDesde').value || '07:30', hasta: $('#agHasta').value || '14:00', dx: $('#agDx').value.trim(), materiales: $('#agMat').value.trim(), ortopedia: ortoNorm($('#agOrto').value), institucion: $('#agLugar').value.trim(), notas: $('#agNotas').value.trim() });
   const registrar = async () => { leer(); const cal = $('#agCal').value.trim();
     if (cal !== (pf.calCirugias || '')){ const nuevo = { ...pf, calCirugias: cal }; try { await Sync.savePerfil(nuevo); } catch(_){ await DB.setMeta('perfil', nuevo); } }
     delete x.cancelada; p.programadas = (p.programadas || []).filter(y => y.id !== x.id); p.programadas.push({ ...x, autor: x.autor || firmaActual(pf), creado: x.creado || Date.now(), modificado: Date.now() });
@@ -3095,6 +3103,8 @@ async function cirugiaModal(cid){
   const puede = !ex || !ex.autor || ex.autor.id === Sync.myId() || (Sync.eq && Sync.eq.rol === 'admin');
   const ped = (p.pedidos || []).filter(x => x.tipoDoc === 'cirugia').slice(-1)[0] || {}, cert = (p.certificados || []).slice(-1)[0] || {};
   const c = ex ? JSON.parse(JSON.stringify(ex)) : { fecha: hoy, lado: ped.lado || 'der', dx: ped.dx || cert.dx || '', practicas: JSON.parse(JSON.stringify(ped.practicas || [])), cirujano: pf.nombre || '', ayudante: '', anestesia: ped.anestesia || 'Regional / plexual', lugar: (await DB.getMeta('ultimoLugarCir')) || 'Hospital Privado Salta', implantes: ped.materiales || '', protocolo: '' };
+  if (!ex){ const pr = (p.programadas || []).filter(x => !x.cancelada && x.fecha <= hoy).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+    const src = pr || ped; if (src){ if (!c.implantes && src.materiales) c.implantes = src.materiales.replace(/\n+/g, '; '); if (!c.ortopedia) c.ortopedia = src.ortopedia || ''; if (pr){ c.fecha = pr.fecha; if (pr.lado) c.lado = pr.lado; if (pr.institucion) c.lugar = pr.institucion; } } }
   const equipo = [...new Set([pf.nombre, ...(Sync.members || []).map(m => m.nombre)].filter(Boolean))];
   openModal(ex ? '🩺 Cirugía' : '🩺 Registrar cirugía', `
     ${!puede ? '<div class="alert info">Sólo quien la registró (o el administrador) puede modificarla.</div>' : ''}
@@ -3108,7 +3118,8 @@ async function cirugiaModal(cid){
         <label class="f"><span>Ayudante</span><input class="i" id="cAyu" list="cEq" value="${esc(c.ayudante)}" placeholder="Opcional"></label></div>
       <datalist id="cEq">${equipo.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
       <label class="f"><span>Anestesia</span><div class="chips" id="cAne">${ANESTESIAS.map(a => `<button type="button" class="chip ${a === c.anestesia ? 'on' : ''}" data-v="${a}">${a}</button>`).join('')}</div></label>
-      <label class="f"><span>Implantes / materiales (opcional)</span><input class="i" id="cImp" value="${esc(c.implantes)}" placeholder="Ej: placa volar bloqueada 2,4 mm"></label>
+      <div class="grid2"><label class="f"><span>Implantes / materiales (opcional)</span><input class="i" id="cImp" value="${esc(c.implantes)}" placeholder="Ej: placa volar bloqueada 2,4 mm"></label>
+        <label class="f"><span>Ortopedia que los proveyó</span><input class="i" id="cOrto" list="cOrtoL" value="${esc(c.ortopedia || '')}" placeholder="Ej: Ortopedia Citymed">${ortoDL('cOrtoL')}</label></div>
       <label class="f"><span>Protocolo / notas (opcional)</span><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="cProt" style="min-height:80px">${esc(c.protocolo)}</textarea><div class="interim" id="interim-cProt"></div></div><button type="button" class="mic" data-act="mic" data-target="cProt">${MIC_SVG}</button></div></label>
       ${!ex ? '<label class="row" style="margin:6px 0"><input type="checkbox" id="cEvo" checked style="width:20px;height:20px"> Agregar también como evolución (firmada)</label>' : ''}
     </fieldset>
@@ -3120,7 +3131,7 @@ async function cirugiaModal(cid){
   chipSel('#cLado', 'lado'); chipSel('#cAne', 'anestesia');
   if (!puede) return;
   $('#cF').onsubmit = async e => { e.preventDefault(); Dict.stop();
-    Object.assign(c, { fecha: $('#cFecha').value || hoy, lugar: $('#cLugar').value.trim(), dx: $('#cDx').value.trim(), cirujano: $('#cCir').value.trim(), ayudante: $('#cAyu').value.trim(), implantes: $('#cImp').value.trim(), protocolo: $('#cProt').value.trim() });
+    Object.assign(c, { fecha: $('#cFecha').value || hoy, lugar: $('#cLugar').value.trim(), dx: $('#cDx').value.trim(), cirujano: $('#cCir').value.trim(), ayudante: $('#cAyu').value.trim(), implantes: $('#cImp').value.trim(), ortopedia: ortoNorm($('#cOrto').value), protocolo: $('#cProt').value.trim() });
     if (!c.practicas.length) return toast('Elegí al menos una práctica del nomenclador.');
     if (!c.cirujano) return toast('Indicá el cirujano.');
     await DB.setMeta('ultimoLugarCir', c.lugar);
@@ -3131,7 +3142,7 @@ async function cirugiaModal(cid){
       if ($('#cEvo') && $('#cEvo').checked){
         const txt = [`Cirugía${c.lado ? ' (' + ladoTxt(c.lado) + ')' : ''}: ${c.practicas.map(i => i.c + ' ' + nunCorto(i.d, 90)).join('; ')}`.replace(/[.…]?$/, m => m === '…' ? '…' : '.'),
           c.dx ? `Diagnóstico: ${c.dx}`.replace(/\.?$/, '.') : '', `Cirujano: ${c.cirujano}${c.ayudante ? '. Ayudante: ' + c.ayudante : ''}. Anestesia: ${c.anestesia}${c.lugar ? '. ' + c.lugar : ''}.`,
-          c.implantes ? `Implantes: ${c.implantes}.` : '', c.protocolo].filter(Boolean).join('\n');
+          c.implantes ? `Implantes: ${c.implantes}${c.ortopedia ? ' (' + c.ortopedia + ')' : ''}.` : '', c.protocolo].filter(Boolean).join('\n');
         p.evoluciones = p.evoluciones || []; p.evoluciones.push({ id: uid(), fecha: Date.now(), texto: txt, autor: firmaActual(pf), practicas: c.practicas });
       }
     }
@@ -3147,6 +3158,13 @@ async function estadisticaModal(f = {}){
   const porCx = Array(11).fill(0), porCod = {};
   for (const { c } of lista){ const mx = Math.max(0, ...(c.practicas || []).map(i => i.x)); porCx[mx]++; for (const i of (c.practicas || [])){ const k = i.c + '|' + i.d; porCod[k] = (porCod[k] || 0) + 1; } }
   const top = Object.entries(porCod).sort((a, b) => b[1] - a[1]).slice(0, 10), maxCx = Math.max(1, ...porCx);
+  // Materiales por ortopedia: cirugías registradas y cirugías agendadas ya pasadas que no se registraron
+  const desdeO = per === 'rango' ? (f.desde || '0000') : ini, hoyI = isoDate(hoy), porOrt = {};
+  for (const p of App.patients){
+    for (const c of (p.cirugias || [])) if (c.ortopedia && c.fecha >= desdeO && c.fecha <= fin && (!f.cir || c.cirujano === f.cir)){ const k = ortoNorm(c.ortopedia); porOrt[k] = (porOrt[k] || 0) + 1; }
+    for (const x of (p.programadas || [])) if (!x.cancelada && x.ortopedia && x.fecha <= hoyI && x.fecha >= desdeO && x.fecha <= fin && !(p.cirugias || []).some(c => c.fecha === x.fecha) && !f.cir){ const k = ortoNorm(x.ortopedia); porOrt[k] = (porOrt[k] || 0) + 1; }
+  }
+  const ortTop = Object.entries(porOrt).sort((a, b) => b[1] - a[1]), ortTot = ortTop.reduce((a, [, n]) => a + n, 0), ortMax = Math.max(1, ...ortTop.map(([, n]) => n));
   openModal('📈 Cirugías y estadística', `
     <div class="chips" id="eqPer">${[['mes', 'Este mes'], ['mesant', 'Mes anterior'], ['anio', 'Este año'], ['todo', 'Todo'], ['rango', 'Elegir fechas']].map(([k, t]) => `<button type="button" class="chip ${k === per ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
     ${per === 'rango' ? `<div class="row" style="margin-top:8px"><input class="i" type="date" id="eqD" value="${f.desde || ''}" style="width:auto"> a <input class="i" type="date" id="eqH" value="${f.hasta || ''}" style="width:auto"></div>` : ''}
@@ -3154,6 +3172,8 @@ async function estadisticaModal(f = {}){
     <div class="stat-big"><b>${lista.length}</b> cirugía${lista.length === 1 ? '' : 's'}</div>
     ${lista.length ? `<h4 style="margin:10px 0 6px">Por complejidad (la mayor de cada cirugía)</h4>
       <div class="cxbars">${porCx.map((n, k) => k && n ? `<div class="row"><span style="width:110px">Complejidad ${k}</span><div class="uso-barra grow" style="margin:0"><div class="verde" style="width:${n / maxCx * 100}%"></div></div><b style="width:32px;text-align:right">${n}</b></div>` : '').join('')}</div>
+      ${ortTop.length ? `<h4 style="margin:14px 0 6px">🦴 Materiales por ortopedia (${ortTot} cirugía${ortTot === 1 ? '' : 's'} con material)</h4>
+      <div class="cxbars">${ortTop.map(([o, n]) => `<div class="row"><span style="width:170px">${esc(o)}</span><div class="uso-barra grow" style="margin:0"><div class="verde" style="width:${n / ortMax * 100}%"></div></div><b style="width:70px;text-align:right">${n} · ${Math.round(n / ortTot * 100)}%</b></div>`).join('')}</div>` : ''}
       <h4 style="margin:14px 0 6px">Prácticas más frecuentes</h4><ul class="list">${top.map(([k, n]) => { const [cod, d] = k.split('|'); return `<li style="cursor:default"><div class="grow"><span class="nun-cod">${esc(cod)}</span> <span class="sub">${esc(nunCorto(d, 90))}</span></div><b>${n}</b></li>`; }).join('')}</ul>
       <h4 style="margin:14px 0 6px">Detalle</h4><ul class="list">${lista.map(({ p, c }) => `<li data-pid2="${p.id}"><div class="grow"><div class="name">${fmtDate(c.fecha)} · ${esc(fullName(p))}</div><div class="sub">${(c.practicas || []).map(i => esc(i.c)).join(', ')} · ${esc(c.dx || '')} · ${esc(c.cirujano || '')}</div></div></li>`).join('')}</ul>`
     : '<div class="empty">No hay cirugías registradas en ese período.</div>'}
@@ -3165,8 +3185,8 @@ async function estadisticaModal(f = {}){
   document.querySelectorAll('[data-pid2]').forEach(li => li.onclick = () => { closeModal(); go('patient', li.dataset.pid2); });
   if ($('#eqCsv')) $('#eqCsv').onclick = () => {
     const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-    const rows = [['Fecha', 'Paciente', 'DNI', 'Obra social', 'Nº afiliado', 'Lado', 'Diagnóstico', 'Códigos NUN', 'Complejidad máx.', 'Prácticas', 'Cirujano', 'Ayudante', 'Anestesia', 'Institución', 'Implantes']];
-    for (const { p, c } of lista) rows.push([fmtDate(c.fecha), fullName(p), p.dni, p.obraSocial, p.nroAfiliado, ladoTxt(c.lado), c.dx, (c.practicas || []).map(i => i.c).join(' + '), Math.max(0, ...(c.practicas || []).map(i => i.x)), (c.practicas || []).map(i => i.d).join(' | '), c.cirujano, c.ayudante, c.anestesia, c.lugar, c.implantes]);
+    const rows = [['Fecha', 'Paciente', 'DNI', 'Obra social', 'Nº afiliado', 'Lado', 'Diagnóstico', 'Códigos NUN', 'Complejidad máx.', 'Prácticas', 'Cirujano', 'Ayudante', 'Anestesia', 'Institución', 'Implantes', 'Ortopedia']];
+    for (const { p, c } of lista) rows.push([fmtDate(c.fecha), fullName(p), p.dni, p.obraSocial, p.nroAfiliado, ladoTxt(c.lado), c.dx, (c.practicas || []).map(i => i.c).join(' + '), Math.max(0, ...(c.practicas || []).map(i => i.x)), (c.practicas || []).map(i => i.d).join(' | '), c.cirujano, c.ayudante, c.anestesia, c.lugar, c.implantes, c.ortopedia || ""]);
     downloadBlob(new Blob(['﻿' + rows.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'cirugias_' + isoDate(new Date()) + '.csv');
   };
 }
@@ -3281,6 +3301,7 @@ async function cirPedidoModal(prev){
       <div class="f" id="qNunBox"><span class="lbl">Práctica(s) solicitada(s) · código NUN (podés elegir varias, escribir uno a mano o dejarlo en blanco)</span><div id="qNun"></div></div>
       <div class="f" id="qIpsCodBox"><span class="lbl">Práctica(s) solicitada(s) · códigos IPS (podés elegir varios, escribir uno a mano o dejarlo en blanco)</span><div id="qIpsCod"></div></div>
       <label class="f"><span>Materiales / implantes (opcional · uno por renglón · sale en un pedido aparte)</span><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="qMat" style="min-height:48px" placeholder="Ej:&#10;Placa volar bloqueada para radio distal 2,4 mm&#10;Tornillos bloqueados 2,4 mm (x6)">${esc(k.materiales)}</textarea><div class="interim" id="interim-qMat"></div></div><button type="button" class="mic" data-act="mic" data-target="qMat">${MIC_SVG}</button></div></label>
+      <label class="f"><span>Ortopedia que provee el material (opcional)</span><input class="i" id="qOrto" list="qOrtoL" value="${esc(k.ortopedia || '')}" placeholder="Ej: Ortopedia Citymed">${ortoDL('qOrtoL')}</label>
       <label class="f"><span>Anestesia</span><div class="chips" id="qAne">${ANESTESIAS.map(a => `<button type="button" class="chip ${a === k.anestesia ? 'on' : ''}" data-v="${a}">${a}</button>`).join('')}</div></label>
       <label class="f"><span>Modalidad</span><div class="chips" id="qMod"><button type="button" class="chip ${k.modalidad !== 'internacion' ? 'on' : ''}" data-v="ambulatoria">Ambulatoria</button><button type="button" class="chip ${k.modalidad === 'internacion' ? 'on' : ''}" data-v="internacion">Internación</button>
         <input class="i" type="number" min="1" max="60" id="qDias" value="${esc(k.dias)}" style="width:70px;padding:4px 8px"> días</div></label>
@@ -3315,7 +3336,7 @@ async function cirPedidoModal(prev){
   $('#qCob').addEventListener('input', () => { $('#qIpsBox').style.display = esIPS($('#qCob').value) ? '' : 'none'; });
   $('#qDias').onfocus = () => { k.modalidad = 'internacion'; $('#qMod').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x.dataset.v === 'internacion')); };
   wireDocTabs();
-  const leer = () => Object.assign(k, { fecha: $('#qFecha').value || hoy, cobertura: $('#qCob').value.trim(), siniestro: $('#qSin').value.trim(), dx: $('#qDx').value.trim(), materiales: $('#qMat').value.trim(), dias: $('#qDias').value, institucion: $('#qInst').value.trim(), fund: $('#qFund').value.trim(), lugarFirma });
+  const leer = () => Object.assign(k, { fecha: $('#qFecha').value || hoy, cobertura: $('#qCob').value.trim(), siniestro: $('#qSin').value.trim(), dx: $('#qDx').value.trim(), materiales: $('#qMat').value.trim(), ortopedia: ortoNorm($('#qOrto').value), dias: $('#qDias').value, institucion: $('#qInst').value.trim(), fund: $('#qFund').value.trim(), lugarFirma });
   $('#qFirma').onclick = e => { e.preventDefault(); perfilModal(false, () => cirPedidoModal(leer())); };
   document.querySelectorAll('[data-qped]').forEach(li => li.onclick = () => { const x = p.pedidos.find(y => y.id === li.dataset.qped); cirPedidoModal({ ...x, fecha: hoy }); });
   $('#qF').onsubmit = async e => { e.preventDefault(); Dict.stop(); leer();
