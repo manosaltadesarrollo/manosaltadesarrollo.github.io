@@ -341,7 +341,22 @@ async function checkPass(pass, saltB64, verifier){ try { const k = await deriveK
 
 /* ===================== Estado ===================== */
 const App = { evoPract: {}, patients: [], view: 'home', current: null, turnosDate: isoDate(new Date()), drafts: {}, lastActivity: Date.now(), needsRender: false };
-const AUTOLOCK_MIN = 30;
+let AUTOLOCK_MIN = 30;   // minutos sin uso antes de bloquearse (configurable)
+/* Sesión que sobrevive a recargas: se guarda la clave personal como CryptoKey NO exportable (no se puede leer ni copiar
+   desde ningún script) junto con un vencimiento. Al recargar la página dentro de ese plazo se retoma sin pedir la clave. */
+const SES = {
+  ult: 0,
+  async guardar(){ if (!UKEY) return; this.ult = Date.now();
+    try { await DB.setMeta('sesion', { k: UKEY, exp: App.lastActivity + AUTOLOCK_MIN * 60000 }); } catch(_){ /* el navegador no permite guardar la clave: se pide siempre */ } },
+  async borrar(){ this.ult = 0; try { await DB.delMeta('sesion'); } catch(_){} },
+  async retomar(){
+    let s = null; try { s = await DB.getMeta('sesion'); } catch(_){}
+    if (!s || !s.k || !(s.exp > Date.now())){ if (s) await this.borrar(); return false; }
+    UKEY = s.k;
+    try { await openDataKey(); } catch(_){ UKEY = null; await this.borrar(); return false; }
+    await loadPatients(); startApp(); return true;
+  }
+};
 const byId = id => App.patients.find(p => p.id === id);
 function setMem(p){ const i = App.patients.findIndex(x => x.id === p.id); if (i >= 0) App.patients[i] = p; else App.patients.push(p); }
 
@@ -702,7 +717,7 @@ const Sync = {
     if (this.eq){ const m = await this.rest('PATCH', `miembros?equipo_id=eq.${this.eq.id}&user_id=eq.${this.sess.user_id}`, { clave }, 'return=representation'); if (!m.ok || !m.data.length) throw new Error('No se pudo actualizar tu clave en el equipo.'); }
     const r = await this.rest('PATCH', `vault?user_id=eq.${this.sess.user_id}`, { salt: b64(sb), verifier }, 'return=representation');
     if (!r.ok || !r.data.length) throw new Error('No se pudo actualizar la clave en el servidor.');
-    UKEY = nk; this.vaultAt = r.data[0].updated_at;
+    UKEY = nk; this.vaultAt = r.data[0].updated_at; SES.guardar();
     await DB.setMeta('salt', b64(sb)); await DB.setMeta('verifier', verifier); await DB.setMeta('dk', clave); await DB.setMeta('vaultAt', this.vaultAt);
     await this.saveSess();
     await this.sync();
@@ -728,8 +743,11 @@ async function boot(){
     $('#app').innerHTML = `<div class="lock"><div class="card"><h1>Navegador no compatible</h1><p>Abrí esta app con Chrome, Edge, Safari o Firefox actualizados (desde una dirección https).</p></div></div>`; return;
   }
   await DB.open();
+  AUTOLOCK_MIN = (await DB.getMeta('autolockMin')) || 30;
   const salt = await DB.getMeta('salt');
-  salt ? showUnlock() : showSetup();
+  if (!salt) return showSetup();
+  if (await SES.retomar()) return;   // seguía abierta (recarga, cambio de pestaña, se cerró la ventana)
+  showUnlock();
 }
 function lockShell(inner){ $('#app').innerHTML = `<div class="lock"><div class="card"><div class="lockbrand"><span class="logochip"><img src="${LOGOS.logo}" alt="M.A.N.O"></span><div class="sub">${esc(MARCA.producto)}</div></div>${inner}</div></div>`; }
 function cfgFieldsHTML(){
@@ -833,7 +851,7 @@ async function persistDrafts(){
   }
 }
 async function lock(msg){
-  Dict.stop();
+  Dict.stop(); SES.borrar();
   try { await persistDrafts(); } catch(_){}
   Sync.reset();
   KEY = null; UKEY = null; DKRAW = null; App.patients = []; App.drafts = {}; App.current = null; App.view = 'home';
@@ -842,7 +860,7 @@ async function lock(msg){
 
 /* ===================== App principal ===================== */
 async function startApp(){
-  App.lastActivity = Date.now();
+  App.lastActivity = Date.now(); SES.guardar();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(_){}
   $('#app').innerHTML = `
   <header class="top">
@@ -867,6 +885,7 @@ async function startApp(){
     <button data-act="quirofano">🏥 Quirófano: cirugías programadas</button>
     <button data-act="pacscfg">🏥 Portales de estudios (PACS)</button>
     <button data-act="help">❓ Cómo se usa</button>
+    <button data-act="autolock">⏱️ Bloqueo automático</button>
     <button data-act="lock">🔒 Bloquear ahora</button>
   </div>
   <main id="main"></main>
@@ -3496,7 +3515,7 @@ function changePass(){
     }
     const salt = crypto.getRandomValues(new Uint8Array(16)); const nk = await deriveKey($('#cp1').value, salt);
     await DB.setMeta('dk', await wrapDK(DKRAW, nk)); await DB.setMeta('salt', b64(salt)); await DB.setMeta('verifier', await enc(VERIF, nk));
-    UKEY = nk; closeModal(); toast('Clave cambiada. Descargá un respaldo nuevo.'); };
+    UKEY = nk; SES.guardar(); closeModal(); toast('Clave cambiada. Descargá un respaldo nuevo.'); };
 }
 
 /* ===================== Imprimir ===================== */
@@ -3548,6 +3567,11 @@ document.addEventListener('click', async e => {
     case 'tday': App.turnosDate = el.dataset.d; renderTurnos(); break;
     case 'menu': $('#menu').classList.toggle('hidden'); break;
     case 'lock': lock(); break;
+    case 'autolock': openModal('⏱️ Bloqueo automático', `<p class="sub" style="margin-top:0">La app queda abierta aunque cambies de pestaña, abras otra app o cierres y vuelvas a abrir la ventana. Se bloquea (y pide la clave maestra) cuando pasa este tiempo <b>sin usarla</b>, o cuando tocás 🔒 Bloquear ahora.</p>
+      <div class="pdfopts">${[[30, '30 minutos'], [60, '1 hora'], [120, '2 horas'], [480, '8 horas (toda la jornada)']].map(([m, t]) => `<label class="pillopt"><input type="radio" name="alm" value="${m}" ${m === AUTOLOCK_MIN ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+      <p class="sub">Si el iPad tiene código o Face ID, los datos siguen protegidos aunque la app esté abierta.</p>
+      <div class="actions"><button class="btn pri" id="almOk">Guardar</button></div>`);
+      $('#almOk').onclick = async () => { AUTOLOCK_MIN = +document.querySelector('input[name=alm]:checked').value; await DB.setMeta('autolockMin', AUTOLOCK_MIN); await SES.guardar(); closeModal(); toast('Se bloquea después de ' + (AUTOLOCK_MIN < 60 ? AUTOLOCK_MIN + ' minutos' : AUTOLOCK_MIN / 60 + (AUTOLOCK_MIN === 60 ? ' hora' : ' horas')) + ' sin uso', true); }; break;
     case 'equipo': teamPanel(); break;
     case 'uso': usoPanel(); break;
     case 'nun': nunModal(); break;
@@ -3602,9 +3626,10 @@ document.addEventListener('keydown', e => {
   if (e.key === '/' && KEY && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){ e.preventDefault(); if (App.view !== 'home') go('home'); setTimeout(() => $('#q') && $('#q').focus(), 0); }
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && document.activeElement && document.activeElement.id === 'evoText'){ e.preventDefault(); saveEvo(); }
 });
-['pointerdown','input','scroll'].forEach(ev => document.addEventListener(ev, () => App.lastActivity = Date.now(), { passive: true, capture: true }));
+['pointerdown','input','scroll'].forEach(ev => document.addEventListener(ev, () => { App.lastActivity = Date.now(); if (KEY && Date.now() - SES.ult > 60000) SES.guardar(); }, { passive: true, capture: true }));
 setInterval(() => { if (KEY && Date.now() - App.lastActivity > AUTOLOCK_MIN * 60000) lock(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!KEY) return; if (document.hidden){ saveDraftFromUI(); persistDrafts().catch(() => {}); } else Sync.sync(); });
+document.addEventListener('visibilitychange', () => { if (!KEY) return; if (document.hidden){ saveDraftFromUI(); persistDrafts().catch(() => {}); SES.guardar(); } else { if (Date.now() - App.lastActivity > AUTOLOCK_MIN * 60000) return lock(); Sync.sync(); } });
+window.addEventListener('pagehide', () => { if (KEY){ saveDraftFromUI(); SES.guardar(); } });
 document.addEventListener('focusout', () => setTimeout(() => { if (App.needsRender) refreshView(); }, 200));
 window.addEventListener('online', () => KEY && Sync.sync());
 window.addEventListener('offline', () => KEY && Sync.setStatus('offline'));
