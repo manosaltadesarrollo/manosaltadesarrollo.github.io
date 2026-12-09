@@ -52,6 +52,45 @@ async function crearVerificador(clave) {
 async function activar(raw) {
   LLAVE = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
   try { sessionStorage.setItem(SES, b64(raw)); } catch { /* sin almacenamiento de sesión */ }
+  compartirSesion();
+}
+
+// ── Sesión entre pestañas ──────────────────────────────────────────────────
+// La sesión vale por pestaña. Cuando se abre otra pestaña del sitio (p. ej. el
+// diccionario desde un enlace), le pide la sesión a las pestañas ya abiertas
+// (mismo sitio, mismo navegador): así no hay que volver a ingresar la clave.
+const CANAL = 'evidencia.sesion';
+const API_S = 'evidencia.apikey.s';
+let canal = null;
+function compartirSesion() {
+  if (canal || !('BroadcastChannel' in window)) return;
+  canal = new BroadcastChannel(CANAL);
+  canal.onmessage = (e) => {
+    if (e.data?.salir === true) { try { sessionStorage.removeItem(SES); sessionStorage.removeItem(API_S); } catch { /* nada */ } location.reload(); return; }
+    if (e.data?.pide !== true) return;
+    const ses = sessionStorage.getItem(SES);
+    if (ses) canal.postMessage({ ses, api: sessionStorage.getItem(API_S) || '' });
+  };
+}
+function pedirSesion(espera = 600) {
+  if (!('BroadcastChannel' in window)) return Promise.resolve(null);
+  return new Promise((res) => {
+    const c = new BroadcastChannel(CANAL);
+    const fin = (v) => { clearTimeout(t); c.close(); res(v); };
+    const t = setTimeout(() => fin(null), espera);
+    c.onmessage = (e) => { if (e.data?.ses) fin(e.data); };
+    c.postMessage({ pide: true });
+  });
+}
+async function sesionDeOtraPestana() {
+  if (!verificadorActivo()) return false;
+  const r = await pedirSesion();
+  if (!r) return false;
+  try {
+    await activar(deB64(r.ses));
+    if (r.api) sessionStorage.setItem(API_S, r.api);
+    return true;
+  } catch { return false; }
 }
 
 // ── Cifrado ─────────────────────────────────────────────────────────────────
@@ -68,12 +107,15 @@ export const hayLlave = () => !!LLAVE;
 // Recupera la llave si en esta pestaña ya se ingresó con la clave (sin mostrar la pantalla de acceso).
 export async function restaurarSesion() {
   const ses = sessionStorage.getItem(SES);
-  if (!ses || !verificadorActivo()) return false;
+  if (!verificadorActivo()) return false;
+  if (!ses) return sesionDeOtraPestana();
   try { await activar(deB64(ses)); return true; } catch { return false; }
 }
 
+// Salir cierra la sesión en todas las pestañas del sitio.
 export function salir() {
-  try { sessionStorage.removeItem(SES); } catch { /* nada */ }
+  try { sessionStorage.removeItem(SES); sessionStorage.removeItem(API_S); } catch { /* nada */ }
+  try { const c = new BroadcastChannel(CANAL); c.postMessage({ salir: true }); c.close(); } catch { /* sin canal */ }
   location.reload();
 }
 
@@ -90,6 +132,8 @@ export async function desbloquear() {
   if (ses && verificadorActivo()) {
     try { await activar(deB64(ses)); el.remove(); return; } catch { sessionStorage.removeItem(SES); }
   }
+  // ¿Sesión abierta en otra pestaña del sitio?
+  if (await sesionDeOtraPestana()) { el.remove(); return; }
   if (!verificadorActivo()) await pantallaCrear(el);
   else await pantallaIngresar(el);
   el.remove();
