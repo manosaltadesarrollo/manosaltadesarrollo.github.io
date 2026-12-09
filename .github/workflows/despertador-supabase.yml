@@ -1,0 +1,36 @@
+# Mantiene activo el proyecto de Supabase de Historias Clínicas.
+# En el plan gratuito, Supabase pausa los proyectos sin actividad durante varios días.
+# Esta tarea hace una consulta mínima una vez por día (no lee ni envía datos de pacientes:
+# las tablas están protegidas y sin sesión la respuesta viene vacía).
+# Si Supabase no responde (por ejemplo, porque el proyecto quedó pausado), la tarea falla
+# y GitHub avisa por email.
+name: Despertador de Supabase
+
+on:
+  schedule:
+    - cron: '17 11 * * *'   # todos los días, 8:17 de Salta
+  workflow_dispatch: {}      # también se puede correr a mano desde la pestaña Actions
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: https://nqvvirmcegpjpruawhrr.supabase.co
+      # clave pública ("publishable"), la misma que ya usa la página; no da acceso a datos
+      SUPABASE_KEY: sb_publishable_cQVeBiOKhmCfu-lKH-c8hA_AeU_-ccE
+    steps:
+      - name: Consulta mínima a la base de datos
+        run: |
+          for intento in 1 2 3; do
+            code=$(curl -s -o /tmp/r.txt -w '%{http_code}' -m 30 \
+              "$SUPABASE_URL/rest/v1/equipos?select=id&limit=1" \
+              -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $SUPABASE_KEY") || code=000
+            echo "Intento $intento: HTTP $code"
+            if [ "$code" = "200" ]; then echo "Supabase activo."; exit 0; fi
+            sleep 20
+          done
+          echo "::error::Supabase no respondió (HTTP $code). Revisá si el proyecto está pausado: https://supabase.com/dashboard/project/nqvvirmcegpjpruawhrr"
+          exit 1
