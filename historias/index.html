@@ -2218,7 +2218,7 @@ function perfilModal(primeraVez, despues){
     $('#pfN').focus();
     $('#pfM').oninput = () => { if (!/4637/.test($('#pfM').value)) return; if (!$('#pfA').value.trim()) $('#pfA').value = ASOC_DR; if (!$('#pfS').value.trim() || $('#pfS').value.trim() === ESP_VIEJA) $('#pfS').value = ESP_DR; };
     $('#pfF').onsubmit = async ev => { ev.preventDefault(); const n = $('#pfN').value.trim(); if (!n) return;
-      const nuevo = { nombre: n, matricula: $('#pfM').value.trim(), especialidad: $('#pfS').value.trim(), domicilio: $('#pfD').value.trim(),
+      const nuevo = { ...pf, nombre: n, matricula: $('#pfM').value.trim(), especialidad: $('#pfS').value.trim(), domicilio: $('#pfD').value.trim(),
         asociacion: $('#pfA').value.trim(), telefono: $('#pfT').value.trim(), email: $('#pfEm').value.trim(), web: $('#pfW').value.trim() };
       try { await Sync.savePerfil(nuevo); }
       catch(e){ $('#pfE').textContent = e.message + ' Se guardó en este dispositivo; se reintenta al sincronizar.'; $('#pfE').classList.remove('hidden'); await DB.setMeta('perfil', nuevo); await DB.setMeta('perfilPend', true); return; }
@@ -2839,10 +2839,71 @@ const ladoTxt = l => ({ der: 'derecho', izq: 'izquierdo', bil: 'bilateral' })[l]
 const nombreMiembro = id => { if (id === Sync.myId() || id === 'local') return null; const m = (Sync.members || []).find(x => x.id === id); return m ? m.nombre : null; };
 function cirugiasCardHTML(p){
   const cs = (p.cirugias || []).slice().sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
-  return `<div class="card"><div class="row" style="margin-bottom:6px"><h2 class="grow" style="margin:0">🩺 Cirugías (${cs.length})</h2><button class="btn sm" data-act="cir-nueva">➕ Registrar cirugía</button></div>
+  return `<div class="card"><div class="row" style="margin-bottom:6px"><h2 class="grow" style="margin:0">🩺 Cirugías (${cs.length})</h2><button class="btn sm pri" data-act="cir-agendar">📅 Agendar cirugía</button><button class="btn sm" data-act="cir-nueva">➕ Registrar cirugía</button></div>
+    ${(p.programadas || []).filter(x => x.fecha >= isoDate(new Date())).sort((a, b) => a.fecha.localeCompare(b.fecha)).map(x => `<div class="alert info" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="grow">📅 <b>Programada: ${diaSemana(x.fecha)} ${fmtDate(x.fecha)}</b> · ${esc(x.desde)}–${esc(x.hasta)}${x.institucion ? ' · ' + esc(x.institucion) : ''}<br><span class="sub">${esc(docCap(x.dx || ''))}</span></span><button class="btn sm" data-act="cir-prog-del" data-pid2="${x.id}" title="Quitar de la lista (no borra el evento de Google)">✕</button></div>`).join('')}
     ${cs.length ? `<ul class="list">${cs.map(c => `<li data-act="cir-ver" data-cid="${c.id}"><div class="grow"><div class="name">${fmtDate(c.fecha)}${c.lado ? ' · ' + ladoTxt(c.lado) : ''} · ${esc(c.dx || '')}</div>
       ${practicasHTML(c.practicas, 60)}<div class="sub">Cirujano: ${esc(c.cirujano || '')}${c.ayudante ? ' · Ayudante: ' + esc(c.ayudante) : ''}${c.anestesia ? ' · ' + esc(c.anestesia) : ''}${c.lugar ? ' · ' + esc(c.lugar) : ''}</div></div></li>`).join('')}</ul>`
     : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">Sin cirugías registradas.</div>`}</div>`;
+}
+/* ---------- Agenda de cirugías programadas (Google Calendar) ---------- */
+const CIR_DIAS = [2, 5];   // martes y viernes
+const FERIADOS_FIJOS = ['01-01', '03-24', '04-02', '05-01', '05-25', '06-20', '07-09', '12-08', '12-25'];   // feriados nacionales de fecha fija
+const proximosDiasCir = (n = 6) => { const out = [], d = new Date(); d.setHours(0, 0, 0, 0); while (out.length < n){ d.setDate(d.getDate() + 1); if (CIR_DIAS.includes(d.getDay()) && !FERIADOS_FIJOS.includes(isoDate(d).slice(5))) out.push(isoDate(d)); } return out; };
+const hhmm = t => (t || '').replace(':', '') + '00';
+function eventoCirugia(p, x){
+  const cods = (x.codigos || []).map(i => i.c + (i.d ? ' ' + nunCorto(i.d, 70) : '')).join('; ');
+  const titulo = `Cx: ${fullName(p)} · ${docCap(x.dx || 'cirugía')}`;
+  const bloque = ls => ls.filter(Boolean).join('\n');
+  const det = [bloque([`Paciente: ${fullName(p)}`, p.dni ? 'DNI: ' + fmtDNI(p.dni) : '', p.nacimiento ? 'Edad: ' + edad(p.nacimiento) : '', p.obraSocial ? 'Cobertura: ' + p.obraSocial + (p.nroAfiliado ? ' Nº ' + p.nroAfiliado : '') : '', p.telefono ? 'Teléfono: ' + p.telefono : '']),
+    bloque(['Diagnóstico: ' + docCap(x.dx || ''), cods ? 'Práctica: ' + cods : '', x.anestesia ? 'Anestesia: ' + x.anestesia : '', x.materiales ? 'Materiales: ' + x.materiales.replace(/\n+/g, '; ') : '', x.notas ? 'Notas: ' + x.notas : '']),
+    'Agendado desde Historias Clínicas M.A.N.O'].join('\n\n');
+  return { titulo, det, lugar: x.institucion || '' };
+}
+function urlGoogleCal(p, x, cal){
+  const e = eventoCirugia(p, x), f = x.fecha.replace(/-/g, '');
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: e.titulo, dates: `${f}T${hhmm(x.desde)}/${f}T${hhmm(x.hasta)}`, ctz: 'America/Argentina/Salta', details: e.det, location: e.lugar });
+  if (cal) q.set('src', cal);
+  return 'https://calendar.google.com/calendar/render?' + q.toString();
+}
+function icsCirugia(p, x){
+  const e = eventoCirugia(p, x), f = x.fecha.replace(/-/g, ''), esc2 = t => String(t).replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\n/g, '\\n');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MANO//Historias Clinicas//ES', 'BEGIN:VEVENT', `UID:${x.id}@mano`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')}`,
+    `DTSTART;TZID=America/Argentina/Salta:${f}T${hhmm(x.desde)}`, `DTEND;TZID=America/Argentina/Salta:${f}T${hhmm(x.hasta)}`, `SUMMARY:${esc2(e.titulo)}`, `DESCRIPTION:${esc2(e.det)}`, `LOCATION:${esc2(e.lugar)}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  return new Blob([ics], { type: 'text/calendar' });
+}
+async function agendarCirugiaModal(base){
+  const p = byId(App.current); if (!p) return;
+  const pf = (await DB.getMeta('perfil')) || {};
+  const ped = base || (p.pedidos || []).filter(x => x.tipoDoc === 'cirugia').slice(-1)[0] || {};
+  const codigos = esIPS(ped.cobertura || p.obraSocial) ? (ped.ipsCod || []) : (ped.practicas || []);
+  const dias = proximosDiasCir();
+  const x = { id: uid(), fecha: dias[0], desde: '07:30', hasta: '14:00', dx: ped.dx || dxDe(p), codigos, anestesia: ped.anestesia || '', materiales: ped.materiales || '', institucion: ped.institucion || 'Hospital Privado Salta', notas: '' };
+  const dia = d => { const [y, m, dd] = d.split('-').map(Number); return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(y, m - 1, dd).getDay()] + ' ' + dd + '/' + m; };
+  openModal('📅 Agendar cirugía', `<form id="agF">
+    <div class="sub" style="margin:-4px 0 10px">${esc(fullName(p))}${p.dni ? ' · DNI ' + esc(fmtDNI(p.dni)) : ''}${p.obraSocial ? ' · ' + esc(p.obraSocial) : ''}</div>
+    <label class="f"><span>Día (martes y viernes)</span><div class="chips" id="agDias">${dias.map((d, i) => `<button type="button" class="chip ${i ? '' : 'on'}" data-d="${d}">${dia(d)}</button>`).join('')}</div>
+      <input class="i" type="date" id="agFecha" value="${x.fecha}" style="margin-top:8px;max-width:220px"></label>
+    <div class="grid2 keep2"><label class="f"><span>Desde</span><input class="i" type="time" id="agDesde" value="${x.desde}"></label><label class="f"><span>Hasta</span><input class="i" type="time" id="agHasta" value="${x.hasta}"></label></div>
+    <label class="f"><span>Diagnóstico</span><input class="i" id="agDx" value="${esc(x.dx)}"></label>
+    ${codigos.length ? `<div class="sub" style="margin-bottom:8px">Práctica: ${codigos.map(i => '<b>' + esc(i.c) + '</b>').join(' + ')}</div>` : ''}
+    <label class="f"><span>Lugar</span><input class="i" id="agLugar" value="${esc(x.institucion)}"></label>
+    <label class="f"><span>Notas (opcional)</span><input class="i" id="agNotas" placeholder="Ej: primer paciente, ayuno 8 h, pedir arco en C"></label>
+    <details style="margin:6px 0 10px" ${pf.calCirugias ? '' : 'open'}><summary class="sub">Calendario de Google: ${pf.calCirugias ? '<b>CIRUGÍAS PROGRAMADAS</b> ✓' : '<b>elegir al guardar</b>'}</summary>
+      <label class="f" style="margin-top:8px"><span>ID del calendario (Google Calendar → Configuración del calendario → Integrar el calendario → ID)</span><input class="i" id="agCal" value="${esc(pf.calCirugias || '')}" placeholder="xxxx@group.calendar.google.com"></label></details>
+    <div class="alert info" style="font-size:14px">Se abre Google Calendar con el evento ya completo: revisá que esté elegido el calendario <b>CIRUGÍAS PROGRAMADAS</b> y tocá <b>Guardar</b>.</div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn" id="agIcs">⬇️ .ics</button><button class="btn pri" id="agGo">📅 Agendar en Google Calendar</button></div></form>`);
+  $('#agDias').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; $('#agFecha').value = b.dataset.d; $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
+  $('#agFecha').onchange = () => $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.d === $('#agFecha').value));
+  const leer = () => Object.assign(x, { fecha: $('#agFecha').value || x.fecha, desde: $('#agDesde').value || '07:30', hasta: $('#agHasta').value || '14:00', dx: $('#agDx').value.trim(), institucion: $('#agLugar').value.trim(), notas: $('#agNotas').value.trim() });
+  const registrar = async () => { leer(); const cal = $('#agCal').value.trim();
+    if (cal !== (pf.calCirugias || '')){ const nuevo = { ...pf, calCirugias: cal }; try { await Sync.savePerfil(nuevo); } catch(_){ await DB.setMeta('perfil', nuevo); } }
+    p.programadas = (p.programadas || []).filter(y => y.id !== x.id); p.programadas.push({ ...x, autor: firmaActual(pf), creado: Date.now() });
+    if (!p.diagnostico && x.dx) p.diagnostico = x.dx;
+    await savePatient(p); return cal; };
+  $('#agF').onsubmit = async e => { e.preventDefault(); const w = window.open('', '_blank');   // se abre ya: Safari bloquea ventanas abiertas después de esperar
+    const cal = await registrar(); const u = urlGoogleCal(p, x, cal); if (w) w.location = u; else location.href = u;
+    closeModal(); renderPatient(); toast('Cirugía agendada: ' + fmtDate(x.fecha), true); };
+  $('#agIcs').onclick = async () => { await registrar(); downloadBlob(icsCirugia(p, x), pdfName('Cirugia', p).replace(/\.pdf$/, '.ics')); toast('Archivo de calendario descargado', true); };
 }
 async function cirugiaModal(cid){
   const p = byId(App.current); if (!p) return;
@@ -3091,6 +3152,8 @@ async function cirPedidoModal(prev){
       await savePatient(p);
       await guardarDocs(p, docs, pf);
       mostrarPDFs(docs);
+      $('#pdfRes').insertAdjacentHTML('beforeend', '<button type="button" class="btn pri" id="qAgendar" style="margin-top:10px">📅 Agendar esta cirugía (martes / viernes)</button>');
+      const kk = JSON.parse(JSON.stringify(k)); $('#qAgendar').onclick = () => agendarCirugiaModal(kk);
       b.disabled = false; b.textContent = '🏥 Generar de nuevo';
     } catch(err){ $('#pdfRes').innerHTML = `<div class="alert danger">${esc(err.message)}</div>`; b.disabled = false; b.textContent = '🏥 Generar pedido'; }
   };
@@ -3204,6 +3267,7 @@ function mergePatients(a, b){
   out.adjuntos = union('adjuntos').map(x => { const o = (older.adjuntos || []).find(y => y.id === x.id), n = (newer.adjuntos || []).find(y => y.id === x.id); if (!o || !n) return x;
     const m = { ...x }; for (const k of ['borrado', 'usado']) { const v = Math.max(o[k] || 0, n[k] || 0); if (v) m[k] = v; } if (o.purgado || n.purgado) m.purgado = true; return m; });
   out.cirugias = union('cirugias');
+  out.programadas = union('programadas');
   out.pedidos = union('pedidos').sort((x, y) => (x.creado || 0) - (y.creado || 0));
   out.certificados = union('certificados').sort((x, y) => (x.creado || 0) - (y.creado || 0));
   return out;
@@ -3292,6 +3356,8 @@ document.addEventListener('click', async e => {
       patientForm(newPatient(pre), 'Nuevo paciente', p => { App.lastQuery = ''; go('patient', p.id); }); break; }
     case 'openp': closeModal(); go('patient', el.dataset.pid); break;
     case 'dx': dxModal(); break;
+    case 'cir-agendar': agendarCirugiaModal(); break;
+    case 'cir-prog-del': { const p = byId(App.current); if (!confirm('¿Quitar esta cirugía programada de la ficha? (El evento de Google Calendar se borra desde el calendario.)')) break; p.programadas = (p.programadas || []).filter(y => y.id !== el.dataset.pid2); savePatient(p).then(() => renderPatient()); break; }
     case 'dxvolver': case 'dxok': { const p = byId(App.current); if (a === 'dxvolver') p.diagnostico = p.dxAnterior; delete p.dxAnterior; delete p.dxAuto; delete p.dxSugerido; savePatient(p).then(() => renderPatient()); break; }
     case 'cert': certificadoModal(); break;
     case 'kine': kineModal(); break;
