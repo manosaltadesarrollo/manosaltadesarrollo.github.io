@@ -88,6 +88,7 @@ textarea.i{resize:vertical;min-height:90px}
 details summary{cursor:pointer;font-weight:600}
 a{color:var(--pri)}
 #print{display:none}
+.qxtabs{margin-bottom:12px}.qxtabs span{flex:1;text-align:center}
 .ipscap{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px}.ipscap summary{cursor:pointer}.ipscap[open]{border-color:var(--pri)}
 .arbox{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
 .arpill{border:0;border-radius:999px;padding:4px 10px;font-weight:700;font-size:13px;cursor:pointer}.arpill.ok{background:#e3f4e6;color:#1e7a34}.arpill.debe{background:#fdecea;color:#b3261e}
@@ -733,6 +734,7 @@ function refreshView(){
   else if (App.view === 'patient'){ saveDraftFromUI(); renderPatient(); }
   else if (App.view === 'turnos') renderTurnos();
   else if (App.view === 'quirofano') renderQuirofano();
+  else if (App.view === 'registro') renderRegistro();
 }
 
 /* ===================== Pantallas de inicio y bloqueo ===================== */
@@ -877,7 +879,8 @@ async function startApp(){
     <button data-act="sync">🌐 Sincronización entre dispositivos</button>
     <button data-act="equipo">👥 Equipo y firma</button>
     <button data-act="nun">🔎 Códigos NUN</button>
-    <button data-act="estad">📈 Cirugías y estadística</button>
+    <button data-act="registro">📋 Registro de cirugías</button>
+    <button data-act="estad">📈 Estadística de cirugías</button>
     <button data-act="uso">📊 Espacio usado</button>
     <button data-act="export">💾 Descargar respaldo cifrado</button>
     <button data-act="import">📂 Restaurar / importar respaldo</button>
@@ -934,6 +937,7 @@ function go(view, id){
   else if (view === 'patient') renderPatient();
   else if (view === 'turnos') renderTurnos();
   else if (view === 'quirofano') renderQuirofano();
+  else if (view === 'registro') renderRegistro();
   window.scrollTo(0,0);
 }
 
@@ -3080,6 +3084,35 @@ function qxItemHTML({ p, x }, pasado, cal){
     ${x.registrada ? `<div class="row" style="gap:6px;justify-content:flex-end"><span class="arpill ok" style="cursor:default">✅ En el registro</span></div>` : !pasado && x.fecha <= isoDate(new Date()) ? `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn sm pri" data-act="qx-reg" data-pid="${p.id}" data-xid="${x.id}" title="Pasar al registro de cirugías (podés revisar y completar)">✅ Registrar</button>${x.fecha < isoDate(new Date()) ? `<button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="No se operó">✕</button>` : ''}</div>` : ''}
     ${pasado || x.registrada || x.fecha < isoDate(new Date()) ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm" href="${esc(urlGoogleCal(p, x, cal))}" target="_blank" rel="noopener" title="Agregar / abrir en Google Calendar">📅</a><button class="btn sm" data-act="qx-repro" data-pid="${p.id}" data-xid="${x.id}">✏️ Reprogramar</button><button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="Suspender">✕</button></div>`}</li>`;
 }
+const qxTabs = act => `<div class="steps tabs qxtabs">${[['prog', '🏥 Programadas', 'quirofano'], ['reg', '📋 Registro de cirugías', 'registro'], ['est', '📈 Estadística', 'estad']].map(([k, t, a]) => `<span ${k === act ? 'class="on"' : `data-act="${a}" role="button"`}>${t}</span>`).join('')}</div>`;
+// Registro de cirugías: todas las operadas, de todos los pacientes de la app
+async function renderRegistro(){
+  const f = App.regFiltro || (App.regFiltro = { per: 'anio', q: '' }), hoy = new Date(), y = hoy.getFullYear(), m = hoy.getMonth();
+  const ini = { mes: isoDate(new Date(y, m, 1)), anio: `${y}-01-01`, todo: '0000' }[f.per] || '0000';
+  const todas = []; for (const p of App.patients) for (const c of (p.cirugias || [])) todas.push({ p, c });
+  const qn = norm(f.q || '').trim();
+  const lista = todas.filter(({ p, c }) => c.fecha >= ini && (!qn || norm([fullName(p), p.dni, p.obraSocial, c.dx, c.ortopedia, c.cirujano, c.lugar, (c.practicas || []).map(i => i.c + ' ' + (i.d || '')).join(' ')].join(' ')).includes(qn)))
+    .sort((a, b) => (b.c.fecha || '').localeCompare(a.c.fecha || '') || (b.c.creado || 0) - (a.c.creado || 0));
+  const meses = [...new Set(lista.map(({ c }) => (c.fecha || '').slice(0, 7)))];
+  const nomMes = ym => { const [yy, mm] = ym.split('-').map(Number); return MESES[mm - 1].replace(/^./, x => x.toUpperCase()) + ' ' + yy; };
+  const ar = lista.filter(({ c }) => c.arancel && c.arancel.cobra), cob = ar.filter(({ c }) => c.arancel.pagado).reduce((a, { c }) => a + (+c.arancel.monto || 0), 0), deb = ar.filter(({ c }) => !c.arancel.pagado).reduce((a, { c }) => a + (+c.arancel.monto || 0), 0);
+  $('#main').innerHTML = `
+  <div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="home">← Volver</button></div>
+  ${qxTabs('reg')}
+  <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+    <div class="chips" id="regPer">${[['mes', 'Este mes'], ['anio', 'Este año'], ['todo', 'Todo']].map(([k, t]) => `<button type="button" class="chip ${k === f.per ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
+    <input class="i grow" type="search" id="regQ" value="${esc(f.q || '')}" placeholder="Buscar: paciente, diagnóstico, código, ortopedia, cirujano…" style="min-width:220px"></div>
+    <div class="stat-big" style="margin-top:10px"><b>${lista.length}</b> cirugía${lista.length === 1 ? '' : 's'}${ar.length ? ` <span class="sub" style="font-size:15px">· Aranceles: <b style="color:#1e7a34">${fmtPesos(cob)} cobrado</b>${deb ? ` · <b style="color:#b3261e">${fmtPesos(deb)} pendiente</b>` : ''}</span>` : ''}</div></div>
+  ${lista.length ? meses.map(ym => { const l = lista.filter(({ c }) => (c.fecha || '').startsWith(ym));
+    return `<div class="card"><h2>${nomMes(ym)} · ${l.length}</h2><ul class="list">${l.map(({ p, c }) => `<li data-act="reg-ver" data-pid="${p.id}" data-cid="${c.id}"><div class="grow">
+      <div class="name">${fmtDate(c.fecha)} · ${esc(fullName(p))}${p.obraSocial ? ` <span class="pill">${esc(p.obraSocial)}</span>` : ''}</div>
+      <div style="font-weight:600;color:var(--pri)">🩺 ${esc(dxConLado(c) || 'Sin diagnóstico')}</div>
+      <div class="sub">${(c.practicas || []).map(i => esc(i.c)).join(' + ') || 'sin código'}${c.cirujano ? ' · ' + esc(c.cirujano) : ''}${c.ayudante ? ' / ' + esc(c.ayudante) : ''}${c.anestesia ? ' · ' + esc(c.anestesia) : ''}${c.lugar ? ' · ' + esc(c.lugar) : ''}${c.implantes ? ' · Material: ' + esc(c.implantes) : ''}${c.ortopedia ? ' · 🦴 ' + esc(c.ortopedia) : ''}</div>
+      ${c.arancel && c.arancel.cobra ? `<div style="margin-top:4px"><span class="arpill ${c.arancel.pagado ? 'ok' : 'debe'}">Arancel ${c.arancel.monto ? fmtPesos(c.arancel.monto) : ''} · ${c.arancel.pagado ? '✅ Pagó' : '⏳ No pagó'}</span></div>` : ''}</div><span class="sub">›</span></li>`).join('')}</ul></div>`; }).join('')
+    : `<div class="card"><div class="empty"><img src="${LOGOS.isotipoGris}" alt="">No hay cirugías registradas${f.q ? ' con esa búsqueda' : ' en este período'}. Se registran desde Quirófano (✅ Registrar) o desde la ficha del paciente.</div></div>`}`;
+  $('#regPer').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; f.per = b.dataset.p; renderRegistro(); };
+  let tq; $('#regQ').oninput = e => { clearTimeout(tq); tq = setTimeout(() => { f.q = e.target.value; const pos = e.target.selectionStart; renderRegistro().then(() => { const i = $('#regQ'); if (i){ i.focus(); try { i.setSelectionRange(pos, pos); } catch(_){} } }); }, 250); };
+}
 async function renderQuirofano(){
   const hoy = isoDate(new Date()), pf = (await DB.getMeta('perfil')) || {};
   const prox = programadasTodas(hoy), dias = [...new Set(prox.map(({ x }) => x.fecha))];
@@ -3088,6 +3121,7 @@ async function renderQuirofano(){
   const gcal = pf.calCirugias ? 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(pf.calCirugias) : 'https://calendar.google.com/calendar/r';
   $('#main').innerHTML = `
   <div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="home">← Volver</button><span class="grow"></span><a class="btn sm" href="${gcal}" target="_blank" rel="noopener">📅 Abrir Google Calendar</a></div>
+  ${qxTabs('prog')}
   <div class="card"><h2>🏥 Quirófano · cirugías programadas (${prox.length})</h2>
     ${dias.length ? dias.map(d => { const l = prox.filter(({ x }) => x.fecha === d), lugar = [...new Set(l.map(({ x }) => x.institucion).filter(Boolean))].join(' / ');
       const ar = l.filter(({ x }) => x.arancel && x.arancel.cobra), cob = ar.filter(({ x }) => x.arancel.pagado).reduce((a, { x }) => a + (+x.arancel.monto || 0), 0), deb = ar.filter(({ x }) => !x.arancel.pagado).reduce((a, { x }) => a + (+x.arancel.monto || 0), 0);
@@ -3219,7 +3253,7 @@ async function cirugiaModal(cid, xid){
         p.evoluciones = p.evoluciones || []; p.evoluciones.push({ id: uid(), fecha: Date.now(), texto: txt, autor: firmaActual(pf), practicas: c.practicas });
       }
     }
-    await savePatient(p); closeModal(); if (App.view === 'quirofano') renderQuirofano(); else renderPatient(); toast('Cirugía guardada en el registro', true); };
+    await savePatient(p); closeModal(); if (App.view === 'quirofano') renderQuirofano(); else if (App.view === 'registro') renderRegistro(); else renderPatient(); toast('Cirugía guardada en el registro', true); };
 }
 async function estadisticaModal(f = {}){
   const hoy = new Date(), y = hoy.getFullYear(), m = hoy.getMonth();
@@ -3615,6 +3649,8 @@ document.addEventListener('click', async e => {
     case 'qx-repro': App.current = el.dataset.pid; { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); agendarCirugiaModal(null, x); } break;
     case 'qx-google': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid), pf = (await DB.getMeta('perfil')) || {}; const w = window.open(urlGoogleCal(p, x, pf.calCirugias), '_blank'); if (!w) toast('Permití las ventanas emergentes para abrir Google Calendar'); } break;
     case 'qx-pago': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); if (!x || !x.arancel) break; x.arancel.pagado = !x.arancel.pagado; x.arancel.fechaPago = x.arancel.pagado ? Date.now() : null; x.modificado = Date.now(); await savePatient(p); renderQuirofano(); toast(x.arancel.pagado ? `✅ ${fullName(p)}: arancel pagado` : `${fullName(p)}: arancel pendiente`, x.arancel.pagado); } break;
+    case 'registro': closeModal(); go('registro'); break;
+    case 'reg-ver': App.current = el.dataset.pid; cirugiaModal(el.dataset.cid); break;
     case 'qx-reg': App.current = el.dataset.pid; cirugiaModal(null, el.dataset.xid); break;
     case 'qx-reg-dia': { const pf = (await DB.getMeta('perfil')) || {}, hoy = isoDate(new Date());
       const l = el.dataset.d === 'pasados' ? programadasTodas().filter(({ x }) => x.fecha < hoy && !x.registrada) : programadasTodas(el.dataset.d).filter(({ x }) => x.fecha === el.dataset.d && !x.registrada);
