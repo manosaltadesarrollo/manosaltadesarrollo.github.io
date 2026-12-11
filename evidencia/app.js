@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261211a';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261211a';
-import * as Biblio from './almacen.js?v=20261211a';
-import * as Acceso from './acceso.js?v=20261211a';
-import { generarPresentacion } from './presentacion.js?v=20261211a';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261211a';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261211a';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261211a';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261211a';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261211a';
+} from './guias.js?v=20261211b';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261211b';
+import * as Biblio from './almacen.js?v=20261211b';
+import * as Acceso from './acceso.js?v=20261211b';
+import { generarPresentacion } from './presentacion.js?v=20261211b';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261211b';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261211b';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261211b';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261211b';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261211b';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261211a';
+} from './servicios.js?v=20261211b';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -35,7 +35,7 @@ try {
   const plana = localStorage.getItem(LS.key);
   if (plana) { keySesion = plana; localStorage.setItem(LS_KEY_C, JSON.stringify(await Acceso.cifrar(plana))); localStorage.removeItem(LS.key); }
   else if (localStorage.getItem(LS_KEY_C)) keySesion = await Acceso.descifrar(JSON.parse(localStorage.getItem(LS_KEY_C)));
-} catch { localStorage.removeItem(LS_KEY_C); }
+} catch { /* cifrada con otra clave: se conserva por si se recupera con la clave anterior */ }
 const LS_KEY_S = 'evidencia.apikey.s'; // copia cifrada para esta pestaña (la usa el diccionario)
 const copiarClaveSesion = (k) => { if (!k) { sessionStorage.removeItem(LS_KEY_S); return; } Acceso.cifrar(k).then((c) => sessionStorage.setItem(LS_KEY_S, JSON.stringify(c))).catch(() => {}); };
 copiarClaveSesion(keySesion);
@@ -911,7 +911,7 @@ async function renderMeet() {
   el.innerHTML = `<h3>Para el ateneo por Google Meet</h3>` + (f ? `
       <p class="sub">Formularios creados en tu Google Drive con estas preguntas. Pegá el enlace del pretest en el chat al comienzo y el del postest al final.</p>
       ${enlace('pre', 'Pretest')}${enlace('post', 'Postest')}
-      <p class="sub"><a href="${esc(f.hoja)}" target="_blank" rel="noopener">Hoja con las respuestas y la comparación pre/post</a> · <button class="btn sm" type="button" id="btn-forms-crear">Crear de nuevo</button></p>
+      <p class="sub">${f.hoja ? `<a href="${esc(f.hoja)}" target="_blank" rel="noopener">Hoja con las respuestas y la comparación pre/post</a> · ` : ''}<button class="btn sm" type="button" id="btn-forms-crear">Crear de nuevo</button></p>
       <p class="sub">Para que no vean las respuestas correctas del pretest al enviarlo: abrí el pretest para editar → <b>Configuración → Cuestionarios</b> → desmarcá “Respuestas correctas”.</p>
       <div id="resultados-ateneo">${resultadosHTML()}</div>`
     : listo ? `<p class="sub">Crea en tu Google Drive dos formularios (pretest y postest) con estas preguntas, la respuesta correcta y el puntaje, y una hoja que compara a cada participante.</p>
@@ -1349,6 +1349,7 @@ const fechaCorta = (f) => new Date(f).toLocaleDateString('es-AR', { day: 'numeri
 async function renderBiblioteca() {
   const el = $('#biblioteca');
   BIB.lista = await Biblio.listar();
+  const nBloq = await Biblio.bloqueadas().catch(() => 0);
   const q = norm(BIB.busqueda.trim());
   const vis = q ? BIB.lista.filter((x) => norm([x.articulo?.titulo, x.articulo?.autores, x.articulo?.revista, x.articulo?.anio, DISENOS[x.disenoId]?.nombre, x.lc?.conclusion].join(' ')).includes(q)) : BIB.lista;
   const n = BIB.lista.length;
@@ -1363,6 +1364,7 @@ async function renderBiblioteca() {
   };
   el.innerHTML = `
     <h2>Mis lecturas${n ? ` <span class="pill">${n}</span>` : ''}</h2>
+    ${nBloq ? `<div class="alert info">Hay <b>${nBloq} lectura${nBloq > 1 ? 's' : ''} guardada${nBloq > 1 ? 's' : ''} con tu clave anterior</b>: no se borr${nBloq > 1 ? 'aron' : 'ó'}, pero no se ${nBloq > 1 ? 'pueden' : 'puede'} abrir con la clave nueva. <button class="btn sm pri" type="button" id="bib-recuperar">Recuperar con la clave anterior</button></div>` : ''}
     <p class="sub" style="margin:0 0 10px">Cada análisis se guarda solo en este dispositivo, con tus respuestas, tu conclusión, el análisis con IA y el PDF, para reabrirlo cuando quieras. Para no perderlas o pasarlas a otro dispositivo, hacé una <b>copia de seguridad</b> y guardala en Archivos, iCloud o Drive.</p>
     ${n > 3 ? `<input class="i" id="bib-buscar" type="search" placeholder="Buscar por título, autor, revista, diseño o tu conclusión…" value="${esc(BIB.busqueda)}">` : ''}
     <ul class="list" id="bib-lista">${vis.length ? vis.map(fila).join('') : `<li class="sub">${n ? 'Ninguna lectura coincide con la búsqueda.' : 'Todavía no analizaste artículos. Cuando analices uno, va a aparecer acá.'}</li>`}</ul>
@@ -1370,7 +1372,10 @@ async function renderBiblioteca() {
       ${n ? `<button class="btn sm pri" id="bib-dossier" type="button" title="Las lecturas mostradas en un solo documento, ordenadas por nivel de evidencia">Dossier para NotebookLM${q ? ' (filtradas)' : ''}</button>
       <button class="btn sm" id="bib-exportar" type="button">Copia de seguridad</button>` : ''}
       <label class="btn sm" style="cursor:pointer">Restaurar copia<input type="file" id="bib-importar" accept=".json,application/json" hidden></label>
+      <button class="btn sm" id="bib-ateneo" type="button" title="Si perdiste la lectura, la arma de nuevo con las preguntas y las respuestas de los formularios">Recuperar un ateneo desde sus formularios</button>
     </div>`;
+  $('#bib-recuperar')?.addEventListener('click', recuperarAnteriores);
+  $('#bib-ateneo').onclick = recuperarAteneo;
   const b = $('#bib-buscar');
   if (b) b.oninput = (e) => {
     BIB.busqueda = e.target.value;
@@ -1407,6 +1412,74 @@ async function renderBiblioteca() {
     } catch (err) { aviso(err.message); }
     renderBiblioteca();
   };
+}
+
+// Lecturas guardadas con la clave anterior: se abren con esa clave y se vuelven a guardar con la nueva.
+async function recuperarAnteriores() {
+  const clave = await pedirClaveAnterior();
+  if (!clave) return;
+  const llave = await Acceso.llaveAnterior(clave);
+  if (!llave) { aviso('Esa no es la clave anterior. Probá de nuevo.'); return; }
+  const n = await Biblio.recuperar(llave);
+  // También la configuración del asistente de Google y la clave de API, si eran de esa clave.
+  for (const k of [LS_FORMS, LS_KEY_C]) {
+    const v = localStorage.getItem(k);
+    if (!v) continue;
+    try { await Acceso.descifrar(JSON.parse(v)); continue; } catch { /* de otra clave */ }
+    try { const t = await Acceso.descifrarCon(llave, JSON.parse(v)); localStorage.setItem(k, JSON.stringify(await Acceso.cifrar(t))); if (k === LS_FORMS) FORMS = null; else if (!keySesion) { keySesion = t; copiarClaveSesion(t); } } catch { /* no */ }
+  }
+  aviso(`Listo: se recuperaron ${n} lectura${n === 1 ? '' : 's'}.`, 'ok');
+  renderBiblioteca();
+}
+function pedirClaveAnterior() {
+  return new Promise((res) => {
+    const d = document.createElement('dialog');
+    d.innerHTML = `<form method="dialog" style="min-width:min(420px,85vw)"><h3 style="margin-top:0">Clave anterior</h3>
+      <p class="sub">Escribí la clave de acceso que usabas antes. Se usa solo en este dispositivo para abrir las lecturas viejas y guardarlas con la clave nueva.</p>
+      <input class="i" type="password" id="ca-clave" autocomplete="current-password" style="width:100%">
+      <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" value="">Cancelar</button><button class="btn pri" value="ok">Recuperar</button></div></form>`;
+    document.body.appendChild(d);
+    d.addEventListener('close', () => { const v = d.returnValue === 'ok' ? d.querySelector('#ca-clave').value : ''; d.remove(); res(v); });
+    d.showModal();
+  });
+}
+
+// Arma una lectura nueva con las preguntas y las respuestas de los formularios de un ateneo.
+async function recuperarAteneo() {
+  const cfg = await formsConfig();
+  if (!urlAsistenteValida(cfg.url)) { aviso('Primero instalá el asistente de Google: abrí cualquier artículo → “Pretest y postest” → “Instalar el asistente de Google”.'); return; }
+  const pre = idForm(prompt('Pegá el enlace para EDITAR el formulario del PRETEST.\n(En Google Forms o en Drive, abrilo: es la dirección que termina en /edit)') || '');
+  if (!pre) { aviso('Ese enlace no es de un formulario para editar (docs.google.com/forms/d/…/edit).'); return; }
+  const post = idForm(prompt('Ahora el enlace para EDITAR el formulario del POSTEST (termina en /edit).') || '');
+  if (!post) { aviso('Ese enlace no es de un formulario para editar (docs.google.com/forms/d/…/edit).'); return; }
+  aviso('Leyendo los formularios…', 'info');
+  let r;
+  try { r = await llamarAsistente({ accion: 'resultados', ids: { pre, post } }); }
+  catch (e) { aviso(mensajeError(e)); return; }
+  const info = r.resultados?.info;
+  if (!(r.version >= 4) || !info) { aviso('Tu asistente de Google es de una versión anterior. Actualizalo (Configurar el asistente → “¿Ya lo tenés instalado? Actualizarlo”) y probá de nuevo.'); return; }
+  const limpiar = (t) => String(t || '').replace(/^\s*\d+\.\s*/, '').replace(/^Verdadero o falso:\s*/i, '').replace(/^\[[^\]]*en pantalla\]\s*/i, '');
+  const preg = (x) => ({ enunciado: limpiar(x.titulo), opciones: x.opciones, correcta: Math.max(0, x.correcta), vf: /^\s*\d+\.\s*Verdadero o falso/i.test(x.titulo), explicacion: '', cita: '', figura: /figura/i.test(x.titulo) ? (/\[([^\]]*)\]/.exec(x.titulo) || [])[1] || 'Figura' : '' });
+  const n = Math.min(info.pre.preguntas.length, info.post.preguntas.length);
+  if (!n) { aviso('No encontré preguntas de opción múltiple en esos formularios.'); return; }
+  const preguntas = Array.from({ length: n }, (_, i) => {
+    const a = preg(info.pre.preguntas[i]), b = preg(info.post.preguntas[i]);
+    const tema = a.enunciado.length > 70 ? a.enunciado.slice(0, 67).replace(/\s+\S*$/, '') + '…' : a.enunciado;
+    return { tema, tipo: a.vf ? 'verdadero_falso' : 'multiple', pre: a, post: b };
+  });
+  const titulo = String(info.pre.titulo || '').split(' · ').slice(1).join(' · ') || info.pre.titulo || 'Ateneo';
+  const ed = (id) => `https://docs.google.com/forms/d/${id}/edit`;
+  iniciar({ titulo, autores: '', revista: '', anio: '', resumen: '', texto: '' }, 'Ateneo recuperado desde sus formularios de Google (sin el artículo: cargalo de nuevo para analizarlo)', null, []);
+  const c = { preguntas, nivel: '', fecha: new Date().toISOString(), recuperado: true,
+    formularios: { pre: { editar: ed(pre), enlace: info.pre.enlace || ed(pre), respuestas: ed(pre) + '#responses' }, post: { editar: ed(post), enlace: info.post.enlace || ed(post), respuestas: ed(post) + '#responses' }, hoja: info.pre.hoja || '' } };
+  const datos = { pre: r.resultados.pre || [], post: r.resultados.post || [] };
+  if (datos.pre.length || datos.post.length) c.resultados = { fecha: new Date().toISOString(), stats: calcular(c, datos), evaluacion: null };
+  E.cuestionario = c;
+  guardarHistorial();
+  render();
+  aviso('');
+  $('#meet')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (c.resultados && apiKey()) evaluarAteneo(E);
 }
 
 async function abrirLectura(id) {

@@ -3,7 +3,7 @@
 // Guarda cada análisis completo (incluido el texto) y, aparte, el PDF, para
 // poder reabrirlo y volver a analizarlo con IA. Si IndexedDB no está
 // disponible, usa localStorage (sin PDF).
-import { cifrar, descifrar } from './acceso.js?v=20261211a';
+import { cifrar, descifrar, descifrarCon } from './acceso.js?v=20261211b';
 
 const DB = 'evidencia', V = 1, LECT = 'lecturas', PDFS = 'pdfs';
 const LS_VIEJO = 'evidencia.historial';
@@ -166,6 +166,38 @@ export async function importar(texto) {
     y ? actualizadas++ : nuevas++;
   }
   return { nuevas, actualizadas };
+}
+
+// Lecturas guardadas con otra clave (no se pueden abrir con la actual).
+export async function bloqueadas() {
+  const db = await abrir();
+  const regs = (db ? await tx(LECT, 'readonly', (s) => prom(s.getAll())) : lsLeer()) || [];
+  let n = 0;
+  for (const r of regs) if (r?.cif && !(await abrirRegistro(r))) n++;
+  return n;
+}
+// Las vuelve a cifrar con la clave actual, usando la llave de la clave anterior.
+export async function recuperar(llave) {
+  const db = await abrir();
+  let n = 0;
+  const regs = (db ? await tx(LECT, 'readonly', (s) => prom(s.getAll())) : lsLeer()) || [];
+  for (const r of regs) {
+    if (!r?.cif || (await abrirRegistro(r))) continue;
+    let x;
+    try { x = JSON.parse(await descifrarCon(llave, r.cif)); } catch { continue; }
+    await escribir(x);
+    n++;
+  }
+  if (db) {
+    const claves = (await tx(PDFS, 'readonly', (s) => prom(s.getAllKeys()))) || [];
+    for (const k of claves) {
+      const v = await tx(PDFS, 'readonly', (s) => prom(s.get(k)));
+      if (!v || typeof v !== 'object' || !v.iv) continue;
+      try { await descifrar(v); continue; } catch { /* de otra clave */ }
+      try { const t = await descifrarCon(llave, v); const c = await cifrar(t); await tx(PDFS, 'readwrite', (s) => prom(s.put(c, k))); } catch { /* no es de esa clave */ }
+    }
+  }
+  return n;
 }
 
 export async function espacio() {

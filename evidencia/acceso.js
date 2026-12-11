@@ -10,6 +10,10 @@
 // una copia de seguridad de las lecturas, porque se cifran con la clave).
 export const VERIFICADOR = 'v1$600000$SyMXlH51rJ7clG+N0En0HQ==$Db1JMH7JM6qZZpMxnBXTW+IgeFM+CxZzCTzmgARGZZM=';
 
+// Verificadores de claves anteriores: permiten recuperar lo guardado con ellas
+// si la persona recuerda la clave vieja. Al cambiar la clave, agregar acá la anterior.
+const ANTERIORES = ['v1$600000$VJQ1nvqzAd3qUdprV9chiw==$dkD9C2sIEzaW0Nj44iB/mi5dC1hkpmg1P2axyyi2WhA='];
+
 const ITER = 600000;
 const SES = 'evidencia.sesion';          // llave de la sesión (solo esta pestaña)
 const INTENTOS = 'evidencia.intentos';   // { n, hasta }
@@ -113,6 +117,20 @@ export async function descifrar(x) {
   return new TextDecoder().decode(p);
 }
 export const hayLlave = () => !!LLAVE;
+// Llave de una clave anterior (null si la clave no coincide con ninguna).
+export async function llaveAnterior(clave) {
+  for (const ver of ANTERIORES) {
+    const [v, iter, sal, hash] = ver.split('$');
+    if (v !== 'v1') continue;
+    const d = await derivar(clave, deB64(sal), +iter);
+    if (iguales(d.verif, deB64(hash))) return crypto.subtle.importKey('raw', d.llave, 'AES-GCM', false, ['decrypt']);
+  }
+  return null;
+}
+export async function descifrarCon(llave, x) {
+  const p = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(x.iv) }, llave, deB64(x.c));
+  return new TextDecoder().decode(p);
+}
 // Recupera la llave si en esta pestaña ya se ingresó con la clave (sin mostrar la pantalla de acceso).
 export async function restaurarSesion() {
   const ses = sessionStorage.getItem(SES);

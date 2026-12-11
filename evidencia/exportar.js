@@ -1,8 +1,8 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261211a';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261211a';
-import { resultadosMarkdown } from './resultados.js?v=20261211a';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261211b';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261211b';
+import { resultadosMarkdown } from './resultados.js?v=20261211b';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
@@ -272,9 +272,9 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     if (d.token !== TOKEN) throw new Error('Código de seguridad incorrecto. Volvé a instalar el asistente desde la app.');
-    r = d.accion === 'probar' ? { ok: true, version: 3 }
-      : d.accion === 'resultados' ? { ok: true, version: 3, resultados: resultadosFormularios(d.ids) }
-      : Object.assign({ ok: true, version: 3 }, crearFormularios(d.datos));
+    r = d.accion === 'probar' ? { ok: true, version: 4 }
+      : d.accion === 'resultados' ? { ok: true, version: 4, resultados: resultadosFormularios(d.ids) }
+      : Object.assign({ ok: true, version: 4 }, crearFormularios(d.datos));
   } catch (err) {
     r = { ok: false, error: String((err && err.message) || err) };
   }
@@ -286,7 +286,20 @@ function resultadosFormularios(ids) {
   const out = {};
   ['pre', 'post'].forEach(function (k) {
     if (!ids || !ids[k]) return;
-    out[k] = FormApp.openById(ids[k]).getResponses().map(function (r) {
+    const form = FormApp.openById(ids[k]);
+    out.info = out.info || {};
+    out.info[k] = {
+      titulo: form.getTitle(),
+      enlace: form.getPublishedUrl(),
+      hoja: (function () { try { return SpreadsheetApp.openById(form.getDestinationId()).getUrl(); } catch (e) { return ''; } })(),
+      preguntas: form.getItems(FormApp.ItemType.MULTIPLE_CHOICE).map(function (it) {
+        const ch = it.asMultipleChoiceItem().getChoices();
+        let correcta = -1;
+        ch.forEach(function (c, j) { if (c.isCorrectAnswer()) correcta = j; });
+        return { titulo: it.getTitle(), opciones: ch.map(function (c) { return c.getValue(); }), correcta: correcta };
+      })
+    };
+    out[k] = form.getResponses().map(function (r) {
       const o = { fecha: r.getTimestamp().toISOString(), nombre: '', respuestas: {} };
       r.getItemResponses().forEach(function (ir) {
         const t = ir.getItem().getTitle(), v = ir.getResponse();
