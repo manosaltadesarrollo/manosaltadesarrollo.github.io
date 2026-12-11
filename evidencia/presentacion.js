@@ -1,9 +1,10 @@
 // Genera una presentación PowerPoint (.pptx) con la lectura crítica de un
 // artículo, lista para un ateneo o journal club. Usa PptxGenJS (vendor/).
-import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261209c';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261209c';
-import { terminosEn } from './enlaces.js?v=20261209c';
-import { figuraDe, priorizarClinicas } from './figuras.js?v=20261209c';
+import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261211a';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261211a';
+import { pct, num as numR, fmtP } from './resultados.js?v=20261211a';
+import { terminosEn } from './enlaces.js?v=20261211a';
+import { figuraDe, priorizarClinicas } from './figuras.js?v=20261211a';
 
 const C = { pri: '694997', pri2: 'F0EBF6', acc: 'DA5D30', ink: '1F1A2B', muted: '6B6478', line: 'E6E1EE', bg: 'FFFFFF', ok: '067647', ok2: 'E7F6EC', warn: '93370D', warn2: 'FFF4E5', danger: 'B42318', danger2: 'FDECEA', gris2: 'F1F0F4' };
 const NIVEL_COLOR = { 1: '067647', 2: '3B8A3E', 3: 'B7791F', 4: 'C4532A', 5: 'B42318', I: '067647', II: '3B8A3E', III: 'B7791F', IV: 'C4532A', V: 'B42318' };
@@ -433,6 +434,40 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
       ...cuest.map((p, i) => [{ text: `${i + 1}. ${corto(p.tema, 110)}`, options: { fill: { color: i % 2 ? 'FFFFFF' : C.gris2 } } },
         ...['pre', 'post'].map((k) => ({ text: p[k].vf ? ['V', 'F'][p[k].correcta] : LETRA[p[k].correcta], options: { bold: true, color: C.ok, align: 'center', fill: { color: i % 2 ? 'FFFFFF' : C.gris2 } } }))])];
     s.addTable(filas, { x: 0.6, y: 1.6, w: 12.1, colW: [8.9, 1.6, 1.6], fontSize: 18, fontFace: FONT, color: C.ink, border: { type: 'solid', color: C.line, pt: 1 }, valign: 'middle', margin: 0.1, rowH: 0.75 });
+    const res = E.cuestionario.resultados;
+    if (res) {
+      // Resultados: gráfico de aciertos por pregunta y números principales
+      const st = res.stats, pr = st.prueba;
+      const r1 = nueva('Resultados del pretest y postest', 'Cuánto aprendimos', 'check');
+      r1.addChart(pptx.charts.BAR, [
+        { name: 'Pretest', labels: st.porPregunta.map((x) => `${x.i + 1}. ${corto(x.tema, 28)}`), values: st.porPregunta.map((x) => Math.round((x.pre || 0) * 100)) },
+        { name: 'Postest', labels: st.porPregunta.map((x) => `${x.i + 1}. ${corto(x.tema, 28)}`), values: st.porPregunta.map((x) => Math.round((x.post || 0) * 100)) },
+      ], { x: 0.6, y: 1.5, w: 7.6, h: 5.4, barDir: 'bar', barGrouping: 'clustered', chartColors: ['E9C46A', '57A773'], showLegend: true, legendPos: 'b', legendFontSize: 12,
+        showValue: true, dataLabelFontSize: 10, dataLabelFormatCode: '0"%"', valAxisMaxVal: 100, valAxisMinVal: 0, valAxisHidden: true, valGridLine: { style: 'none' }, catAxisLabelFontSize: 12, catAxisOrientation: 'maxMin',
+        showTitle: true, title: '% de respuestas correctas por pregunta', titleFontSize: 14, catAxisLabelFontFace: FONT, legendFontFace: FONT, titleFontFace: FONT });
+      const dato = (y, grande, chico, col = C.pri) => {
+        r1.addText(grande, { x: 8.5, y, w: 4.2, h: 0.65, fontSize: 30, bold: true, color: col, fontFace: FONT, margin: 0 });
+        r1.addText(chico, { x: 8.5, y: y + 0.62, w: 4.2, h: 0.55, fontSize: 13, color: C.muted, fontFace: FONT, margin: 0, valign: 'top' });
+      };
+      dato(1.6, `${st.nPre} / ${st.nPost}`, `respondieron pretest / postest (${st.nPares} los dos)`);
+      dato(2.95, `${numR(st.mediaPre)} → ${numR(st.mediaPost)}`, `promedio de correctas (de ${st.nPreguntas})`);
+      if (pr) dato(4.3, `${pr.media >= 0 ? '+' : ''}${numR(pr.media)}`, `mejora por participante · IC 95 % ${numR(pr.ic[0])} a ${numR(pr.ic[1])} · ${fmtP(pr.p)}`, pr.media > 0 ? C.ok : C.pri);
+      if (st.ganancia != null) dato(5.65, pct(st.ganancia), 'ganancia normalizada (de lo que les faltaba saber)');
+      r1.addNotes('Prueba t pareada sobre los participantes que hicieron los dos tests. ' + (res.evaluacion?.interpretacion_estadistica || ''));
+      if (res.evaluacion) {
+        const ev = res.evaluacion;
+        const r2 = nueva('Evaluación del ateneo', 'Conclusión', 'cuidado');
+        caja(r2, 0.6, 1.55, 12.1, 1.35, C.pri2, C.pri);
+        r2.addText(corto(ev.conclusion, 300), { x: 0.85, y: 1.6, w: 11.7, h: 1.25, fontSize: 18, bold: true, color: C.ink, valign: 'middle', fontFace: FONT });
+        const col = (x, titulo, items, color) => {
+          r2.addText(titulo, { x, y: 3.15, w: 5.9, h: 0.45, fontSize: 17, bold: true, color, fontFace: FONT });
+          r2.addText(vineta((items || []).slice(0, 4).map((t) => corto(t, 170))), { x, y: 3.6, w: 5.9, h: 3.3, fontSize: 14, color: C.ink, valign: 'top', fontFace: FONT });
+        };
+        col(0.6, 'Lo que se aprendió', ev.logros, C.ok);
+        col(6.8, 'Para reforzar', ev.a_reforzar, C.acc);
+        r2.addNotes([ev.resumen, ...(ev.recomendaciones || []).map((x) => '• ' + x)].join('\n'));
+      }
+    }
     s.addNotes(cuest.map((p, i) => `${i + 1}. Pretest ${p.pre.vf ? p.pre.opciones[p.pre.correcta] : LETRA[p.pre.correcta]}: ${p.pre.explicacion} | Postest ${p.post.vf ? p.post.opciones[p.post.correcta] : LETRA[p.post.correcta]}: ${p.post.explicacion}`).join('\n'));
   }
 

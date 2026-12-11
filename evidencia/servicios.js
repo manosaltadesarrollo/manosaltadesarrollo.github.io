@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20261209c';
+import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20261211a';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -538,6 +538,44 @@ export async function generarCuestionario({ apiKey, modelo, articulo, analisis, 
     .slice(0, 6);
   if (!preguntas.length) throw new Error('No se pudieron generar las preguntas. Probá de nuevo.');
   return { preguntas, nivel, modelo: msg.model, fecha: new Date().toISOString() };
+}
+
+// ---------------------------------------------------------------------------
+// Evaluación de los resultados del pretest y postest (datos agregados, sin nombres)
+// ---------------------------------------------------------------------------
+export const ESQUEMA_EVALUACION = obj({ resumen: s, interpretacion_estadistica: s, logros: arr(s), a_reforzar: arr(s), recomendaciones: arr(s), conclusion: s });
+const SISTEMA_EVALUACION = `Sos docente de medicina basada en la evidencia para residentes de ortopedia y traumatología. Analizás los resultados de un pretest y un postest tomados en un ateneo o journal club sobre un artículo científico, para el médico que lo coordinó. Ese médico es cirujano, no estadístico.
+
+Devolvé:
+- "resumen": 2-4 frases con lo principal: cuántos participaron, cuánto mejoraron y si la mejora es convincente.
+- "interpretacion_estadistica": explicá en lenguaje simple qué significan los números (diferencia media con su IC 95 %, valor p de la prueba t pareada, d de Cohen, ganancia normalizada), con los valores de estos datos. Aclarás las limitaciones: muestra chica, participantes que respondieron solo uno de los tests, efecto techo si el pretest ya era alto, y que el postest mide recuerdo inmediato y no aprendizaje a largo plazo.
+- "logros": los conceptos que se aprendieron (preguntas con mejora clara), nombrando el tema.
+- "a_reforzar": los conceptos que siguieron flojos o empeoraron, con una hipótesis de por qué (pregunta difícil o ambigua, concepto mal explicado, distractor engañoso). Si la pregunta con imagen fue floja, mencionalo.
+- "recomendaciones": 2-4 acciones concretas para el próximo ateneo (qué repasar, cómo explicarlo, qué pregunta reescribir).
+- "conclusion": 1-2 frases de cierre.
+
+Reglas: basate solo en los datos; no inventes números. Si hay pocos participantes (menos de 5 pareados), decí que los resultados son orientativos. Español rioplatense (voseo), claro y breve. Usá los nombres habituales de los términos estadísticos (la app los enlaza a su definición).`;
+
+export async function evaluarResultados({ apiKey, modelo, articulo, datos, signal }) {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const armar = (sinFormato) => ({
+    model: modelo || 'claude-opus-5-5',
+    max_tokens: 4000,
+    system: SISTEMA_EVALUACION,
+    output_config: sinFormato ? { effort: 'medium' } : { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA_EVALUACION } },
+    messages: [{ role: 'user', content: `<articulo>${articulo?.titulo || ''}</articulo>\n\n<resultados>\n${JSON.stringify(datos, null, 1)}\n</resultados>\n\nEvaluá estos resultados.` +
+      (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido con esta estructura:\n' + JSON.stringify(formaDe(ESQUEMA_EVALUACION)) : '') }],
+  });
+  let sinFormato = false, msg;
+  for (let intento = 0; intento < 2 && !msg; intento++) {
+    try { msg = await client.messages.create(armar(sinFormato), { signal }); }
+    catch (e) {
+      if (!sinFormato && e instanceof Anthropic.BadRequestError && /grammar|schema|json_schema|output_config|format/i.test(e.message)) { sinFormato = true; continue; }
+      throw e;
+    }
+  }
+  if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó la evaluación.');
+  return { ...normalizar(ESQUEMA_EVALUACION, extraerJSON(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join(''))), modelo: msg.model, fecha: new Date().toISOString() };
 }
 
 export function mensajeError(e) {

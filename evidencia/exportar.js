@@ -1,7 +1,8 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261209c';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261209c';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261211a';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261211a';
+import { resultadosMarkdown } from './resultados.js?v=20261211a';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
@@ -101,6 +102,7 @@ export function informeMarkdown(st, { nivelTitulo = 1, instrucciones = false } =
   if (ia?.aplicabilidad_clinica) L.push('', `${h(2)}Aplicabilidad clínica`, ia.aplicabilidad_clinica);
   if (ia?.conclusion) L.push('', `${h(2)}Conclusión`, ia.conclusion);
   if (st.cuestionario?.preguntas?.length && nivelTitulo === 1) L.push('', `${h(2)}Pretest y postest`, '', cuestionarioTexto(st.cuestionario, { conRespuestas: true, markdown: true }));
+  if (st.cuestionario?.resultados && nivelTitulo === 1) L.push('', resultadosMarkdown(st.cuestionario.resultados.stats, st.cuestionario.resultados.evaluacion, h(2).trim()));
   return L.join('\n');
 }
 
@@ -270,11 +272,31 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     if (d.token !== TOKEN) throw new Error('Código de seguridad incorrecto. Volvé a instalar el asistente desde la app.');
-    r = d.accion === 'probar' ? { ok: true, version: 2 } : Object.assign({ ok: true, version: 2 }, crearFormularios(d.datos));
+    r = d.accion === 'probar' ? { ok: true, version: 3 }
+      : d.accion === 'resultados' ? { ok: true, version: 3, resultados: resultadosFormularios(d.ids) }
+      : Object.assign({ ok: true, version: 3 }, crearFormularios(d.datos));
   } catch (err) {
     r = { ok: false, error: String((err && err.message) || err) };
   }
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Respuestas de los formularios (nombre, fecha y respuesta elegida en cada pregunta).
+function resultadosFormularios(ids) {
+  const out = {};
+  ['pre', 'post'].forEach(function (k) {
+    if (!ids || !ids[k]) return;
+    out[k] = FormApp.openById(ids[k]).getResponses().map(function (r) {
+      const o = { fecha: r.getTimestamp().toISOString(), nombre: '', respuestas: {} };
+      r.getItemResponses().forEach(function (ir) {
+        const t = ir.getItem().getTitle(), v = ir.getResponse();
+        if (t === 'Nombre y apellido') o.nombre = String(v);
+        else o.respuestas[t] = Array.isArray(v) ? v.join(', ') : String(v);
+      });
+      return o;
+    });
+  });
+  return out;
 }
 
 function doGet() {

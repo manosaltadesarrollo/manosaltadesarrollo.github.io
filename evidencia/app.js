@@ -1,19 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261209c';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261209c';
-import * as Biblio from './almacen.js?v=20261209c';
-import * as Acceso from './acceso.js?v=20261209c';
-import { generarPresentacion } from './presentacion.js?v=20261209c';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261209c';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261209c';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261209c';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261209c';
+} from './guias.js?v=20261211a';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261211a';
+import * as Biblio from './almacen.js?v=20261211a';
+import * as Acceso from './acceso.js?v=20261211a';
+import { generarPresentacion } from './presentacion.js?v=20261211a';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261211a';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261211a';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261211a';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261211a';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261211a';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
-  analizarConClaude, generarCuestionario, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261209c';
+  analizarConClaude, generarCuestionario, evaluarResultados, NIVELES_CUESTIONARIO, mensajeError,
+} from './servicios.js?v=20261211a';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -911,7 +912,8 @@ async function renderMeet() {
       <p class="sub">Formularios creados en tu Google Drive con estas preguntas. Pegá el enlace del pretest en el chat al comienzo y el del postest al final.</p>
       ${enlace('pre', 'Pretest')}${enlace('post', 'Postest')}
       <p class="sub"><a href="${esc(f.hoja)}" target="_blank" rel="noopener">Hoja con las respuestas y la comparación pre/post</a> · <button class="btn sm" type="button" id="btn-forms-crear">Crear de nuevo</button></p>
-      <p class="sub">Para que no vean las respuestas correctas del pretest al enviarlo: abrí el pretest para editar → <b>Configuración → Cuestionarios</b> → desmarcá “Respuestas correctas”.</p>`
+      <p class="sub">Para que no vean las respuestas correctas del pretest al enviarlo: abrí el pretest para editar → <b>Configuración → Cuestionarios</b> → desmarcá “Respuestas correctas”.</p>
+      <div id="resultados-ateneo">${resultadosHTML()}</div>`
     : listo ? `<p class="sub">Crea en tu Google Drive dos formularios (pretest y postest) con estas preguntas, la respuesta correcta y el puntaje, y una hoja que compara a cada participante.</p>
       <button class="btn pri" type="button" id="btn-forms-crear">Crear formularios en Google</button>
       <span id="forms-prog" class="hidden"><span class="spinner"></span> Creando los formularios… (unos 20 segundos)</span>`
@@ -923,6 +925,91 @@ async function renderMeet() {
   });
   $('#btn-forms-config', el)?.addEventListener('click', abrirForms);
   $('#btn-forms-crear', el)?.addEventListener('click', crearForms);
+  enlazarResultados();
+}
+
+// ── Resultados del ateneo: evaluación del pretest y postest ───────────────────
+const idForm = (u) => (/\/forms\/d\/([\w-]+)/.exec(u || '') || [])[1] || '';
+function resultadosHTML() {
+  const r = E?.cuestionario?.resultados;
+  const boton = `<button class="btn ${r ? 'sm' : 'pri'}" type="button" id="btn-res-traer">${r ? 'Actualizar resultados' : '📊 Traer las respuestas y evaluar'}</button>`;
+  if (!r) return `<h3>Resultados del ateneo</h3><p class="sub">Cuando hayan respondido, traé las respuestas de los formularios: la app las corrige, calcula cuánto mejoraron (por participante y por pregunta) y la IA redacta la evaluación y la conclusión. A la IA no se le mandan los nombres.</p>${boton}<span id="res-prog" class="hidden"> <span class="spinner"></span> <span id="res-prog-txt">Trayendo las respuestas…</span></span>`;
+  const st = r.stats, ev = r.evaluacion;
+  const pr = st.prueba;
+  const barra = (v, cls) => `<div class="rbar ${cls}"><span style="width:${v == null ? 0 : Math.round(v * 100)}%"></span><b>${pct(v)}</b></div>`;
+  const lista = (a) => a?.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  return `<h3>Resultados del ateneo</h3>
+    <p class="sub">Respuestas al ${fechaCorta(r.fecha)}. ${boton} <button class="btn sm" type="button" id="btn-res-copiar">Copiar resultados</button></p>
+    <div class="rcards">
+      <div class="rcard"><div class="rnum">${st.nPre} / ${st.nPost}</div><div class="sub">respondieron pretest / postest<br>${st.nPares} hicieron los dos</div></div>
+      <div class="rcard"><div class="rnum">${num(st.mediaPre)} → ${num(st.mediaPost)}</div><div class="sub">promedio de respuestas correctas (de ${st.nPreguntas})</div></div>
+      <div class="rcard"><div class="rnum ${pr && pr.media > 0 ? 'ok' : ''}">${pr ? (pr.media >= 0 ? '+' : '') + num(pr.media) : '—'}</div><div class="sub">mejora por participante${pr ? `<br>IC 95 % ${num(pr.ic[0])} a ${num(pr.ic[1])} · ${fmtP(pr.p)}` : '<br>(se necesitan 2 o más que hayan hecho los dos)'}</div></div>
+      <div class="rcard"><div class="rnum">${st.nPares ? `${st.mejoraron}·${st.igual}·${st.empeoraron}` : '—'}</div><div class="sub">mejoraron · igual · empeoraron${st.ganancia != null ? `<br>ganancia normalizada ${pct(st.ganancia)}` : ''}</div></div>
+    </div>
+    <table class="tabla rtabla"><thead><tr><th>Pregunta</th><th>Pretest</th><th>Postest</th><th></th></tr></thead><tbody>
+      ${st.porPregunta.map((x) => `<tr><td><b>${x.i + 1}.</b> ${esc(x.tema)}${x.figura ? ' 🩻' : ''}</td><td>${barra(x.pre, 'pre')}</td><td>${barra(x.post, 'post')}</td><td><span class="pill ${ESTADO[x.estado][0]}">${ESTADO[x.estado][1]}</span></td></tr>`).join('')}
+    </tbody></table>
+    <details class="rpart"><summary>Puntaje de cada participante</summary><table class="tabla"><thead><tr><th>Participante</th><th>Pretest</th><th>Postest</th><th>Cambio</th></tr></thead><tbody>
+      ${st.participantes.map((p) => `<tr><td>${esc(p.nombre)}</td><td>${p.pre ?? '—'}</td><td>${p.post ?? '—'}</td><td>${p.pre != null && p.post != null ? (p.post - p.pre > 0 ? '+' : '') + (p.post - p.pre) : '—'}</td></tr>`).join('')}
+    </tbody></table></details>
+    ${ev ? `<div class="reval"><h3>Evaluación</h3><p>${esc(ev.resumen)}</p>
+      ${ev.interpretacion_estadistica ? `<div class="gl-int"><b>Cómo leer los números:</b> ${esc(ev.interpretacion_estadistica)}</div>` : ''}
+      ${ev.logros?.length ? `<h4>Lo que se aprendió</h4>${lista(ev.logros)}` : ''}
+      ${ev.a_reforzar?.length ? `<h4>Para reforzar</h4>${lista(ev.a_reforzar)}` : ''}
+      ${ev.recomendaciones?.length ? `<h4>Para el próximo ateneo</h4>${lista(ev.recomendaciones)}` : ''}
+      <div class="conclusion"><b>Conclusión:</b> ${esc(ev.conclusion)}</div>
+      <p class="sub">Evaluación hecha por IA con los datos agregados (sin nombres): revisala antes de usarla.</p></div>`
+    : apiKey() ? `<button class="btn pri" type="button" id="btn-res-ia">Evaluar con IA</button><span id="res-ia-prog" class="hidden"> <span class="spinner"></span> Redactando la evaluación…</span>` : '<p class="sub">Para la evaluación escrita con IA, cargá la clave de API en Configuración.</p>'}`;
+}
+function enlazarResultados() {
+  $('#btn-res-traer')?.addEventListener('click', traerResultados);
+  $('#btn-res-ia')?.addEventListener('click', () => evaluarAteneo(E));
+  $('#btn-res-copiar')?.addEventListener('click', async () => {
+    const r = E.cuestionario.resultados;
+    try { await navigator.clipboard.writeText(enlazarMarkdown(resultadosMarkdown(r.stats, r.evaluacion), URL_GLOSARIO)); aviso('Resultados copiados al portapapeles.', 'ok'); setTimeout(() => aviso(''), 2500); }
+    catch { aviso('No se pudo copiar al portapapeles.'); }
+  });
+}
+function pintarResultados() { const el = $('#resultados-ateneo'); if (el) { el.innerHTML = resultadosHTML(); enlazarResultados(); } }
+async function traerResultados() {
+  const actual = E, c = actual.cuestionario, f = c.formularios;
+  const prog = $('#res-prog'), b = $('#btn-res-traer');
+  b.disabled = true; prog?.classList.remove('hidden');
+  try {
+    const r = await llamarAsistente({ accion: 'resultados', ids: { pre: idForm(f.pre.editar), post: idForm(f.post.editar) } });
+    if (!(r.version >= 3) || !r.resultados) throw new Error('Tu asistente de Google es de una versión anterior y no sabe leer las respuestas. Actualizalo: “Configurar el asistente” → “¿Ya lo tenés instalado? Actualizarlo” → copiá el código, pegalo en tu proyecto y hacé “Gestionar implementaciones → Nueva versión”.');
+    const datos = { pre: r.resultados.pre || [], post: r.resultados.post || [] };
+    if (!datos.pre.length && !datos.post.length) throw new Error('Todavía no hay respuestas en los formularios.');
+    const stats = calcular(c, datos);
+    const previa = c.resultados;
+    const mismas = previa && previa.stats.nPre === stats.nPre && previa.stats.nPost === stats.nPost && previa.stats.mediaPost === stats.mediaPost && previa.stats.mediaPre === stats.mediaPre;
+    c.resultados = { fecha: new Date().toISOString(), stats, evaluacion: mismas ? previa.evaluacion : null };
+    if (E !== actual) return;
+    guardarHistorial();
+    pintarResultados();
+    if (!c.resultados.evaluacion && apiKey()) evaluarAteneo(actual);
+  } catch (e) {
+    if (E !== actual) return;
+    b.disabled = false; prog?.classList.add('hidden');
+    $('#resultados-ateneo').insertAdjacentHTML('beforeend', `<div class="alert danger">${esc(e.message || e)}</div>`);
+  }
+}
+async function evaluarAteneo(actual) {
+  const r = actual.cuestionario?.resultados;
+  if (!r) return;
+  $('#btn-res-ia')?.classList.add('hidden');
+  $('#res-ia-prog')?.classList.remove('hidden');
+  try {
+    r.evaluacion = await evaluarResultados({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: { titulo: actual.articulo.titulo }, datos: resumenParaIA(actual.cuestionario, r.stats) });
+    if (E !== actual) return;
+    guardarHistorial();
+    pintarResultados();
+  } catch (e) {
+    if (E !== actual) return;
+    $('#res-ia-prog')?.classList.add('hidden');
+    $('#btn-res-ia')?.classList.remove('hidden');
+    $('#resultados-ateneo').insertAdjacentHTML('beforeend', `<div class="alert danger">${esc(mensajeError(e))}</div>`);
+  }
 }
 
 async function crearForms() {

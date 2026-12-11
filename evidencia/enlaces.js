@@ -1,7 +1,7 @@
 // Enlaces al diccionario: subraya los términos técnicos (OR, IC 95 %, valor p,
 // curva ROC, sensibilidad, sesgos…) en los textos de la app. Al tocarlos se abre
 // la definición del diccionario, con ejemplo y cómo interpretarla.
-import { TERMINOS, CATEGORIAS } from './glosario.js?v=20261209c';
+import { TERMINOS, CATEGORIAS } from './glosario.js?v=20261211a';
 
 const base = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const slug = (s) => base(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
