@@ -152,6 +152,11 @@ dialog.dlg-gl{max-width:min(560px,94vw);border:0;border-radius:14px;padding:16px
 .gl-caja p{margin:8px 0}.gl-ej{background:var(--pri2,#F0EBF6);border-radius:8px;padding:8px 10px;margin:8px 0}
 .gl-int{background:#E7F6EC;border-left:4px solid #067647;border-radius:8px;padding:8px 10px;margin:8px 0}
 @media print{a.gl{text-decoration:none}}
+.rcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0}
+.rcard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}.rnum{font-size:24px;font-weight:800;color:var(--pri)}.rnum.ok{color:#067647}
+.rbar{position:relative;height:22px;background:var(--line);border-radius:6px;overflow:hidden;min-width:90px}.rbar span{position:absolute;inset:0 auto 0 0;border-radius:6px}
+.rbar.pre span{background:#E9C46A}.rbar.post span{background:#57A773}.rbar b{position:relative;font-size:12px;padding-left:6px;line-height:22px}
+.rtabla td:nth-child(2),.rtabla td:nth-child(3){width:22%}.reval h4{margin:12px 0 4px;color:var(--pri)}details.rpart{margin:8px 0}details.rpart summary{cursor:pointer;color:var(--pri);font-weight:600}
 </style>
 </head>
 <body>
@@ -287,6 +292,6 @@ dialog.dlg-gl{max-width:min(560px,94vw);border:0;border-radius:14px;padding:16px
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20261209c"></script>
+<script type="module" src="app.js?v=20261211a"></script>
 </body>
 </html>
