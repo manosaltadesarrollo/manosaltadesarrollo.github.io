@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261211b';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261211b';
-import * as Biblio from './almacen.js?v=20261211b';
-import * as Acceso from './acceso.js?v=20261211b';
-import { generarPresentacion } from './presentacion.js?v=20261211b';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261211b';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261211b';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261211b';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261211b';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261211b';
+} from './guias.js?v=20261211c';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261211c';
+import * as Biblio from './almacen.js?v=20261211c';
+import * as Acceso from './acceso.js?v=20261211c';
+import { generarPresentacion } from './presentacion.js?v=20261211c';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261211c';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261211c';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261211c';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261211c';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261211c';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261211b';
+} from './servicios.js?v=20261211c';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -895,6 +895,8 @@ async function llamarAsistente(cuerpo) {
   const t = await r.text();
   let j;
   try { j = JSON.parse(t); } catch { throw new Error('El asistente no respondió bien. Revisá que la implementación sea “Aplicación web” con acceso “Cualquier usuario”.'); }
+  // Un asistente de versión anterior no conoce la acción pedida e intenta crear formularios sin datos.
+  if (!j.ok && cuerpo.accion === 'resultados' && /reading 'titulo'|undefined/i.test(j.error || '')) throw new Error('Tu asistente de Google es de una versión anterior y no sabe leer las respuestas. Actualizalo: tocá “Configurar el asistente” → “¿Ya lo tenés instalado? Actualizarlo” → “Copiar el código actualizado”; pegalo en tu proyecto de script.google.com en lugar del anterior, guardá y hacé “Implementar → Gestionar implementaciones → ✏️ → Nueva versión → Implementar”.');
   if (!j.ok) throw new Error(j.error || 'El asistente informó un error.');
   return j;
 }
