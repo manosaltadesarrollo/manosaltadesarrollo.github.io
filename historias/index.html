@@ -373,7 +373,7 @@ const SES = {
   }
 };
 const byId = id => App.patients.find(p => p.id === id);
-function setMem(p){ const i = App.patients.findIndex(x => x.id === p.id); if (i >= 0) App.patients[i] = p; else App.patients.push(p); }
+function setMem(p){ const i = App.patients.findIndex(x => x.id === p.id); if (p.unidoEn){ if (i >= 0) App.patients.splice(i, 1); return; } if (i >= 0) App.patients[i] = p; else App.patients.push(p); }
 
 async function savePatient(p){
   p.actualizado = Date.now();
@@ -845,7 +845,7 @@ function showSetup(){
 async function loadPatients(){
   const recs = await DB.all(); const out = [];
   for (const r of recs){ try { out.push(await dec(r.box)); } catch(_){} }
-  App.patients = out;
+  App.patients = out.filter(p => !p.unidoEn);
 }
 function showUnlock(msg){
   lockShell(`${msg ? `<div class="alert warn">${esc(msg)}</div>` : ''}<p class="sub">Ingresá tu clave maestra para desbloquear.</p>
@@ -902,6 +902,7 @@ async function startApp(){
     <button data-act="chpass">🔑 Cambiar clave maestra</button>
     <button data-act="lista">📋 Cargar lista del día</button>
     <button data-act="quirofano">🏥 Quirófano: cirugías programadas</button>
+    <button data-act="repetidos">👥 Pacientes repetidos</button>
     <button data-act="pacscfg">🏥 Portales de estudios (PACS)</button>
     <button data-act="help">❓ Cómo se usa</button>
     <button data-act="autolock">⏱️ Bloqueo automático</button>
@@ -3426,6 +3427,55 @@ function rqVInicio(){
   <div class="card"><h2>Más frecuentes</h2>${L.length ? rqBars(rqCount(L, ({ c }) => docCap(rqDx(c))).slice(0, 6)) : '<div class="sub">Aparecerán cuando registres cirugías.</div>'}</div>`;
 }
 const rqEmpty = () => `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">Todavía no hay cirugías registradas. Se registran desde 🏥 Quirófano (✅ Registrar) o con ＋ Nueva cirugía.</div>`;
+// ---- Pacientes repetidos: detectar y unir (la ficha repetida queda oculta, no se borra) ----
+const sinPrefijo = s => String(s || '').replace(/^\s*(?:paciente|pte|nombre)\s*[:.-]\s*/i, '').trim();
+const claveNombre = p => norm(sinPrefijo(p.apellido) + ' ' + (p.nombre || '')).replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+function pacientesRepetidos(){
+  const grupos = new Map(), uf = new Map(), raiz = id => { while (uf.get(id) !== id) id = uf.get(id); return id; };
+  for (const p of App.patients) uf.set(p.id, p.id);
+  const junta = (a, b) => { const ra = raiz(a.id), rb = raiz(b.id); if (ra !== rb) uf.set(rb, ra); };
+  const porClave = new Map(), porDni = new Map();
+  for (const p of App.patients){ const k = claveNombre(p); if (k.length > 3){ if (porClave.has(k)) junta(porClave.get(k), p); else porClave.set(k, p); }
+    const d = qdDni(p.dni); if (d.length >= 7){ if (porDni.has(d)) junta(porDni.get(d), p); else porDni.set(d, p); } }
+  for (const p of App.patients){ const r = raiz(p.id); if (!grupos.has(r)) grupos.set(r, []); grupos.get(r).push(p); }
+  const peso = p => (/^\s*paciente\s*:/i.test(p.apellido || '') ? -1000 : 0) + (p.evoluciones || []).length * 3 + (p.dni ? 2 : 0) + (p.telefono ? 1 : 0) + (p.programadas || []).length;
+  return [...grupos.values()].filter(g => g.length > 1).map(g => g.sort((a, b) => peso(b) - peso(a) || (a.creado || 0) - (b.creado || 0)));
+}
+function unirCirugia(a, b){
+  for (const [k, v] of Object.entries(b)){ if (['id', 'importId', 'controles', 'compl', 'procs', 'practicas', 'rx', 'preop'].includes(k)) continue; if ((a[k] === undefined || a[k] === '' || a[k] === null) && v !== '' && v != null) a[k] = v; }
+  const u = (x, y) => [...new Set([...(x || []), ...(y || [])])];
+  a.procs = u(a.procs, b.procs); a.compl = u(a.compl, b.compl); a.practicas = u(a.practicas, b.practicas);
+  a.preop = { ...(b.preop || {}), ...Object.fromEntries(Object.entries(a.preop || {}).filter(([, v]) => v !== '' && v != null)) };
+  a.rx = a.rx && Object.keys(a.rx).some(k => Object.keys(a.rx[k] || {}).length) ? a.rx : (b.rx || a.rx);
+  const ctl = new Map(); for (const x of [...(b.controles || []), ...(a.controles || [])]) ctl.set(x.fecha || Math.random(), { ...(ctl.get(x.fecha) || {}), ...x }); a.controles = [...ctl.values()].sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)));
+  if (!a.importId && b.importId) a.importId = b.importId;
+}
+async function unirPacientes(main, dup){
+  const blanco = v => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+  for (const [k, v] of Object.entries(dup)){ if (['id', 'creado', 'actualizado', 'unidoEn', 'apellido', 'nombre'].includes(k) || Array.isArray(v)) continue; if (blanco(main[k]) && !blanco(v)) main[k] = v; }
+  main.apellido = sinPrefijo(main.apellido); if (!main.nombre && dup.nombre) main.nombre = dup.nombre;
+  for (const k of ['evoluciones', 'turnos', 'adjuntos', 'programadas', 'pedidos', 'certificados', 'recetas', 'quickdash', 'qdPedidos']){ const m = new Map(); for (const x of [...(main[k] || []), ...(dup[k] || [])]) if (!m.has(x.id)) m.set(x.id, x); main[k] = [...m.values()]; }
+  main.evoluciones.sort((x, y) => x.fecha - y.fecha);
+  main.cirugias = main.cirugias || [];
+  for (const c of (dup.cirugias || [])){ const igual = main.cirugias.find(x => x.id === c.id || (x.fecha && x.fecha === c.fecha)); if (igual){ if (igual !== c) unirCirugia(igual, c); } else main.cirugias.push(c); }
+  dup.unidoEn = main.id; dup.cirugias = []; dup.programadas = []; dup.quickdash = []; dup.qdPedidos = [];
+  await savePatient(main); await savePatient(dup);
+}
+function repetidosModal(){
+  const G = pacientesRepetidos();
+  if (!G.length) return openModal('👥 Pacientes repetidos', '<p>No hay pacientes repetidos. 👍</p><div class="actions"><button class="btn pri" data-act="close">Cerrar</button></div>');
+  const res = p => `<b>${esc(fullName(p))}</b> <span class="sub">${p.dni ? 'DNI ' + esc(fmtDNI(p.dni)) + ' · ' : 'sin DNI · '}${(p.evoluciones || []).length} evol. · ${(p.cirugias || []).length} cirugía${(p.cirugias || []).length === 1 ? '' : 's'}</span>`;
+  const mismoDia = g => { const out = []; for (const d of g.slice(1)) for (const c of (d.cirugias || [])){ const x = (g[0].cirugias || []).find(y => y.fecha && y.fecha === c.fecha); if (x) out.push(`${fmtDate(c.fecha)}: «${esc(rqDx(x) || x.dx || '—')}» + «${esc(rqDx(c) || c.dx || '—')}»`); } return out; };
+  openModal('👥 Pacientes repetidos (' + G.length + ')', `<p>Se queda la <b>primera</b> ficha de cada grupo y se le suma todo lo de la otra (evoluciones, estudios, cirugías, QuickDASH…). La repetida deja de aparecer. Las cirugías del <b>mismo día</b> se combinan en una sola: queda el diagnóstico de la primera y se completan los datos que le falten con los de la otra.</p>
+    ${G.map((g, i) => `<div class="card" style="margin:8px 0;padding:10px"><div>✅ ${res(g[0])}</div>${g.slice(1).map(d => `<div style="margin-top:4px">➕ ${res(d)}</div>`).join('')}
+      ${mismoDia(g).length ? `<div class="sub" style="margin-top:6px">Se combinan: ${mismoDia(g).join(' · ')}</div>` : ''}
+      <div class="row" style="margin-top:8px;gap:6px"><button class="btn sm pri" data-unir="${i}">Unir</button>${g.length === 2 ? `<button class="btn sm" data-inv="${i}">Quedarme con la otra</button>` : ''}</div></div>`).join('')}
+    <div class="actions"><button class="btn" data-act="close">Cerrar</button>${G.length > 1 ? '<button class="btn pri" id="unirTodos">Unir todos</button>' : ''}</div>`);
+  const hecho = async gs => { for (const g of gs) for (const d of g.slice(1)) await unirPacientes(g[0], d); toast(`Listo: ${gs.length} paciente${gs.length === 1 ? '' : 's'} unido${gs.length === 1 ? '' : 's'}`, true); repetidosModal(); if (App.view === 'registro') renderRegistro(); else if (App.view === 'home') renderHome(); };
+  document.querySelectorAll('[data-unir]').forEach(b => b.onclick = () => hecho([G[+b.dataset.unir]]));
+  document.querySelectorAll('[data-inv]').forEach(b => b.onclick = () => hecho([G[+b.dataset.inv].slice().reverse()]));
+  const t = $('#unirTodos'); if (t) t.onclick = () => hecho(G);
+}
 function rqVCasos(){
   const q = norm(RQ.q || '').trim();
   const L = rqCases().filter(({ p, c }) => {
@@ -3435,6 +3485,7 @@ function rqVCasos(){
   const fb = (k, t) => `<button type="button" class="chip ${RQ.filtro === k ? 'on' : ''}" data-rqf="${k}">${t}</button>`;
   return `<input class="i" type="search" id="rqQ" value="${esc(RQ.q)}" placeholder="Buscar paciente, DNI, diagnóstico, cirugía, ortopedia…">
     <div class="chips" style="margin:10px 0">${fb('todos', 'Todos')}${fb('seguimiento', 'Seguimiento')}${fb('alta', 'Alta')}${fb('perdido', 'Perdidos')}${fb('compl', 'Con complicaciones')}</div>
+    ${(() => { const g = pacientesRepetidos(); return g.length ? `<div class="alert warn" style="margin-bottom:8px">👥 Hay ${g.length} paciente${g.length === 1 ? '' : 's'} repetido${g.length === 1 ? '' : 's'}. <a href="#" data-act="repetidos"><b>Revisar y unir</b></a></div>` : ''; })()}
     <div class="sub" style="margin-bottom:6px">${L.length} cirugía${L.length === 1 ? '' : 's'}</div>${L.length ? L.map(rqRow).join('') : rqEmpty()}`;
 }
 function rqVDetalle(){
@@ -3628,8 +3679,9 @@ function rqQuickDash(target){
 async function rqImportar(arr, pf){
   const LADO = { Derecha: 'der', Izquierda: 'izq', Bilateral: 'bil' }; let n = 0, nuevos = 0, salt = 0;
   for (const x of arr){
-    if (!x || typeof x !== 'object') continue; const pc = x.pac || {}, dni = digits(pc.hc || '');
+    if (!x || typeof x !== 'object') continue; const pc = { ...(x.pac || {}) }; pc.nombre = sinPrefijo(pc.nombre); const dni = digits(pc.hc || '');
     let p = (dni.length >= 7 && App.patients.find(q => digits(q.dni) === dni)) || (pc.nombre && App.patients.find(q => norm(fullName(q)).replace(/,/g, '') === norm(pc.nombre).replace(/,/g, '') || norm(q.apellido + ' ' + q.nombre) === norm(pc.nombre) || norm(q.nombre + ' ' + q.apellido) === norm(pc.nombre)));
+    if (!p && pc.nombre){ const k = claveNombre({ apellido: pc.nombre }); if (k.length > 3) p = App.patients.find(q => claveNombre(q) === k); }
     if (!p){ const [ap, no] = splitName(pc.nombre || 'Sin nombre'); p = newPatient({ apellido: titleCase(ap), nombre: titleCase(no), dni: dni.length >= 7 ? dni : '', obraSocial: pc.obra || '', sexo: pc.sexo === 'Femenino' ? 'F' : pc.sexo === 'Masculino' ? 'M' : '' });
       if (pc.edad && x.fecha) p.edadAprox = { edad: +pc.edad, al: x.fecha }; App.patients.push(p); nuevos++; }
     if ((p.cirugias || []).some(c => c.importId === x.id || (c.fecha === x.fecha && norm(rqDx(c)) === norm(x.dx === 'Otro' ? x.dxOtro || '' : x.dx || '')))){ salt++; continue; }
@@ -4167,6 +4219,7 @@ function importBackup(){
 function mergePatients(a, b){
   const newer = (b.actualizado||0) > (a.actualizado||0) ? b : a, older = newer === a ? b : a;
   const out = { ...older, ...newer };
+  if (a.unidoEn || b.unidoEn) out.unidoEn = a.unidoEn || b.unidoEn;
   const union = k => { const m = new Map(); for (const x of (older[k]||[])) m.set(x.id, x); for (const x of (newer[k]||[])) m.set(x.id, x); return [...m.values()]; };
   out.evoluciones = union('evoluciones').sort((x,y) => x.fecha - y.fecha);
   out.turnos = union('turnos');
@@ -4278,6 +4331,7 @@ ${falt.map(({ p }) => '• ' + fullName(p) + ': ' + faltanParte(p).join(', ')).j
     case 'nun': nunModal(); break;
     case 'estad': closeModal(); rqGo('stats'); break;
     case 'qdbuzon': closeModal(); go('qd'); break;
+    case 'repetidos': e.preventDefault(); closeModal(); repetidosModal(); break;
     case 'qd-grupo': e.preventDefault(); qdGrupoModal(); break;
     case 'qd-actualizar': e.preventDefault(); renderQD(); break;
     case 'qd-pac': e.preventDefault(); go('patient', el.dataset.id); break;
