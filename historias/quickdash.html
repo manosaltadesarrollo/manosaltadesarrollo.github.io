@@ -37,6 +37,8 @@ main{max-width:640px;margin:0 auto;padding:16px}
 input.in{width:100%;font-size:18px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);margin-top:6px}
 .btn.pri{background:var(--pri)}
 .ok{background:#e7f6ec;color:#17663a;border-radius:12px;padding:14px;text-align:center;font-weight:600}
+.aviso{border:2px solid var(--acc);background:#fff4ee;color:#5a2a12}.aviso b:first-child{display:block;font-size:18px;letter-spacing:.04em;color:var(--acc);margin-bottom:4px}
+@media (prefers-color-scheme:dark){.aviso{background:#3a2218;color:#f6dccf}}
 .err{background:#fdecea;color:#b3261e;border-radius:12px;padding:12px}
 </style>
 </head>
@@ -57,16 +59,18 @@ input.in{width:100%;font-size:18px;padding:12px;border:1.5px solid var(--line);b
     int:["Nada","Un poco","Moderadamente","Bastante","Muchísimo"],lim:["Nada limitado","Un poco limitado","Moderadamente limitado","Muy limitado","Imposible"],
     sin:["Ninguno","Leve","Moderado","Severo","Extremo"],dor:["Ninguna dificultad","Dificultad leve","Dificultad moderada","Mucha dificultad","No puedo dormir"]};
   var h=new URLSearchParams(location.hash.slice(1)), id=(h.get("i")||"").replace(/[^A-Za-z0-9]/g,"").slice(0,16), nom=(h.get("n")||"").slice(0,40), tel=(h.get("w")||"").replace(/\D/g,"").slice(0,15),
-    cod=(h.get("c")||"").replace(/[^a-z0-9]/g,"").slice(0,40), pk=(h.get("k")||"").replace(/[^A-Za-z0-9_-]/g,"").slice(0,120);
+    cod=(h.get("c")||"").replace(/[^a-z0-9]/g,"").slice(0,40), pk=(h.get("k")||"").replace(/[^A-Za-z0-9_-]/g,"").slice(0,120), mom=h.get("m")==="post"?"post":h.get("m")==="pre"?"pre":"";
   var SB="https://nqvvirmcegpjpruawhrr.supabase.co", SBK="sb_publishable_cQVeBiOKhmCfu-lKH-c8hA_AeU_-ccE", buzon=!!(cod&&pk&&window.crypto&&crypto.subtle);
   var app=document.getElementById("app"), ans=new Array(11).fill(0), estado="";
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
-  if(nom)document.getElementById("hola").textContent="Hola "+nom+": cuestionario QuickDASH";
+  document.getElementById("hola").textContent=(nom?"Hola "+nom+": cuestionario":"Cuestionario")+" QuickDASH"+(mom==="post"?" postquirúrgico":mom==="pre"?" prequirúrgico":"");
+  var aviso=mom==="pre"?'<div class="card aviso"><b>ENCUESTA PREQUIRÚRGICA</b>Responda pensando en cómo está <b>antes de su cirugía</b>.<br>👉 <b>Después de operarse le vamos a enviar otra vez esta encuesta (postquirúrgica)</b> para saber cómo se siente y comparar los resultados.</div>':
+    mom==="post"?'<div class="card aviso"><b>ENCUESTA POSTQUIRÚRGICA</b>Es la misma encuesta que completó antes de operarse. Ahora responda pensando en cómo está <b>después de su cirugía</b>, en la última semana.</div>':"";
   if(!buzon&&!(id&&tel)){app.innerHTML='<div class="card err">Este enlace está incompleto. Pedí al consultorio que te lo envíe de nuevo.</div>';return}
   function score(){var a=ans.filter(function(x){return x>0});if(a.length<10)return null;var s=a.reduce(function(t,x){return t+x},0)/a.length;return Math.round((s-1)*25*10)/10}
   var fmt=function(s){return String(s).replace(".",",")};
   // preguntas: una lista desplegable por pregunta
-  app.innerHTML=Q.map(function(q,i){var et=E[q[1]];return '<div class="card"><label class="q" for="q'+i+'"><span class="n">'+(i+1)+'.</span>'+esc(q[0])+'</label><select class="sel" id="q'+i+'" data-i="'+i+'"><option value="0">Elegí una opción…</option>'+et.map(function(t,v){return '<option value="'+(v+1)+'">'+(v+1)+' · '+esc(t)+'</option>'}).join("")+'</select></div>'}).join("")+
+  app.innerHTML=aviso+Q.map(function(q,i){var et=E[q[1]];return '<div class="card"><label class="q" for="q'+i+'"><span class="n">'+(i+1)+'.</span>'+esc(q[0])+'</label><select class="sel" id="q'+i+'" data-i="'+i+'"><option value="0">Elegí una opción…</option>'+et.map(function(t,v){return '<option value="'+(v+1)+'">'+(v+1)+' · '+esc(t)+'</option>'}).join("")+'</select></div>'}).join("")+
     '<div class="card res" id="res"></div>';
   app.querySelectorAll("select").forEach(function(s){s.onchange=function(){ans[+s.dataset.i]=+s.value;s.classList.toggle("on",+s.value>0);pie()}});
   function pie(){
@@ -102,7 +106,7 @@ input.in{width:100%;font-size:18px;padding:12px;border:1.5px solid var(--line);b
     if(dni.length<6||dni.length>9){alert("Escriba su DNI (sólo números).");d.focus();return}
     if(n&&nomP.length<3){alert("Escriba su nombre y apellido.");n.focus();return}
     estado="env";pie();
-    try{var box=await sellar({i:id,dni:dni,nom:nomP||nom,ans:ans});
+    try{var box=await sellar({i:id,dni:dni,nom:nomP||nom,ans:ans,m:mom});
       var r=await fetch(SB+"/rest/v1/rpc/qd_enviar",{method:"POST",headers:{apikey:SBK,"Content-Type":"application/json"},body:JSON.stringify({p_codigo:cod,p_box:box})});
       estado=r.ok?"ok":"err"}catch(e){estado="err"}
     pie();if(estado==="err"){document.getElementById("dni").value=dni;var n2=document.getElementById("nomP");if(n2)n2.value=nomP}
