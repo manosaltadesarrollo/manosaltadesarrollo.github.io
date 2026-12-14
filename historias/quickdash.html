@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://nqvvirmcegpjpruawhrr.supabase.co; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#694997">
@@ -31,6 +31,9 @@ main{max-width:640px;margin:0 auto;padding:16px}
 .btn{display:block;width:100%;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:700;background:#25D366;color:#fff;cursor:pointer;margin-top:10px;text-decoration:none;text-align:center}
 .btn[disabled],.btn.off{opacity:.45;pointer-events:none}
 .prog{height:8px;background:var(--pri2);border-radius:8px;overflow:hidden;margin:10px 0 0}.prog div{height:100%;background:var(--pri);transition:width .2s}
+input.in{width:100%;font-size:18px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);margin-top:6px}
+.btn.pri{background:var(--pri)}
+.ok{background:#e7f6ec;color:#17663a;border-radius:12px;padding:14px;text-align:center;font-weight:600}
 .err{background:#fdecea;color:#b3261e;border-radius:12px;padding:12px}
 </style>
 </head>
@@ -50,11 +53,12 @@ main{max-width:640px;margin:0 auto;padding:16px}
   var E={dif:["Ninguna dificultad","Dificultad leve","Dificultad moderada","Mucha dificultad","Imposible"],
     int:["Nada","Un poco","Moderadamente","Bastante","Muchísimo"],lim:["Nada limitado","Un poco limitado","Moderadamente limitado","Muy limitado","Imposible"],
     sin:["Ninguno","Leve","Moderado","Severo","Extremo"],dor:["Ninguna dificultad","Dificultad leve","Dificultad moderada","Mucha dificultad","No puedo dormir"]};
-  var h=new URLSearchParams(location.hash.slice(1)), id=(h.get("i")||"").replace(/[^A-Za-z0-9]/g,"").slice(0,16), nom=(h.get("n")||"").slice(0,40), tel=(h.get("w")||"").replace(/\D/g,"").slice(0,15);
+  var h=new URLSearchParams(location.hash.slice(1)), id=(h.get("i")||"").replace(/[^A-Za-z0-9]/g,"").slice(0,16), nom=(h.get("n")||"").slice(0,40), tel=(h.get("w")||"").replace(/\D/g,"").slice(0,15), cod=(h.get("c")||"").replace(/[^a-z0-9]/g,"").slice(0,40), pk=(h.get("k")||"").replace(/[^A-Za-z0-9_-]/g,"").slice(0,120);
+  var SB="https://nqvvirmcegpjpruawhrr.supabase.co", SBK="sb_publishable_cQVeBiOKhmCfu-lKH-c8hA_AeU_-ccE", buzon=!!(cod&&pk&&window.crypto&&crypto.subtle), dni="", nomP="", estado="";
   var app=document.getElementById("app"), ans=new Array(11).fill(0);
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
   if(nom)document.getElementById("hola").textContent="Hola "+nom+": cuestionario QuickDASH";
-  if(!id||!tel){app.innerHTML='<div class="card err">Este enlace está incompleto. Pedile al consultorio que te lo envíe de nuevo.</div>';return}
+  if(!buzon&&(!id||!tel)){app.innerHTML='<div class="card err">Este enlace está incompleto. Pedile al consultorio que te lo envíe de nuevo.</div>';return}
   function score(){var a=ans.filter(function(x){return x>0});if(a.length<10)return null;var s=a.reduce(function(t,x){return t+x},0)/a.length;return Math.round((s-1)*25*10)/10}
   function draw(){
     var hechas=ans.filter(function(x){return x>0}).length,s=score();
@@ -62,11 +66,38 @@ main{max-width:640px;margin:0 auto;padding:16px}
     var html=Q.map(function(q,i){var et=E[q[1]];return '<div class="card"><div class="q"><span class="n">'+(i+1)+'.</span>'+esc(q[0])+'</div><div class="opts">'+[1,2,3,4,5].map(function(v){return '<button type="button" data-i="'+i+'" data-v="'+v+'" class="'+(ans[i]===v?"on":"")+'"><b>'+v+'</b>'+esc(et[v-1])+'</button>'}).join("")+'</div></div>'}).join("");
     var cod=ans.join(""),msg="QuickDASH completado"+(nom?" ("+nom+")":"")+". Puntaje: "+(s==null?"":String(s).replace(".",","))+"/100.\nPara el Dr. (cargar en la historia): https://www.cirugiademanosalta.com/historias/#qd="+id+"."+cod;
     html+='<div class="card res"><div class="sub">'+(s==null?"Respondé al menos 10 de las 11 preguntas":"Su puntaje")+'</div><div class="sc">'+(s==null?hechas+"/11":String(s).replace(".",","))+'</div><div class="sub">0 = sin limitación · 100 = máxima limitación</div>'+
+      (buzon?(estado==="ok"?'<div class="ok" style="margin-top:12px">✅ ¡Listo! Sus respuestas llegaron al consultorio. Ya puede cerrar esta página.</div>':
+        (!nom?'<label style="display:block;text-align:left;margin-top:14px" class="sub">Nombre y apellido<input class="in" id="nomP" autocomplete="name" value="'+esc(nomP)+'"></label>':'')+
+        '<label style="display:block;text-align:left;margin-top:10px" class="sub">Su DNI (sólo números)<input class="in" id="dni" inputmode="numeric" autocomplete="off" value="'+esc(dni)+'"></label>'+
+        '<button type="button" class="btn pri '+(s==null||estado==="env"?"off":"")+'" id="env">'+(estado==="env"?"Enviando…":"✅ Enviar al consultorio")+'</button>'+
+        (estado==="err"?'<div class="err" style="margin-top:10px">No se pudo enviar. Revise su conexión e intente de nuevo'+(id&&tel?', o envíelo por WhatsApp:':'.')+'</div>':'')+
+        (estado==="err"&&id&&tel?'<a class="btn '+(s==null?"off":"")+'" href="https://wa.me/'+tel+'?text='+encodeURIComponent(msg)+'" target="_blank" rel="noopener">Enviar por WhatsApp</a>':'')+
+        '<div class="sub" style="margin-top:10px">Sus respuestas viajan cifradas: sólo su médico puede leerlas.</div>'):
       '<a class="btn '+(s==null?"off":"")+'" href="https://wa.me/'+tel+'?text='+encodeURIComponent(msg)+'" target="_blank" rel="noopener">✅ Enviar mis respuestas por WhatsApp</a>'+
-      '<div class="sub" style="margin-top:10px">Se abre WhatsApp con el mensaje listo: sólo tocá enviar. Sus respuestas no se guardan en esta página.</div></div>';
+      '<div class="sub" style="margin-top:10px">Se abre WhatsApp con el mensaje listo: sólo tocá enviar. Sus respuestas no se guardan en esta página.</div>')+'</div>';
     app.innerHTML=html;
     app.querySelectorAll("[data-i]").forEach(function(b){b.onclick=function(){ans[+b.dataset.i]=+b.dataset.v;var y=window.scrollY;draw();window.scrollTo(0,y);var nx=ans.indexOf(0);if(nx>=0&&+b.dataset.i<nx){var c=app.querySelectorAll(".card")[nx];if(c)c.scrollIntoView({behavior:"smooth",block:"center"})}}});
   }
+  function b64u(u){var s="";for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+  function ub64u(t){var b=atob(t.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((t.length+3)%4)),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+  async function sellar(obj){
+    var C={name:"ECDH",namedCurve:"P-256"},pub=await crypto.subtle.importKey("raw",ub64u(pk),C,false,[]),eph=await crypto.subtle.generateKey(C,true,["deriveKey"]);
+    var k=await crypto.subtle.deriveKey({name:"ECDH",public:pub},eph.privateKey,{name:"AES-GCM",length:256},false,["encrypt"]),iv=crypto.getRandomValues(new Uint8Array(12));
+    var ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},k,new TextEncoder().encode(JSON.stringify(obj))));
+    return JSON.stringify({v:1,e:b64u(new Uint8Array(await crypto.subtle.exportKey("raw",eph.publicKey))),iv:b64u(iv),ct:b64u(ct)});
+  }
+  async function enviar(){
+    var d=document.getElementById("dni"),n=document.getElementById("nomP");dni=(d.value||"").replace(/\D/g,"");if(n)nomP=n.value.trim().slice(0,80);
+    if(dni.length<6||dni.length>9){alert("Escriba su DNI (sólo números).");d.focus();return}
+    if(n&&nomP.length<3){alert("Escriba su nombre y apellido.");n.focus();return}
+    estado="env";redraw();
+    try{var box=await sellar({i:id,dni:dni,nom:nomP||nom,ans:ans});
+      var r=await fetch(SB+"/rest/v1/rpc/qd_enviar",{method:"POST",headers:{apikey:SBK,"Content-Type":"application/json"},body:JSON.stringify({p_codigo:cod,p_box:box})});
+      estado=r.ok?"ok":"err"}catch(e){estado="err"}
+    redraw();if(estado==="ok")window.scrollTo(0,document.body.scrollHeight);
+  }
+  function redraw(){var y=window.scrollY;draw();window.scrollTo(0,y)}
+  var draw0=draw;draw=function(){draw0();var b=document.getElementById("env");if(b)b.onclick=enviar;var d=document.getElementById("dni");if(d)d.oninput=function(){dni=d.value};var n=document.getElementById("nomP");if(n)n.oninput=function(){nomP=n.value}};
   draw();
 })();
 </script>

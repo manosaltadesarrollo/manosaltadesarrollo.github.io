@@ -247,3 +247,57 @@ create policy "adjuntos: ver equipo" on storage.objects
     (storage.foldername(name))[1] = auth.uid()::text
     or (storage.foldername(name))[1] in (select m.user_id::text from public.miembros m where m.equipo_id in (select public.mis_equipos()) and m.activo)
   ));
+
+-- ============================================================
+-- QuickDASH de pacientes: buzón cifrado
+-- El paciente completa el cuestionario desde el enlace (sin cuenta) y el resultado llega cifrado
+-- con la clave pública del equipo; sólo los integrantes del equipo pueden descifrarlo.
+-- ============================================================
+create table if not exists public.qd_claves (
+  equipo_id uuid primary key references public.equipos(id) on delete cascade,
+  codigo text not null unique check (codigo ~ '^[a-z0-9]{12,40}$'),
+  pub text not null check (length(pub) < 200),
+  priv jsonb not null,
+  creado timestamptz not null default now()
+);
+create table if not exists public.qd_buzon (
+  id uuid primary key default gen_random_uuid(),
+  equipo_id uuid not null references public.equipos(id) on delete cascade,
+  creado timestamptz not null default now(),
+  box text not null check (length(box) < 8000)
+);
+create index if not exists qd_buzon_eq on public.qd_buzon (equipo_id, creado);
+alter table public.qd_claves enable row level security;
+alter table public.qd_buzon  enable row level security;
+
+drop policy if exists "qd_claves: ver" on public.qd_claves;
+create policy "qd_claves: ver" on public.qd_claves for select to authenticated using (equipo_id in (select public.mis_equipos()));
+drop policy if exists "qd_claves: crear" on public.qd_claves;
+create policy "qd_claves: crear" on public.qd_claves for insert to authenticated with check (equipo_id in (select public.mis_equipos()));
+drop policy if exists "qd_claves: borrar" on public.qd_claves;
+create policy "qd_claves: borrar" on public.qd_claves for delete to authenticated using (public.es_admin(equipo_id));
+drop policy if exists "qd_buzon: equipo" on public.qd_buzon;
+create policy "qd_buzon: equipo" on public.qd_buzon for select to authenticated using (equipo_id in (select public.mis_equipos()));
+drop policy if exists "qd_buzon: borrar" on public.qd_buzon;
+create policy "qd_buzon: borrar" on public.qd_buzon for delete to authenticated using (equipo_id in (select public.mis_equipos()));
+
+-- Lo único que puede hacer el paciente (sin sesión): dejar un sobre cerrado en el buzón de su médico
+create or replace function public.qd_enviar(p_codigo text, p_box text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v_eq uuid;
+begin
+  select equipo_id into v_eq from public.qd_claves where codigo = p_codigo;
+  if v_eq is null then raise exception 'Enlace no válido'; end if;
+  if length(p_box) >= 8000 then raise exception 'Demasiado largo'; end if;
+  if (select count(*) from public.qd_buzon where equipo_id = v_eq and creado > now() - interval '1 hour') >= 60 then
+    raise exception 'Demasiados envíos, probá más tarde'; end if;
+  if (select count(*) from public.qd_buzon where equipo_id = v_eq) >= 500 then raise exception 'Buzón lleno'; end if;
+  insert into public.qd_buzon (equipo_id, box) values (v_eq, p_box);
+  return true;
+end $$;
+
+revoke all on public.qd_claves, public.qd_buzon from anon, authenticated;
+grant select, insert, delete on public.qd_claves to authenticated;
+grant select, delete on public.qd_buzon to authenticated;
+revoke all on function public.qd_enviar(text, text) from public;
+grant execute on function public.qd_enviar(text, text) to anon, authenticated;
