@@ -3095,17 +3095,22 @@ const waDe = t => { let d = digits(t); if (!d) return ''; if (d.startsWith('54')
 const qdScore = ans => { const a = ans.filter(x => x > 0); if (a.length < 10) return null; return Math.round(((a.reduce((s, x) => s + x, 0) / a.length) - 1) * 25 * 10) / 10; };
 const qdUltimo = p => (p.quickdash || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
 const qdPendiente = p => (p.qdPedidos || []).filter(x => !x.respondido).slice(-1)[0];
-// Abre WhatsApp con el enlace al cuestionario (debe llamarse en el mismo toque, sin esperas antes)
-function qdEnviar(p, ctx = {}){
-  const tel = waDe(p.telefono || p.telefono2);
-  if (!tel){ toast('Falta el teléfono del paciente'); App.current = p.id; patientForm(p, 'Datos del paciente', () => App.view === 'quirofano' ? renderQuirofano() : App.view === 'registro' ? renderRegistro() : renderPatient()); return; }
-  const pf = perfilDoc(App.pf || {}), doc = waDe(pf.telefono) || waDe(CONTACTO.telefono), id = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+// Copia el enlace al cuestionario para pasárselo al paciente (por la secretaria, mensaje, etc.); la respuesta llega sola al buzón
+async function qdEnviar(p, ctx = {}){
+  const k = QD.k || await qdClaves(true);
+  if (!k) return openModal('QuickDASH', `<div class="alert warn">${Sync.eq ? 'No se pudo preparar el buzón de QuickDASH. Revisá la conexión y que se haya corrido la actualización de la base de datos (supabase.sql).' : 'Para que las respuestas lleguen solas a la app hay que tener activada la sincronización (☰ → Sincronizar).'}</div><div class="actions"><button class="btn" data-act="close">Cerrar</button></div>`);
+  const pf = perfilDoc(App.pf || {}), id = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
   const nom = (p.nombre || '').split(' ')[0], base = location.origin + location.pathname.replace(/[^/]*$/, '');
-  const link = `${base}quickdash.html#i=${id}&n=${encodeURIComponent(nom)}&w=${doc}` + (QD.k ? `&c=${QD.k.codigo}&k=${QD.k.pub}` : '');
-  const msg = `Hola ${nom}, te escribimos del consultorio del ${pf.nombre || 'Dr.'} (M.A.N.O). Te pedimos completar un cuestionario breve sobre tu mano (QuickDASH, 2 minutos):\n${link}\n` + (QD.k ? 'Al terminar, tocá "Enviar al consultorio". ¡Gracias!' : 'Al terminar, tocá "Enviar mis respuestas por WhatsApp". ¡Gracias!');
-  const w = window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank'); if (!w) location.href = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg);
+  const link = `${base}quickdash.html#i=${id}&n=${encodeURIComponent(nom)}&c=${k.codigo}&k=${k.pub}`;
+  const msg = `Hola ${nom}, te escribimos del consultorio del ${pf.nombre || 'Dr.'} (M.A.N.O). Te pedimos completar un cuestionario breve sobre tu mano (QuickDASH, 2 minutos). Al terminar tocá "Enviar al consultorio":\n${link}`;
+  let ok = false; try { await navigator.clipboard.writeText(msg); ok = true; } catch(_){}
   p.qdPedidos = p.qdPedidos || []; p.qdPedidos.push({ id, enviado: Date.now(), xid: ctx.xid || null, cid: ctx.cid || null });
-  savePatient(p).then(() => { toast('QuickDASH enviado por WhatsApp', true); if (App.view === 'quirofano') renderQuirofano(); else if (App.view === 'registro') renderRegistro(); });
+  await savePatient(p);
+  openModal('🔗 Enlace de QuickDASH', `<p>${ok ? '✅ <b>Copiado.</b> ' : ''}Pegalo en un mensaje para ${esc(fullName(p))} (o a tu secretaria para que se lo reenvíe). Cuando lo complete, el resultado aparece solo en <b>Quirófano → 🧮 QuickDASH</b> y en su ficha.</p>
+    <textarea class="i" id="qdMsg" rows="6" readonly>${esc(msg)}</textarea>
+    <div class="actions"><button class="btn" data-act="close">Cerrar</button><button class="btn pri" id="qdCopy">📋 Copiar ${ok ? 'de nuevo' : ''}</button></div>`);
+  $('#qdCopy').onclick = async () => { const t = $('#qdMsg'); try { await navigator.clipboard.writeText(t.value); toast('Copiado', true); } catch(_){ t.select(); document.execCommand('copy'); toast('Copiado', true); } };
+  if (App.view === 'quirofano') renderQuirofano(); else if (App.view === 'registro') renderRegistro();
 }
 async function qdRecibir(){
   const r = App.pendingQD; App.pendingQD = null; if (!r) return;
@@ -3202,8 +3207,8 @@ async function qdAsignar(d, p){
 }
 function qdLinkGeneral(){
   if (!QD.k) return '';
-  const pf = perfilDoc(App.pf || {}), doc = waDe(pf.telefono) || waDe(CONTACTO.telefono), base = location.origin + location.pathname.replace(/[^/]*$/, '');
-  return `${base}quickdash.html#c=${QD.k.codigo}&k=${QD.k.pub}${doc ? '&w=' + doc : ''}`;
+  const base = location.origin + location.pathname.replace(/[^/]*$/, '');
+  return `${base}quickdash.html#c=${QD.k.codigo}&k=${QD.k.pub}`;
 }
 async function renderQD(){
   const m = $('#main');
@@ -3260,7 +3265,7 @@ function qxItemHTML({ p, x }, pasado, cal){
   return `<li style="cursor:default;align-items:flex-start"><div class="grow"><div class="name"><a href="#" data-act="qx-ficha" data-pid="${p.id}">${esc(fullName(p))}</a>${p.nacimiento ? ` <span class="sub">${esc(edad(p.nacimiento))}</span>` : ''}${p.obraSocial ? ` <span class="pill">${esc(p.obraSocial)}</span>` : ''}</div>
     <div style="font-weight:600;color:var(--pri)">🩺 ${esc(dxConLado(x) || 'Sin diagnóstico')}</div>
     <div class="sub">${[p.dni ? 'DNI ' + esc(fmtDNI(p.dni)) : '', p.nacimiento ? 'Nac. ' + fmtDate(p.nacimiento) : '', p.telefono ? '📞 ' + esc(p.telefono) : '', p.obraSocial ? esc(p.obraSocial) + (p.nroAfiliado ? ' Nº ' + esc(p.nroAfiliado) : '') : ''].filter(Boolean).join(' · ')}</div>
-    ${!pasado ? (() => { const u = qdUltimo(p), pe = qdPendiente(p); return `<div style="margin-top:4px" class="row">${u ? `<span class="arpill ok" style="cursor:default">QuickDASH ${rqF1(u.score)} · ${fmtDate(u.fecha)}</span>` : pe ? `<span class="arpill debe" style="cursor:default">📲 QuickDASH enviado ${fmtDate(isoDate(new Date(pe.enviado)))} · sin respuesta</span>` : ''}<button class="btn sm" data-act="qx-qd" data-pid="${p.id}" data-xid="${x.id}" title="Enviar el cuestionario QuickDASH al paciente por WhatsApp">📲 ${u || pe ? 'Reenviar' : 'Enviar'} QuickDASH</button></div>`; })() : ''}
+    ${!pasado ? (() => { const u = qdUltimo(p), pe = qdPendiente(p); return `<div style="margin-top:4px" class="row">${u ? `<span class="arpill ok" style="cursor:default">QuickDASH ${rqF1(u.score)} · ${fmtDate(u.fecha)}</span>` : pe ? `<span class="arpill debe" style="cursor:default">🔗 QuickDASH enviado ${fmtDate(isoDate(new Date(pe.enviado)))} · sin respuesta</span>` : ''}<button class="btn sm" data-act="qx-qd" data-pid="${p.id}" data-xid="${x.id}" title="Copiar el enlace del cuestionario QuickDASH para el paciente">🔗 ${u || pe ? 'Otro enlace' : 'Enlace'} QuickDASH</button></div>`; })() : ''}
     ${faltanParte(p).length && !pasado ? `<div style="margin-top:4px"><button class="arpill debe" data-act="qx-datos" data-pid="${p.id}" title="Completar datos para el parte de quirófano">⚠️ Falta ${faltanParte(p).join(', ')} · completar</button></div>` : ''}
     ${x.arancel && x.arancel.cobra ? `<div style="margin-top:4px"><button class="arpill ${x.arancel.pagado ? 'ok' : 'debe'}" data-act="qx-pago" data-pid="${p.id}" data-xid="${x.id}" title="Tocá para cambiar">Arancel ${x.arancel.monto ? fmtPesos(x.arancel.monto) : ''} · ${x.arancel.pagado ? '✅ Pagó' : '⏳ No pagó'}</button></div>` : `<div class="sub" style="margin-top:2px">Sin arancel</div>`}
     <div class="sub">${esc(x.desde)}–${esc(x.hasta)}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => esc(c.c)).join(' + ') : ''}${x.anestesia ? ' · ' + esc(x.anestesia) : ''}${x.materiales ? ' · Material: ' + esc(x.materiales.replace(/\n+/g, '; ')) : ''}${x.ortopedia ? ' · 🦴 <b>' + esc(x.ortopedia) + '</b>' : ''}${x.notas ? ' · ' + esc(x.notas) : ''}${x.autor && x.autor.n ? ' · ' + esc(x.autor.n) : ''}</div></div>
@@ -3414,7 +3419,7 @@ function rqVDetalle(){
     ${ctls.map(k => `<tr><td>${fmtDate(k.fecha)}<br><small>${c.fecha ? rqWeeks(c.fecha, k.fecha) + ' sem' : ''}</small></td><td>${k.eva || '—'}</td><td>${k.qdash || '—'}</td><td>${k.prwe || '—'}</td><td>${k.fuerza ? k.fuerza + ' kg' : '—'}${k.fuerzaC ? ` <small>(${rqPct(+k.fuerza, +k.fuerzaC)})</small>` : ''}</td></tr>`).join('')}</table></div>
     ${ult && (ult.flex || ult.ext || ult.pron || ult.sup) ? `<h4>Movilidad (último control)</h4><div class="row">${[['flex', 'Flex'], ['ext', 'Ext'], ['pron', 'Pron'], ['sup', 'Sup']].map(([k, t]) => ult[k] ? `<span class="pill">${t} ${esc(ult[k])}°</span>` : '').join('')}</div>` : ''}
     <div class="row" style="margin-top:10px">${(c.compl || []).map(x => `<span class="rqtag r">${esc(x)}</span>`).join('') || '<span class="rqtag g">Sin complicaciones</span>'}${c.retorno ? `<span class="pill">Retorno laboral: ${esc(c.retorno)} sem</span>` : ''}${c.satisf ? `<span class="pill">Satisfacción ${esc(c.satisf)}/5</span>` : ''}</div>
-    <div class="row" style="margin-top:12px;gap:8px"><button class="btn grow" data-rq="ctl">＋ Cargar control</button><button class="btn grow" data-act="rq-qd" data-pid="${p.id}" data-cid="${c.id}">📲 Enviar QuickDASH al paciente</button></div>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="btn grow" data-rq="ctl">＋ Cargar control</button><button class="btn grow" data-act="rq-qd" data-pid="${p.id}" data-cid="${c.id}">🔗 Enlace QuickDASH para el paciente</button></div>
     ${(() => { const pe = qdPendiente(p); return pe ? `<div class="sub" style="margin-top:6px">📲 QuickDASH enviado el ${fmtDate(isoDate(new Date(pe.enviado)))}: cuando el paciente responda, abrí el enlace que te llega por WhatsApp y se carga solo.</div>` : ''; })()}</div>
   <div class="card"><div class="row" style="align-items:center"><div class="grow"><b>📎 Estudios del paciente</b><div class="sub">${(p.adjuntos || []).filter(a => !a.borrado && !a.doc).length} en la ficha (Rx, DICOM, fotos)</div></div><button class="btn sm" data-act="qx-ficha" data-pid="${p.id}">Abrir ficha</button></div></div>
   <div class="row" style="justify-content:space-between"><button class="btn" data-rqtab="casos">← Casos</button><div class="row"><button class="btn danger sm" data-rq="del">Eliminar</button><button class="btn pri" data-rq="edit">Editar</button></div></div>`;
