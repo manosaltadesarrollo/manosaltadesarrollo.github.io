@@ -88,6 +88,8 @@ textarea.i{resize:vertical;min-height:90px}
 details summary{cursor:pointer;font-weight:600}
 a{color:var(--pri)}
 #print{display:none}
+.qxtabs a.qxlink{flex:1;text-align:center;color:inherit;text-decoration:none}
+.menu a.menulink{display:block;text-decoration:none;color:var(--ink);padding:12px 16px}
 .qxtabs{margin-bottom:12px}.qxtabs span{flex:1;text-align:center}
 .ipscap{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px}.ipscap summary{cursor:pointer}.ipscap[open]{border-color:var(--pri)}
 .arbox{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
@@ -879,7 +881,7 @@ async function startApp(){
     <button data-act="sync">🌐 Sincronización entre dispositivos</button>
     <button data-act="equipo">👥 Equipo y firma</button>
     <button data-act="nun">🔎 Códigos NUN</button>
-    <button data-act="registro">📋 Registro de cirugías</button>
+    <a href="${REGISTRO_CIR_URL}" target="_blank" rel="noopener" class="menulink">📋 Registro de cirugías ↗</a>
     <button data-act="estad">📈 Estadística de cirugías</button>
     <button data-act="uso">📊 Espacio usado</button>
     <button data-act="export">💾 Descargar respaldo cifrado</button>
@@ -3084,7 +3086,8 @@ function qxItemHTML({ p, x }, pasado, cal){
     ${x.registrada ? `<div class="row" style="gap:6px;justify-content:flex-end"><span class="arpill ok" style="cursor:default">✅ En el registro</span></div>` : !pasado && x.fecha <= isoDate(new Date()) ? `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn sm pri" data-act="qx-reg" data-pid="${p.id}" data-xid="${x.id}" title="Pasar al registro de cirugías (podés revisar y completar)">✅ Registrar</button>${x.fecha < isoDate(new Date()) ? `<button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="No se operó">✕</button>` : ''}</div>` : ''}
     ${pasado || x.registrada || x.fecha < isoDate(new Date()) ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm" href="${esc(urlGoogleCal(p, x, cal))}" target="_blank" rel="noopener" title="Agregar / abrir en Google Calendar">📅</a><button class="btn sm" data-act="qx-repro" data-pid="${p.id}" data-xid="${x.id}">✏️ Reprogramar</button><button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="Suspender">✕</button></div>`}</li>`;
 }
-const qxTabs = act => `<div class="steps tabs qxtabs">${[['prog', '🏥 Programadas', 'quirofano'], ['reg', '📋 Registro de cirugías', 'registro'], ['est', '📈 Estadística', 'estad']].map(([k, t, a]) => `<span ${k === act ? 'class="on"' : `data-act="${a}" role="button"`}>${t}</span>`).join('')}</div>`;
+const REGISTRO_CIR_URL = 'https://claude.ai/artifact/XPpcb5RMWQKLbrbpnXSN1a';   // app de registro de cirugías (aparte)
+const qxTabs = act => `<div class="steps tabs qxtabs">${[['prog', '🏥 Programadas', 'quirofano'], ['reg', '📋 Registro de cirugías', 'registro'], ['est', '📈 Estadística', 'estad']].map(([k, t, a]) => k === 'reg' ? `<a href="${REGISTRO_CIR_URL}" target="_blank" rel="noopener" class="qxlink">${t} ↗</a>` : `<span ${k === act ? 'class="on"' : `data-act="${a}" role="button"`}>${t}</span>`).join('')}</div>`;
 // Registro de cirugías: todas las operadas, de todos los pacientes de la app
 async function renderRegistro(){
   const f = App.regFiltro || (App.regFiltro = { per: 'anio', q: '' }), hoy = new Date(), y = hoy.getFullYear(), m = hoy.getMonth();
@@ -3649,7 +3652,7 @@ document.addEventListener('click', async e => {
     case 'qx-repro': App.current = el.dataset.pid; { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); agendarCirugiaModal(null, x); } break;
     case 'qx-google': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid), pf = (await DB.getMeta('perfil')) || {}; const w = window.open(urlGoogleCal(p, x, pf.calCirugias), '_blank'); if (!w) toast('Permití las ventanas emergentes para abrir Google Calendar'); } break;
     case 'qx-pago': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); if (!x || !x.arancel) break; x.arancel.pagado = !x.arancel.pagado; x.arancel.fechaPago = x.arancel.pagado ? Date.now() : null; x.modificado = Date.now(); await savePatient(p); renderQuirofano(); toast(x.arancel.pagado ? `✅ ${fullName(p)}: arancel pagado` : `${fullName(p)}: arancel pendiente`, x.arancel.pagado); } break;
-    case 'registro': closeModal(); go('registro'); break;
+    case 'registro': { closeModal(); const w = window.open(REGISTRO_CIR_URL, '_blank'); if (!w) location.href = REGISTRO_CIR_URL; } break;
     case 'reg-ver': App.current = el.dataset.pid; cirugiaModal(el.dataset.cid); break;
     case 'qx-reg': App.current = el.dataset.pid; cirugiaModal(null, el.dataset.xid); break;
     case 'qx-reg-dia': { const pf = (await DB.getMeta('perfil')) || {}, hoy = isoDate(new Date());
