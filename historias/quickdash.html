@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://nqvvirmcegpjpruawhrr.supabase.co; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#694997">
+<title>Cuestionario QuickDASH · M.A.N.O</title>
+<style>
+:root{--pri:#694997;--pri2:#f0ebf6;--acc:#da5d30;--ink:#1f1a2b;--muted:#6b6478;--line:#e6e1ee;--bg:#f6f4f9;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--pri2:#2d2540;--ink:#f1edf8;--muted:#b6aec8;--line:#352d48;--bg:#14101d;--card:#1d1729;--pri:#a98be0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:17px;line-height:1.45}
+header{background:linear-gradient(135deg,#4a1f8a,#694997 55%,#da5d30);color:#fff;padding:22px 18px 26px;border-radius:0 0 22px 22px}
+header b{font-size:13px;letter-spacing:.08em;opacity:.9}
+header h1{margin:8px 0 4px;font-size:22px}
+header p{margin:0;opacity:.9;font-size:15px}
+main{max-width:640px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.q{font-weight:600;margin-bottom:10px}
+.n{color:var(--pri);font-weight:800;margin-right:4px}
+.sel{width:100%;font-size:17px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);-webkit-appearance:menulist;appearance:auto}
+.sel.on{border-color:var(--pri);background:var(--pri2);font-weight:600}
+.q{display:block}
+.opts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.opts button{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 2px;font-size:13px;font-weight:600;cursor:pointer;min-height:58px}
+.opts button b{display:block;font-size:18px}
+.opts button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.sub{color:var(--muted);font-size:14px}
+.res{text-align:center}
+.res .sc{font-size:44px;font-weight:800;color:var(--pri)}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:700;background:#25D366;color:#fff;cursor:pointer;margin-top:10px;text-decoration:none;text-align:center}
+.btn[disabled],.btn.off{opacity:.45;pointer-events:none}
+.prog{height:8px;background:var(--pri2);border-radius:8px;overflow:hidden;margin:10px 0 0}.prog div{height:100%;background:var(--pri);transition:width .2s}
+input.in{width:100%;font-size:18px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);margin-top:6px}
+.btn.pri{background:var(--pri)}
+.ok{background:#e7f6ec;color:#17663a;border-radius:12px;padding:14px;text-align:center;font-weight:600}
+.err{background:#fdecea;color:#b3261e;border-radius:12px;padding:12px}
+</style>
+</head>
+<body>
+<header><b>M.A.N.O · CIRUGÍA DE MANO</b><h1 id="hola">Cuestionario QuickDASH</h1><p>Son 11 preguntas sobre su brazo, hombro o mano durante la <b>última semana</b>. Le lleva unos 2 minutos.</p><div class="prog"><div id="bar" style="width:0"></div></div></header>
+<main id="app"></main>
+<script>
+(function(){
+  var Q=[
+   ["Abrir un frasco nuevo o con la tapa muy apretada","dif"],["Hacer tareas domésticas pesadas (por ejemplo, limpiar paredes o pisos)","dif"],
+   ["Cargar una bolsa de compras o un maletín","dif"],["Lavarse la espalda","dif"],["Usar un cuchillo para cortar la comida","dif"],
+   ["Actividades recreativas que exigen fuerza o impacto en el brazo, hombro o mano (por ejemplo: golf, martillar, tenis)","dif"],
+   ["¿En qué medida su problema de brazo, hombro o mano interfirió con sus actividades sociales normales con familia, amigos, vecinos o grupos?","int"],
+   ["¿Tuvo limitaciones en su trabajo u otras actividades diarias habituales a causa de su problema de brazo, hombro o mano?","lim"],
+   ["Dolor en el brazo, hombro o mano","sin"],["Hormigueo (pinchazos) en el brazo, hombro o mano","sin"],
+   ["¿Cuánta dificultad tuvo para dormir a causa del dolor en el brazo, hombro o mano?","dor"]];
+  var E={dif:["Ninguna dificultad","Dificultad leve","Dificultad moderada","Mucha dificultad","Imposible"],
+    int:["Nada","Un poco","Moderadamente","Bastante","Muchísimo"],lim:["Nada limitado","Un poco limitado","Moderadamente limitado","Muy limitado","Imposible"],
+    sin:["Ninguno","Leve","Moderado","Severo","Extremo"],dor:["Ninguna dificultad","Dificultad leve","Dificultad moderada","Mucha dificultad","No puedo dormir"]};
+  var h=new URLSearchParams(location.hash.slice(1)), id=(h.get("i")||"").replace(/[^A-Za-z0-9]/g,"").slice(0,16), nom=(h.get("n")||"").slice(0,40), tel=(h.get("w")||"").replace(/\D/g,"").slice(0,15),
+    cod=(h.get("c")||"").replace(/[^a-z0-9]/g,"").slice(0,40), pk=(h.get("k")||"").replace(/[^A-Za-z0-9_-]/g,"").slice(0,120);
+  var SB="https://nqvvirmcegpjpruawhrr.supabase.co", SBK="sb_publishable_cQVeBiOKhmCfu-lKH-c8hA_AeU_-ccE", buzon=!!(cod&&pk&&window.crypto&&crypto.subtle);
+  var app=document.getElementById("app"), ans=new Array(11).fill(0), estado="";
+  function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+  if(nom)document.getElementById("hola").textContent="Hola "+nom+": cuestionario QuickDASH";
+  if(!buzon&&!(id&&tel)){app.innerHTML='<div class="card err">Este enlace está incompleto. Pedí al consultorio que te lo envíe de nuevo.</div>';return}
+  function score(){var a=ans.filter(function(x){return x>0});if(a.length<10)return null;var s=a.reduce(function(t,x){return t+x},0)/a.length;return Math.round((s-1)*25*10)/10}
+  var fmt=function(s){return String(s).replace(".",",")};
+  // preguntas: una lista desplegable por pregunta
+  app.innerHTML=Q.map(function(q,i){var et=E[q[1]];return '<div class="card"><label class="q" for="q'+i+'"><span class="n">'+(i+1)+'.</span>'+esc(q[0])+'</label><select class="sel" id="q'+i+'" data-i="'+i+'"><option value="0">Elegí una opción…</option>'+et.map(function(t,v){return '<option value="'+(v+1)+'">'+(v+1)+' · '+esc(t)+'</option>'}).join("")+'</select></div>'}).join("")+
+    '<div class="card res" id="res"></div>';
+  app.querySelectorAll("select").forEach(function(s){s.onchange=function(){ans[+s.dataset.i]=+s.value;s.classList.toggle("on",+s.value>0);pie()}});
+  function pie(){
+    var hechas=ans.filter(function(x){return x>0}).length,s=score(),r=document.getElementById("res");
+    document.getElementById("bar").style.width=(hechas/11*100)+"%";
+    var html='<div class="sub">'+(s==null?"Respondé al menos 10 de las 11 preguntas":"Su puntaje")+'</div><div class="sc">'+(s==null?hechas+"/11":fmt(s))+'</div><div class="sub">0 = sin limitación · 100 = máxima limitación</div>';
+    if(buzon){
+      if(estado==="ok")html+='<div class="ok" style="margin-top:12px">✅ ¡Listo! Sus respuestas llegaron al consultorio. Ya puede cerrar esta página.</div>';
+      else html+=(!nom?'<label style="display:block;text-align:left;margin-top:14px" class="sub">Nombre y apellido<input class="in" id="nomP" autocomplete="name"></label>':'')+
+        '<label style="display:block;text-align:left;margin-top:10px" class="sub">Su DNI (sólo números)<input class="in" id="dni" inputmode="numeric" autocomplete="off"></label>'+
+        '<button type="button" class="btn pri'+(s==null||estado==="env"?" off":"")+'" id="env">'+(estado==="env"?"Enviando…":"✅ Enviar al consultorio")+'</button>'+
+        (estado==="err"?'<div class="err" style="margin-top:10px">No se pudo enviar. Revise su conexión a internet e intente de nuevo.</div>':'')+
+        '<div class="sub" style="margin-top:10px">Sus respuestas viajan cifradas: sólo su médico puede leerlas.</div>';
+    } else {
+      var msg="QuickDASH completado"+(nom?" ("+nom+")":"")+". Puntaje: "+(s==null?"":fmt(s))+"/100.\nPara el Dr. (cargar en la historia): https://www.cirugiademanosalta.com/historias/#qd="+id+"."+ans.join("");
+      html+='<a class="btn'+(s==null?" off":"")+'" href="https://wa.me/'+tel+'?text='+encodeURIComponent(msg)+'" target="_blank" rel="noopener">✅ Enviar mis respuestas por WhatsApp</a>';
+    }
+    var keep={};["dni","nomP"].forEach(function(k){var e=document.getElementById(k);if(e)keep[k]=e.value});
+    r.innerHTML=html;
+    Object.keys(keep).forEach(function(k){var e=document.getElementById(k);if(e)e.value=keep[k]});
+    var b=document.getElementById("env");if(b)b.onclick=enviar;
+  }
+  function b64u(u){var s="";for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+  function ub64u(t){var b=atob(t.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((t.length+3)%4)),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+  async function sellar(obj){
+    var C={name:"ECDH",namedCurve:"P-256"},pub=await crypto.subtle.importKey("raw",ub64u(pk),C,false,[]),eph=await crypto.subtle.generateKey(C,true,["deriveKey"]);
+    var k=await crypto.subtle.deriveKey({name:"ECDH",public:pub},eph.privateKey,{name:"AES-GCM",length:256},false,["encrypt"]),iv=crypto.getRandomValues(new Uint8Array(12));
+    var ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},k,new TextEncoder().encode(JSON.stringify(obj))));
+    return JSON.stringify({v:1,e:b64u(new Uint8Array(await crypto.subtle.exportKey("raw",eph.publicKey))),iv:b64u(iv),ct:b64u(ct)});
+  }
+  async function enviar(){
+    var d=document.getElementById("dni"),n=document.getElementById("nomP"),dni=(d.value||"").replace(/\D/g,""),nomP=n?n.value.trim().slice(0,80):"";
+    if(dni.length<6||dni.length>9){alert("Escriba su DNI (sólo números).");d.focus();return}
+    if(n&&nomP.length<3){alert("Escriba su nombre y apellido.");n.focus();return}
+    estado="env";pie();
+    try{var box=await sellar({i:id,dni:dni,nom:nomP||nom,ans:ans});
+      var r=await fetch(SB+"/rest/v1/rpc/qd_enviar",{method:"POST",headers:{apikey:SBK,"Content-Type":"application/json"},body:JSON.stringify({p_codigo:cod,p_box:box})});
+      estado=r.ok?"ok":"err"}catch(e){estado="err"}
+    pie();if(estado==="err"){document.getElementById("dni").value=dni;var n2=document.getElementById("nomP");if(n2)n2.value=nomP}
+    if(estado==="ok"){app.querySelectorAll("select").forEach(function(s){s.disabled=true});document.getElementById("res").scrollIntoView({block:"center"})}
+  }
+  pie();
+})();
+</script>
+</body>
+</html>
