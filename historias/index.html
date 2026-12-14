@@ -3168,9 +3168,10 @@ function qdBuscarPaciente(d){
 // Guarda el resultado en la ficha y, si corresponde, en la cirugía (preop si todavía no se operó, control si ya)
 function qdGuardar(p, r, momento){
   const ans = r.ans, sc = qdScore(ans), fecha = r.fecha || isoDate(new Date());
-  const ped = r.i ? (p.qdPedidos || []).find(q => q.id === r.i) : null;
+  const ped = r.i ? (p.qdPedidos || []).find(q => q.id === r.i) : qdPendiente(p);
   const cir = ped && ped.cid ? (p.cirugias || []).find(c => c.id === ped.cid) : (p.cirugias || []).filter(c => c.fecha && c.fecha <= fecha).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
-  const m = momento || (cir && cir.fecha && cir.fecha < fecha ? 'control' : 'preop');
+  const porOperar = (p.programadas || []).some(x => x.fecha && x.fecha >= fecha && !x.registrada);
+  const m = momento || (!porOperar && cir && cir.fecha && cir.fecha < fecha ? 'control' : 'preop');
   const id = r.id || r.i || uid();
   if (!(p.quickdash || []).some(q => q.id === id)){ p.quickdash = p.quickdash || []; p.quickdash.push({ id, fecha, score: sc, ans, momento: m, origen: 'paciente' }); }
   if (ped) ped.respondido = Date.now();
@@ -3210,6 +3211,31 @@ function qdLinkGeneral(){
   const base = location.origin + location.pathname.replace(/[^/]*$/, '');
   return `${base}quickdash.html#c=${QD.k.codigo}&k=${QD.k.pub}`;
 }
+function qdMensajeGeneral(link){
+  const pf = perfilDoc(App.pf || {}), n = (pf.nombre || '').trim(), dr = !n ? 'del Dr.' : /^dr/i.test(n) ? 'del ' + n : 'del Dr. ' + n;
+  return `Hola, te escribimos de parte ${dr} (M.A.N.O · Cirugía de Mano). Te enviamos una encuesta breve (QuickDASH, 2 minutos) sobre qué actividades podés hacer y cuáles te cuestan con tu mano o brazo antes de la cirugía. Nos sirve para hacerte un seguimiento correcto y llevar una estadística adecuada de los resultados.\n\nCompletala desde este enlace; al final poné tu DNI y tocá "Enviar al consultorio":\n${link}\n\n¡Muchas gracias!`;
+}
+// Pacientes programados de acá en adelante que todavía no respondieron el QuickDASH
+function qdListaOperar(){
+  const hoy = isoDate(new Date()), vistos = new Set(), out = [];
+  for (const it of programadasTodas(hoy)){ const p = it.p; if (vistos.has(p.id)) continue; vistos.add(p.id);
+    const resp = (p.quickdash || []).some(q => q.fecha >= isoDate(new Date(Date.now() - 60 * 864e5)) && q.momento !== 'control');
+    if (!resp) out.push(it); }
+  return out;
+}
+async function qdGrupoModal(){
+  const k = QD.k || await qdClaves(true);
+  if (!k) return openModal('QuickDASH', `<div class="alert warn">${Sync.eq ? 'No se pudo preparar el buzón de QuickDASH. Revisá la conexión.' : 'Para que las respuestas lleguen solas a la app hay que tener activada la sincronización (☰ → Sincronizar).'}</div><div class="actions"><button class="btn" data-act="close">Cerrar</button></div>`);
+  const msg = qdMensajeGeneral(qdLinkGeneral()), lista = qdListaOperar(), sinDni = lista.filter(({ p }) => qdDni(p.dni).length < 6);
+  openModal('🧮 QuickDASH para todos', `<p>Un mismo mensaje <b>sin nombre</b> para reenviar a cada paciente de la lista de cirugías. Cada uno se identifica con su DNI y el resultado llega solo a su ficha.</p>
+    <textarea class="i" id="qdMsg" rows="10" readonly>${esc(msg)}</textarea>
+    ${lista.length ? `<div class="sub" style="margin-top:8px"><b>Programados que todavía no lo respondieron (${lista.length}):</b> ${lista.map(({ p, x }) => esc(fullName(p)) + ' <span class="sub">(' + fmtDate(x.fecha) + ')</span>').join(' · ')}</div>` : '<div class="sub" style="margin-top:8px">Todos los programados ya respondieron.</div>'}
+    ${sinDni.length ? `<div class="alert warn" style="margin-top:8px">Sin DNI cargado: ${sinDni.map(({ p }) => esc(fullName(p))).join(', ')}. Su respuesta va a quedar en "Sin paciente asignado" hasta que la asignes.</div>` : ''}
+    <div class="actions"><button class="btn" data-act="close">Cerrar</button><button class="btn pri" id="qdCopy">📋 Copiar mensaje</button></div>`);
+  $('#qdCopy').onclick = async () => { const t = $('#qdMsg'); try { await navigator.clipboard.writeText(t.value); } catch(_){ t.select(); document.execCommand('copy'); }
+    for (const { p, x } of lista){ if (qdPendiente(p)) continue; p.qdPedidos = p.qdPedidos || []; p.qdPedidos.push({ id: 'g' + uid().slice(0, 8), enviado: Date.now(), xid: x.id, grupal: true }); await savePatient(p); }
+    closeModal(); toast('Mensaje copiado: pegalo y mandáselo a tu secretaria', true); if (App.view === 'quirofano') renderQuirofano(); else if (App.view === 'qd') renderQD(); };
+}
 async function renderQD(){
   const m = $('#main');
   const recibidos = []; for (const p of App.patients) for (const q of (p.quickdash || [])) recibidos.push({ p, q });
@@ -3221,7 +3247,7 @@ async function renderQD(){
   <section class="card"><h2>🧮 QuickDASH de pacientes</h2>
     <div class="sub">Cuando el paciente completa el cuestionario desde el enlace, el resultado llega acá solo, cifrado, y se carga en su ficha (se reconoce por el enlace que le mandaste o por su DNI).</div>
     ${sinSync ? '<div class="alert warn" style="margin-top:10px">Para recibir los cuestionarios automáticamente hay que tener activada la sincronización (☰ → Sincronizar). Mientras tanto, los pacientes te los devuelven por WhatsApp.</div>' : `<div id="qdEstado" class="sub" style="margin-top:8px">Buscando respuestas nuevas…</div>`}
-    <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${sinSync ? '' : '<button class="btn" data-act="qd-actualizar">🔄 Buscar respuestas</button><button class="btn" data-act="qd-link">🔗 Copiar enlace general</button>'}</div>
+    <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${sinSync ? '' : '<button class="btn" data-act="qd-actualizar">🔄 Buscar respuestas</button><button class="btn" data-act="qd-grupo">🧮 Mensaje para todos los de la lista de operar</button>'}</div>
   </section>
   <section class="card" id="qdSueltos" style="display:none"></section>
   <section class="card"><h3>📨 Enviados sin responder (${pend.length})</h3>${pend.length ? pend.slice(0, 40).map(({ p, x }) => `<div class="listrow"><a href="#" data-act="qd-pac" data-id="${p.id}"><b>${esc(fullName(p))}</b></a> <span class="sub">· enviado ${fmtDate(isoDate(new Date(x.enviado)))}</span></div>`).join('') : '<div class="sub">Ninguno.</div>'}</section>
@@ -3671,7 +3697,7 @@ async function renderQuirofano(){
   $('#main').innerHTML = `
   <div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="home">← Volver</button><span class="grow"></span><a class="btn sm" href="${gcal}" target="_blank" rel="noopener">📅 Abrir Google Calendar</a></div>
   ${qxTabs('prog')}
-  <div class="card"><h2>🏥 Quirófano · cirugías programadas (${prox.length})</h2>
+  <div class="card"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><h2 class="grow" style="margin:0">🏥 Quirófano · cirugías programadas (${prox.length})</h2>${prox.length ? '<button class="btn sm" data-act="qd-grupo" title="Un mensaje sin nombre con el enlace del QuickDASH para reenviar a todos los pacientes para operar">🧮 QuickDASH para todos</button>' : ''}</div>
     ${dias.length ? dias.map(d => { const l = prox.filter(({ x }) => x.fecha === d), lugar = [...new Set(l.map(({ x }) => x.institucion).filter(Boolean))].join(' / ');
       const ar = l.filter(({ x }) => x.arancel && x.arancel.cobra), cob = ar.filter(({ x }) => x.arancel.pagado).reduce((a, { x }) => a + (+x.arancel.monto || 0), 0), deb = ar.filter(({ x }) => !x.arancel.pagado).reduce((a, { x }) => a + (+x.arancel.monto || 0), 0);
       return `<div class="qxdia"><div class="row" style="align-items:center;margin-bottom:6px"><div class="grow"><b style="font-size:17px">${diaSemana(d)} ${fmtDate(d)}</b>${d === hoy ? ' <span class="pill ok">HOY</span>' : ''}<div class="sub">${l.length} cirugía${l.length === 1 ? '' : 's'}${lugar ? ' · ' + esc(lugar) : ''}${ar.length ? ` · Aranceles: <b style="color:var(--ok,#2e7d32)">${fmtPesos(cob)} cobrado</b>${deb ? ` · <b style="color:#c0392b">${fmtPesos(deb)} pendiente</b>` : ''}` : ''}</div></div>
@@ -4233,6 +4259,7 @@ ${falt.map(({ p }) => '• ' + fullName(p) + ': ' + faltanParte(p).join(', ')).j
     case 'nun': nunModal(); break;
     case 'estad': closeModal(); rqGo('stats'); break;
     case 'qdbuzon': closeModal(); go('qd'); break;
+    case 'qd-grupo': e.preventDefault(); qdGrupoModal(); break;
     case 'qd-actualizar': e.preventDefault(); renderQD(); break;
     case 'qd-pac': e.preventDefault(); go('patient', el.dataset.id); break;
     case 'qd-link': { e.preventDefault(); const l = qdLinkGeneral(); if (!l) { toast('El buzón todavía no está listo'); break; }
