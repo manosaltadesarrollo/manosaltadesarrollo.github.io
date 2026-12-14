@@ -88,8 +88,18 @@ textarea.i{resize:vertical;min-height:90px}
 details summary{cursor:pointer;font-weight:600}
 a{color:var(--pri)}
 #print{display:none}
-.qxtabs a.qxlink{flex:1;text-align:center;color:inherit;text-decoration:none}
-.menu a.menulink{display:block;text-decoration:none;color:var(--ink);padding:12px 16px}
+.rqhead{margin:-4px 0 12px}.rqsub{margin-top:6px}
+.rqkpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}@media(min-width:640px){.rqkpis{grid-template-columns:repeat(4,1fr)}}
+.rqkpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}.rqkpi b{display:block;font-size:24px;font-weight:800;color:var(--pri)}.rqkpi span{font-size:12.5px;color:var(--muted)}.rqkpi small{display:block;font-size:11px;color:var(--muted)}
+.rqcase{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:14px;margin-bottom:8px;cursor:pointer;background:var(--card)}.rqcase:hover{border-color:var(--pri)}
+.rqtag{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:8px;background:var(--pri2);color:var(--pri)}.rqtag.o{background:#fff1e3;color:#c4600a}.rqtag.g{background:#e3f4e6;color:#1e7a34}.rqtag.r{background:#fdecea;color:#b3261e}
+.rqbars .b{display:grid;grid-template-columns:minmax(90px,38%) 1fr 34px;gap:8px;align-items:center;margin:6px 0;font-size:13.5px}.rqbars .l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}.rqbars .trk{height:14px;background:var(--pri2);border-radius:4px}.rqbars .fill{height:100%;border-radius:4px;background:var(--pri)}.rqbars .v{font-weight:700;text-align:right}
+.rqcols{display:flex;align-items:flex-end;gap:4px;height:130px;padding-top:10px}.rqcols .c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}.rqcols .bar{width:100%;max-width:26px;background:var(--pri);border-radius:4px 4px 0 0;min-height:2px}.rqcols small{font-size:10px;color:var(--muted);margin-top:4px}.rqcols em{font-style:normal;font-size:10.5px;font-weight:700}
+.rqt{width:100%;border-collapse:collapse;font-size:13.5px}.rqt th,.rqt td{padding:7px 6px;text-align:left;border-bottom:1px solid var(--line)}.rqt th{font-size:11px;text-transform:uppercase;color:var(--muted)}.rqt small{color:var(--muted)}.tw{overflow-x:auto}
+.rqdl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;margin:0}.rqdl dt{color:var(--muted);font-weight:600}.rqdl dd{margin:0;font-weight:600}
+.rqctl{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--bg)}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}@media(max-width:520px){.grid3{grid-template-columns:1fr 1fr}}
+.rqqd{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;font-size:14px;margin:6px 0}.rqqd .opts{display:flex;gap:4px}.rqqd .opts button{width:32px;height:32px;border-radius:9px;border:1.5px solid var(--line);background:var(--card);font-weight:700;cursor:pointer}.rqqd .opts button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.rqmethods{background:var(--pri2);border-radius:12px;padding:14px;line-height:1.55}.rqsteps span{flex:1;text-align:center}
 .qxtabs{margin-bottom:12px}.qxtabs span{flex:1;text-align:center}
 .ipscap{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px}.ipscap summary{cursor:pointer}.ipscap[open]{border-color:var(--pri)}
 .arbox{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
@@ -881,7 +891,7 @@ async function startApp(){
     <button data-act="sync">🌐 Sincronización entre dispositivos</button>
     <button data-act="equipo">👥 Equipo y firma</button>
     <button data-act="nun">🔎 Códigos NUN</button>
-    <a href="${REGISTRO_CIR_URL}" target="_blank" rel="noopener" class="menulink">📋 Registro de cirugías ↗</a>
+    <button data-act="registro">📋 Registro quirúrgico</button>
     <button data-act="estad">📈 Estadística de cirugías</button>
     <button data-act="uso">📊 Espacio usado</button>
     <button data-act="export">💾 Descargar respaldo cifrado</button>
@@ -3086,36 +3096,394 @@ function qxItemHTML({ p, x }, pasado, cal){
     ${x.registrada ? `<div class="row" style="gap:6px;justify-content:flex-end"><span class="arpill ok" style="cursor:default">✅ En el registro</span></div>` : !pasado && x.fecha <= isoDate(new Date()) ? `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn sm pri" data-act="qx-reg" data-pid="${p.id}" data-xid="${x.id}" title="Pasar al registro de cirugías (podés revisar y completar)">✅ Registrar</button>${x.fecha < isoDate(new Date()) ? `<button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="No se operó">✕</button>` : ''}</div>` : ''}
     ${pasado || x.registrada || x.fecha < isoDate(new Date()) ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm" href="${esc(urlGoogleCal(p, x, cal))}" target="_blank" rel="noopener" title="Agregar / abrir en Google Calendar">📅</a><button class="btn sm" data-act="qx-repro" data-pid="${p.id}" data-xid="${x.id}">✏️ Reprogramar</button><button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="Suspender">✕</button></div>`}</li>`;
 }
-const REGISTRO_CIR_URL = 'https://claude.ai/artifact/XPpcb5RMWQKLbrbpnXSN1a';   // app de registro de cirugías (aparte)
-const qxTabs = act => `<div class="steps tabs qxtabs">${[['prog', '🏥 Programadas', 'quirofano'], ['reg', '📋 Registro de cirugías', 'registro'], ['est', '📈 Estadística', 'estad']].map(([k, t, a]) => k === 'reg' ? `<a href="${REGISTRO_CIR_URL}" target="_blank" rel="noopener" class="qxlink">${t} ↗</a>` : `<span ${k === act ? 'class="on"' : `data-act="${a}" role="button"`}>${t}</span>`).join('')}</div>`;
-// Registro de cirugías: todas las operadas, de todos los pacientes de la app
+const qxTabs = act => `<div class="steps tabs qxtabs">${[['prog', '🏥 Programadas', 'quirofano'], ['reg', '📋 Registro quirúrgico', 'registro'], ['est', '📈 Estadística', 'estad']].map(([k, t, a]) => `<span ${k === act ? 'class="on"' : `data-act="${a}" role="button"`}>${t}</span>`).join('')}</div>`;
+/* ===================== Registro Quirúrgico (formato "Registro Quirúrgico M.A.No") =====================
+   Cada cirugía vive en p.cirugias del paciente de la historia clínica; acá se completa con los datos
+   para seguimiento y trabajos científicos (diagnóstico por región, tratamientos, radiología, escalas, controles). */
+const RQ_REGIONES = ["Muñeca","Carpo","Metacarpianos","Falanges","Pulgar","Tendones flexores","Tendones extensores","Nervio periférico","Partes blandas / tumores","Antebrazo","Codo","Otro"];
+const RQ_DX = {
+ "Muñeca":["Fractura de radio distal","Fractura de cúbito distal","Lesión de CFCT (TFCC)","Inestabilidad DRUC","Artrosis de muñeca","Enfermedad de Kienböck","Ganglión dorsal","Ganglión volar"],
+ "Carpo":["Fractura de escafoides","Pseudoartrosis de escafoides","Lesión escafolunar","Lesión lunopiramidal","Luxación perilunar","Fractura de otro hueso del carpo","SLAC / SNAC"],
+ "Metacarpianos":["Fractura de metacarpiano","Fractura de cuello del 5º MTC (boxeador)","Fractura-luxación CMC"],
+ "Falanges":["Fractura de falange proximal","Fractura de falange media","Fractura de falange distal","Fractura-luxación IFP","Dedo en martillo óseo","Amputación digital"],
+ "Pulgar":["Rizartrosis (TMC)","Fractura de Bennett","Fractura de Rolando","Lesión LCC (pulgar del esquiador)","Pulgar en resorte"],
+ "Tendones flexores":["Lesión de tendón flexor","Dedo en gatillo","Tenosinovitis flexora"],
+ "Tendones extensores":["Lesión de tendón extensor","Dedo en martillo tendinoso","Tenosinovitis de De Quervain","Rotura de EPL"],
+ "Nervio periférico":["Síndrome del túnel carpiano","Síndrome del túnel cubital","Lesión de nervio digital","Lesión de nervio mediano/cubital","Síndrome de Guyon"],
+ "Partes blandas / tumores":["Enfermedad de Dupuytren","Tumor de células gigantes de vaina","Quiste mucoso","Lipoma","Encondroma","Infección / absceso"],
+ "Antebrazo":["Fractura diafisaria de radio/cúbito","Pseudoartrosis de antebrazo","Sinostosis"],
+ "Codo":["Epicondilitis","Fractura de cabeza de radio","Fractura de olécranon","Inestabilidad de codo"],
+ "Otro":[]
+};
+const RQ_PROC = {
+ "Muñeca":["RAFI con placa volar","RAFI con placa dorsal","Fijación con agujas de Kirschner","Fijador externo","Artroscopía de muñeca","Reparación de CFCT","Osteotomía de acortamiento cubital","Artrodesis parcial","Artrodesis total","Exéresis de ganglión"],
+ "Carpo":["Tornillo canulado percutáneo","Tornillo canulado abierto","Injerto óseo (no vascularizado)","Injerto óseo vascularizado","Reparación/reconstrucción escafolunar","Carpectomía proximal","Artrodesis de 4 esquinas"],
+ "Metacarpianos":["Agujas de Kirschner","Placa y tornillos","Tornillos","Enclavado intramedular","Tornillo intramedular"],
+ "Falanges":["Agujas de Kirschner","Placa y tornillos","Tornillos","Fijador externo dinámico","Reducción cerrada + férula","Remodelación / amputación","Reimplante"],
+ "Pulgar":["Trapeciectomía","Trapeciectomía + LRTI","Suspensionplastia","Prótesis TMC","Artrodesis TMC","RAFI","Reparación LCC","Liberación de polea A1"],
+ "Tendones flexores":["Tenorrafia flexora","Injerto tendinoso","Liberación de polea A1 abierta","Liberación de polea A1 percutánea","Tenosinovectomía"],
+ "Tendones extensores":["Tenorrafia extensora","Transferencia tendinosa","Liberación 1ª corredera","Férula / ortesis"],
+ "Nervio periférico":["Liberación túnel carpiano abierta","Liberación túnel carpiano mini-abierta","Liberación túnel carpiano endoscópica","Neurólisis cubital in situ","Transposición cubital","Neurorrafia","Injerto nervioso","Transferencia nerviosa"],
+ "Partes blandas / tumores":["Fasciectomía","Fasciotomía percutánea con aguja","Exéresis tumoral","Curetaje + injerto","Toilette / drenaje"],
+ "Antebrazo":["RAFI con placas","Enclavado","Injerto óseo"],
+ "Codo":["Liberación epicondílea","RAFI","Prótesis de cabeza de radio","Banda de tensión","Reconstrucción ligamentaria"],
+ "Otro":[]
+};
+const RQ_ANEST = ["WALANT","Local","Bloqueo axilar/plexo","Regional endovenosa","General","Sedación + local"];
+const RQ_MECAN = ["Caída","Accidente laboral (ART)","Deportivo","Tránsito","Doméstico","Agresión","No traumático / degenerativo","Otro"];
+const RQ_COMPL = ["Infección superficial","Infección profunda","SDRC","Rigidez","Pérdida de reducción","Falla / migración de material","Retiro de material","Lesión nerviosa","Dehiscencia","Adherencias","Rerruptura","Pseudoartrosis","Recidiva","Dolor cicatrizal","Reoperación"];
+const RQ_QD = ["Abrir un frasco nuevo o apretado","Hacer tareas domésticas pesadas","Cargar una bolsa de compras o maletín","Lavarse la espalda","Cortar comida con cuchillo","Actividades recreativas con fuerza/impacto en brazo","Interferencia con actividades sociales","Limitación en trabajo/actividades diarias","Dolor en brazo, hombro o mano","Hormigueo en brazo, hombro o mano","Dificultad para dormir por el dolor"];
+const RQ_RX = [["incl","Inclinación radial","°"],["alt","Altura radial","mm"],["tilt","Tilt volar","°"],["var","Varianza cubital","mm"],["esc","Escalón articular","mm"]];
+const RQ_STEPS = ["Paciente","Diagnóstico","Cirugía","Radiología","Evolución"];
+const RQ_LADO = { der: 'Derecha', izq: 'Izquierda', bil: 'Bilateral' };
+
+// ---- utilidades ----
+const rqNum = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
+const rqWeeks = (a, b) => Math.round((new Date(b) - new Date(a)) / (7 * 864e5));
+const rqMean = a => { a = a.filter(x => x != null); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; };
+const rqSd = a => { a = a.filter(x => x != null); if (a.length < 2) return null; const m = rqMean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
+const rqMedian = a => { a = a.filter(x => x != null).sort((x, y) => x - y); if (!a.length) return null; const h = Math.floor(a.length / 2); return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; };
+const rqF1 = v => v == null ? '—' : (Math.round(v * 10) / 10).toLocaleString('es-AR');
+const rqMsd = a => { const m = rqMean(a), s = rqSd(a); return m == null ? '—' : rqF1(m) + (s != null ? ' ± ' + rqF1(s) : ''); };
+const rqPct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+const rqGet = (o, p) => p.split('.').reduce((a, k) => a == null ? a : a[k], o) ?? '';
+const rqSet = (o, p, v) => { const k = p.split('.'); let a = o; k.slice(0, -1).forEach(x => { if (a[x] == null) a[x] = {}; a = a[x]; }); a[k[k.length - 1]] = v; };
+const rqDx = c => c.dxCat && c.dxCat !== 'Otro' ? c.dxCat : (c.dx || '');
+const rqProcs = c => Array.isArray(c.procs) && c.procs.length ? c.procs : [];
+const rqProcTxt = c => rqProcs(c).join(' + ') || (c.practicas || []).map(i => i.c).join(' + ');
+const rqLastCtl = c => { const cs = (c.controles || []).filter(x => x.fecha).sort((a, b) => a.fecha < b.fecha ? -1 : 1); return cs[cs.length - 1]; };
+const rqCompl = c => (c.compl || []).length > 0;
+const rqEstado = c => c.estado || 'seguimiento';
+function rqEdad(p, f){ if (p.nacimiento){ const [y, m, d] = p.nacimiento.split('-').map(Number), [Y, M, D] = (f || isoDate(new Date())).split('-').map(Number); return Y - y - ((M < m || (M === m && D < d)) ? 1 : 0); }
+  if (p.edadAprox && p.edadAprox.edad != null) return p.edadAprox.edad; return null; }
+function rqCases(){ const out = []; for (const p of App.patients) for (const c of (p.cirugias || [])) out.push({ p, c }); return out; }
+function rqCount(arr, fn){ const m = {}; arr.forEach(x => { const k = fn(x); if (k) (Array.isArray(k) ? k : [k]).forEach(kk => m[kk] = (m[kk] || 0) + 1); }); return Object.entries(m).sort((a, b) => b[1] - a[1]); }
+function rqBars(entries){ if (!entries.length) return '<div class="sub">Sin datos.</div>'; const mx = Math.max(...entries.map(e => e[1]));
+  return `<div class="rqbars">${entries.map(([k, v]) => `<div class="b"><div class="l" title="${esc(k)}">${esc(k)}</div><div class="trk"><div class="fill" style="width:${Math.max(3, v / mx * 100)}%"></div></div><div class="v">${v}</div></div>`).join('')}</div>`; }
+function rqRegionDe(texto){ const n = norm(texto || '');
+  const R = [['Pulgar', /rizartrosis|trapecio|bennett|rolando|esquiador|pulgar/], ['Nervio periférico', /tunel|carpiano|cubital|guyon|nervio|neuro/], ['Tendones flexores', /gatillo|resorte|flexor|polea/],
+    ['Tendones extensores', /quervain|extensor|martillo tendin|epl/], ['Partes blandas / tumores', /dupuytren|ganglion|quiste|tumor|lipoma|encondroma|absceso|infeccion/],
+    ['Carpo', /escafoides|semilunar|escafolunar|perilunar|carpo|slac|snac/], ['Muñeca', /radio distal|muneca|tfcc|cfct|kienb|druc/], ['Metacarpianos', /metacarp|mtc|boxeador/],
+    ['Falanges', /falange|ifp|amputacion|dedo/], ['Antebrazo', /antebrazo|diafis|ambos huesos/], ['Codo', /codo|epicond|olecranon|cabeza de radio/]];
+  return (R.find(([, re]) => re.test(n)) || [])[0] || ''; }
+
+// ---- estado de la vista ----
+const RQ = { tab: 'inicio', q: '', filtro: 'todos', fs: { dx: '', proc: '', anio: '', cir: '' }, step: 0, ed: null, pid: null, cid: null, showAll: false };
+function rqGo(tab, extra){ Object.assign(RQ, { tab }, extra || {}); if (App.view !== 'registro') go('registro'); else renderRegistro(); window.scrollTo(0, 0); }
+
 async function renderRegistro(){
-  const f = App.regFiltro || (App.regFiltro = { per: 'anio', q: '' }), hoy = new Date(), y = hoy.getFullYear(), m = hoy.getMonth();
-  const ini = { mes: isoDate(new Date(y, m, 1)), anio: `${y}-01-01`, todo: '0000' }[f.per] || '0000';
-  const todas = []; for (const p of App.patients) for (const c of (p.cirugias || [])) todas.push({ p, c });
-  const qn = norm(f.q || '').trim();
-  const lista = todas.filter(({ p, c }) => c.fecha >= ini && (!qn || norm([fullName(p), p.dni, p.obraSocial, c.dx, c.ortopedia, c.cirujano, c.lugar, (c.practicas || []).map(i => i.c + ' ' + (i.d || '')).join(' ')].join(' ')).includes(qn)))
-    .sort((a, b) => (b.c.fecha || '').localeCompare(a.c.fecha || '') || (b.c.creado || 0) - (a.c.creado || 0));
-  const meses = [...new Set(lista.map(({ c }) => (c.fecha || '').slice(0, 7)))];
-  const nomMes = ym => { const [yy, mm] = ym.split('-').map(Number); return MESES[mm - 1].replace(/^./, x => x.toUpperCase()) + ' ' + yy; };
-  const ar = lista.filter(({ c }) => c.arancel && c.arancel.cobra), cob = ar.filter(({ c }) => c.arancel.pagado).reduce((a, { c }) => a + (+c.arancel.monto || 0), 0), deb = ar.filter(({ c }) => !c.arancel.pagado).reduce((a, { c }) => a + (+c.arancel.monto || 0), 0);
+  const tabs = [['inicio', '🏠 Inicio'], ['casos', '📋 Casos'], ['stats', '📈 Estadística'], ['datos', '⬇️ Exportar']];
+  const cur = ['detalle', 'form'].includes(RQ.tab) ? 'casos' : RQ.tab;
+  const body = RQ.tab === 'casos' ? rqVCasos() : RQ.tab === 'stats' ? rqVStats() : RQ.tab === 'datos' ? rqVDatos() : RQ.tab === 'detalle' ? rqVDetalle() : RQ.tab === 'form' ? rqVForm() : rqVInicio();
   $('#main').innerHTML = `
-  <div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="home">← Volver</button></div>
+  <div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="home">← Volver</button><span class="grow"></span><button class="btn sm pri" data-rq="nuevo">＋ Nueva cirugía</button></div>
   ${qxTabs('reg')}
-  <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
-    <div class="chips" id="regPer">${[['mes', 'Este mes'], ['anio', 'Este año'], ['todo', 'Todo']].map(([k, t]) => `<button type="button" class="chip ${k === f.per ? 'on' : ''}" data-p="${k}">${t}</button>`).join('')}</div>
-    <input class="i grow" type="search" id="regQ" value="${esc(f.q || '')}" placeholder="Buscar: paciente, diagnóstico, código, ortopedia, cirujano…" style="min-width:220px"></div>
-    <div class="stat-big" style="margin-top:10px"><b>${lista.length}</b> cirugía${lista.length === 1 ? '' : 's'}${ar.length ? ` <span class="sub" style="font-size:15px">· Aranceles: <b style="color:#1e7a34">${fmtPesos(cob)} cobrado</b>${deb ? ` · <b style="color:#b3261e">${fmtPesos(deb)} pendiente</b>` : ''}</span>` : ''}</div></div>
-  ${lista.length ? meses.map(ym => { const l = lista.filter(({ c }) => (c.fecha || '').startsWith(ym));
-    return `<div class="card"><h2>${nomMes(ym)} · ${l.length}</h2><ul class="list">${l.map(({ p, c }) => `<li data-act="reg-ver" data-pid="${p.id}" data-cid="${c.id}"><div class="grow">
-      <div class="name">${fmtDate(c.fecha)} · ${esc(fullName(p))}${p.obraSocial ? ` <span class="pill">${esc(p.obraSocial)}</span>` : ''}</div>
-      <div style="font-weight:600;color:var(--pri)">🩺 ${esc(dxConLado(c) || 'Sin diagnóstico')}</div>
-      <div class="sub">${(c.practicas || []).map(i => esc(i.c)).join(' + ') || 'sin código'}${c.cirujano ? ' · ' + esc(c.cirujano) : ''}${c.ayudante ? ' / ' + esc(c.ayudante) : ''}${c.anestesia ? ' · ' + esc(c.anestesia) : ''}${c.lugar ? ' · ' + esc(c.lugar) : ''}${c.implantes ? ' · Material: ' + esc(c.implantes) : ''}${c.ortopedia ? ' · 🦴 ' + esc(c.ortopedia) : ''}</div>
-      ${c.arancel && c.arancel.cobra ? `<div style="margin-top:4px"><span class="arpill ${c.arancel.pagado ? 'ok' : 'debe'}">Arancel ${c.arancel.monto ? fmtPesos(c.arancel.monto) : ''} · ${c.arancel.pagado ? '✅ Pagó' : '⏳ No pagó'}</span></div>` : ''}</div><span class="sub">›</span></li>`).join('')}</ul></div>`; }).join('')
-    : `<div class="card"><div class="empty"><img src="${LOGOS.isotipoGris}" alt="">No hay cirugías registradas${f.q ? ' con esa búsqueda' : ' en este período'}. Se registran desde Quirófano (✅ Registrar) o desde la ficha del paciente.</div></div>`}`;
-  $('#regPer').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; f.per = b.dataset.p; renderRegistro(); };
-  let tq; $('#regQ').oninput = e => { clearTimeout(tq); tq = setTimeout(() => { f.q = e.target.value; const pos = e.target.selectionStart; renderRegistro().then(() => { const i = $('#regQ'); if (i){ i.focus(); try { i.setSelectionRange(pos, pos); } catch(_){} } }); }, 250); };
+  <div class="rqhead"><div class="sub">Registro Quirúrgico M.A.No · seguimiento y estadística para trabajos científicos</div>
+    <div class="chips rqsub">${tabs.map(([k, t]) => `<button type="button" class="chip ${k === cur ? 'on' : ''}" data-rqtab="${k}">${t}</button>`).join('')}</div></div>
+  <div id="rqBody">${body}</div>`;
+  rqBind();
 }
+function rqRow({ p, c }){
+  const e = rqEstado(c), lc = rqLastCtl(c);
+  return `<div class="rqcase" data-rqopen="${p.id}|${c.id}"><div class="avatar">${esc(initials(p))}</div>
+   <div class="grow" style="min-width:0"><div class="name">${esc(docCap(rqDx(c)) || 'Sin diagnóstico')}</div>
+   <div class="sub">${esc(fullName(p))} · ${esc(rqProcTxt(c) || '—')}${c.lado ? ' · ' + esc(RQ_LADO[c.lado] || c.lado) : ''}</div>
+   <div class="row" style="gap:4px;margin-top:4px">${e === 'alta' ? '<span class="rqtag g">Alta</span>' : e === 'perdido' ? '<span class="rqtag r">Perdido</span>' : '<span class="rqtag o">Seguimiento</span>'}${rqCompl(c) ? '<span class="rqtag r">Compl.</span>' : ''}${lc ? `<span class="pill">${(c.controles || []).length} ctrl</span>` : ''}</div></div>
+   <div class="sub" style="text-align:right;white-space:nowrap">${fmtDate(c.fecha)}</div></div>`;
+}
+function rqVInicio(){
+  const L = rqCases(), y = String(new Date().getFullYear()), anio = L.filter(({ c }) => (c.fecha || '').startsWith(y)).length;
+  const seg = L.filter(({ c }) => rqEstado(c) === 'seguimiento').length, comp = L.filter(({ c }) => rqCompl(c)).length;
+  const pend = L.filter(({ c }) => rqEstado(c) === 'seguimiento' && c.fecha && rqWeeks(c.fecha, new Date()) >= 6 && !(c.controles || []).length);
+  const recent = [...L].sort((a, b) => (b.c.fecha || '').localeCompare(a.c.fecha || '')).slice(0, 5);
+  const sinReg = programadasTodas().filter(({ x }) => x.fecha <= isoDate(new Date()) && !x.registrada);
+  return `<div class="rqkpis"><div class="rqkpi"><b>${L.length}</b><span>Cirugías totales</span></div><div class="rqkpi"><b>${anio}</b><span>En ${y}</span></div>
+    <div class="rqkpi"><b>${seg}</b><span>En seguimiento</span></div><div class="rqkpi"><b>${rqPct(comp, L.length)}</b><span>Complicaciones</span><small>${comp} de ${L.length}</small></div></div>
+  ${sinReg.length ? `<div class="card" style="border-left:5px solid var(--pri)"><div class="row" style="align-items:center"><div class="grow"><b>🏥 ${sinReg.length} operado${sinReg.length === 1 ? '' : 's'} del quirófano sin registrar</b><div class="sub">${sinReg.slice(0, 4).map(({ p }) => esc(fullName(p))).join(' · ')}</div></div><button class="btn sm pri" data-act="quirofano">Ir al quirófano</button></div></div>` : ''}
+  ${pend.length ? `<div class="card" style="border-left:5px solid #e0a100"><h2>⏰ Controles pendientes</h2><div class="sub" style="margin:-6px 0 8px">Más de 6 semanas sin control cargado</div>${pend.slice(0, 6).map(rqRow).join('')}</div>` : ''}
+  <div class="card"><h2>Últimas cirugías</h2>${recent.length ? recent.map(rqRow).join('') + (L.length > 5 ? '<button class="btn sm" data-rqtab="casos" style="width:100%;margin-top:4px">Ver todas</button>' : '') : rqEmpty()}</div>
+  <div class="card"><h2>Más frecuentes</h2>${L.length ? rqBars(rqCount(L, ({ c }) => docCap(rqDx(c))).slice(0, 6)) : '<div class="sub">Aparecerán cuando registres cirugías.</div>'}</div>`;
+}
+const rqEmpty = () => `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">Todavía no hay cirugías registradas. Se registran desde 🏥 Quirófano (✅ Registrar) o con ＋ Nueva cirugía.</div>`;
+function rqVCasos(){
+  const q = norm(RQ.q || '').trim();
+  const L = rqCases().filter(({ p, c }) => {
+    if (RQ.filtro === 'compl' ? !rqCompl(c) : RQ.filtro !== 'todos' && rqEstado(c) !== RQ.filtro) return false;
+    return !q || norm([fullName(p), p.dni, p.obraSocial, rqDx(c), c.dx, rqProcTxt(c), c.region, c.cirujano, c.clasif, c.implantes, c.ortopedia].join(' ')).includes(q);
+  }).sort((a, b) => (b.c.fecha || '').localeCompare(a.c.fecha || ''));
+  const fb = (k, t) => `<button type="button" class="chip ${RQ.filtro === k ? 'on' : ''}" data-rqf="${k}">${t}</button>`;
+  return `<input class="i" type="search" id="rqQ" value="${esc(RQ.q)}" placeholder="Buscar paciente, DNI, diagnóstico, cirugía, ortopedia…">
+    <div class="chips" style="margin:10px 0">${fb('todos', 'Todos')}${fb('seguimiento', 'Seguimiento')}${fb('alta', 'Alta')}${fb('perdido', 'Perdidos')}${fb('compl', 'Con complicaciones')}</div>
+    <div class="sub" style="margin-bottom:6px">${L.length} cirugía${L.length === 1 ? '' : 's'}</div>${L.length ? L.map(rqRow).join('') : rqEmpty()}`;
+}
+function rqVDetalle(){
+  const p = byId(RQ.pid), c = p && (p.cirugias || []).find(x => x.id === RQ.cid); if (!c) return '<div class="empty">Cirugía no encontrada</div>';
+  const rx = c.rx || {}, pr = c.preop || {}, ed = rqEdad(p, c.fecha);
+  const hasRx = RQ_RX.some(([k]) => ['pre', 'post', 'final'].some(t => rx[t] && rx[t][k] !== '' && rx[t][k] != null));
+  const ctls = [...(c.controles || [])].sort((a, b) => a.fecha < b.fecha ? -1 : 1), ult = ctls[ctls.length - 1];
+  const dl = (t, v) => v ? `<dt>${t}</dt><dd>${v}</dd>` : '';
+  return `<div class="card"><div class="row" style="align-items:center;margin-bottom:10px"><div class="avatar" style="width:52px;height:52px;font-size:18px">${esc(initials(p))}</div>
+     <div class="grow"><div class="name" style="font-size:18px">${esc(fullName(p))}</div><div class="sub">${p.dni ? 'DNI ' + esc(fmtDNI(p.dni)) + ' · ' : ''}${ed != null ? ed + ' años · ' : ''}${esc(({ F: 'Femenino', M: 'Masculino' })[p.sexo] || '')}${p.obraSocial ? ' · ' + esc(p.obraSocial) : ''}</div></div>
+     <button class="btn sm" data-act="qx-ficha" data-pid="${p.id}">Ver ficha</button></div>
+   <dl class="rqdl">
+    ${dl('Fecha', fmtDate(c.fecha) + (c.lugar ? ' · ' + esc(c.lugar) : ''))}${dl('Cirujano', esc(c.cirujano || '—') + (c.ayudante ? ' / ' + esc(c.ayudante) : ''))}
+    ${dl('Diagnóstico', esc(docCap(rqDx(c)) || '—') + (c.clasif ? ` <span class="pill">${esc(c.clasif)}</span>` : '') + (c.dxCat && c.dx && norm(c.dx) !== norm(c.dxCat) ? `<div class="sub">${esc(docCap(c.dx))}</div>` : ''))}
+    ${dl('Región / lado', esc(c.region || '—') + ' · ' + esc(RQ_LADO[c.lado] || '—') + (p.dominante && c.lado ? (p.dominante === RQ_LADO[c.lado] ? ' (dominante)' : ' (no dominante)') : ''))}
+    ${dl('Mecanismo', esc(c.mecanismo || '') + (c.cronologia ? ' · ' + esc(c.cronologia) : '') + (c.diasLesion ? ` · ${esc(c.diasLesion)} días de evolución` : ''))}
+    ${dl('Tratamiento', esc(rqProcs(c).join(' + ') || '—'))}${dl('Códigos', (c.practicas || []).map(i => esc(i.c)).join(' + '))}
+    ${dl('Implante', esc(c.implantes || '') + (c.ortopedia ? ' · 🦴 ' + esc(c.ortopedia) : ''))}
+    ${dl('Anestesia', esc(c.anestesia || '—') + (c.torniquete ? ` · torniquete ${esc(c.torniquete)} min` : '') + (c.duracion ? ` · ${esc(c.duracion)} min` : ''))}
+    ${dl('Comorbilidad', [p.tabaco ? 'Tabaquista' : '', p.diabetes ? 'Diabetes' : ''].filter(Boolean).join(', ') || '—')}
+    ${dl('Estado', esc(rqEstado(c)))}${c.arancel && c.arancel.cobra ? dl('Arancel', `${c.arancel.monto ? fmtPesos(c.arancel.monto) : ''} · ${c.arancel.pagado ? '✅ Pagó' : '⏳ No pagó'}`) : ''}
+   </dl>${c.protocolo ? `<h4>Notas quirúrgicas</h4><div style="white-space:pre-wrap">${esc(c.protocolo)}</div>` : ''}</div>
+  ${hasRx || rx.consol ? `<div class="card"><h2>Radiología</h2>${hasRx ? `<div class="tw"><table class="rqt"><tr><th>Parámetro</th><th>Pre</th><th>Post</th><th>Final</th></tr>${RQ_RX.map(([k, l, u]) => `<tr><td>${l} <small>${u}</small></td><td>${rx.pre?.[k] ?? '—'}</td><td>${rx.post?.[k] ?? '—'}</td><td>${rx.final?.[k] ?? '—'}</td></tr>`).join('')}</table></div>` : ''}
+     <div class="row" style="margin-top:8px">${rx.consol ? `<span class="rqtag ${rx.consol === 'Consolidada' ? 'g' : rx.consol === 'No aplica' ? '' : 'r'}">${esc(rx.consol)}</span>` : ''}${rx.semConsol ? `<span class="pill">${esc(rx.semConsol)} semanas</span>` : ''}</div>${rx.notas ? `<div class="sub">${esc(rx.notas)}</div>` : ''}</div>` : ''}
+  <div class="card"><h2>Evolución</h2><div class="tw"><table class="rqt"><tr><th>Momento</th><th>EVA</th><th>QuickDASH</th><th>PRWE</th><th>Fuerza</th></tr>
+    <tr><td><b>Preop</b></td><td>${pr.eva || '—'}</td><td>${pr.qdash || '—'}</td><td>${pr.prwe || '—'}</td><td>${pr.fuerza ? pr.fuerza + ' kg' : '—'}</td></tr>
+    ${ctls.map(k => `<tr><td>${fmtDate(k.fecha)}<br><small>${c.fecha ? rqWeeks(c.fecha, k.fecha) + ' sem' : ''}</small></td><td>${k.eva || '—'}</td><td>${k.qdash || '—'}</td><td>${k.prwe || '—'}</td><td>${k.fuerza ? k.fuerza + ' kg' : '—'}${k.fuerzaC ? ` <small>(${rqPct(+k.fuerza, +k.fuerzaC)})</small>` : ''}</td></tr>`).join('')}</table></div>
+    ${ult && (ult.flex || ult.ext || ult.pron || ult.sup) ? `<h4>Movilidad (último control)</h4><div class="row">${[['flex', 'Flex'], ['ext', 'Ext'], ['pron', 'Pron'], ['sup', 'Sup']].map(([k, t]) => ult[k] ? `<span class="pill">${t} ${esc(ult[k])}°</span>` : '').join('')}</div>` : ''}
+    <div class="row" style="margin-top:10px">${(c.compl || []).map(x => `<span class="rqtag r">${esc(x)}</span>`).join('') || '<span class="rqtag g">Sin complicaciones</span>'}${c.retorno ? `<span class="pill">Retorno laboral: ${esc(c.retorno)} sem</span>` : ''}${c.satisf ? `<span class="pill">Satisfacción ${esc(c.satisf)}/5</span>` : ''}</div>
+    <button class="btn" style="width:100%;margin-top:12px" data-rq="ctl">＋ Cargar control</button></div>
+  <div class="card"><div class="row" style="align-items:center"><div class="grow"><b>📎 Estudios del paciente</b><div class="sub">${(p.adjuntos || []).filter(a => !a.borrado && !a.doc).length} en la ficha (Rx, DICOM, fotos)</div></div><button class="btn sm" data-act="qx-ficha" data-pid="${p.id}">Abrir ficha</button></div></div>
+  <div class="row" style="justify-content:space-between"><button class="btn" data-rqtab="casos">← Casos</button><div class="row"><button class="btn danger sm" data-rq="del">Eliminar</button><button class="btn pri" data-rq="edit">Editar</button></div></div>`;
+}
+function rqInp(path, label, type = 'text', extra = ''){ return `<label class="f"><span>${label}</span><input class="i" type="${type}" data-rqp="${path}" value="${esc(rqGet(RQ.ed, path))}" ${extra}></label>`; }
+function rqChips(path, opts, multi, labels){ const v = rqGet(RQ.ed, path); return `<div class="chips">${opts.map((o, i) => `<button type="button" class="chip ${multi ? ((v || []).includes(o) ? 'on' : '') : v === o ? 'on' : ''}" data-rqchip="${path}" data-val="${esc(o)}" data-multi="${multi ? 1 : 0}">${esc(labels ? labels[i] : o)}</button>`).join('')}</div>`; }
+function rqVForm(){
+  const e = RQ.ed, p = byId(RQ.pid); if (!e || !p) return '<div class="empty">Sin datos</div>';
+  const pp = e._pac; let body = '';
+  if (RQ.step === 0) body = `<div class="card"><h2>Paciente</h2><div class="sub" style="margin:-6px 0 10px">Datos de la historia clínica de <b>${esc(fullName(p))}</b>${p.dni ? ' · DNI ' + esc(fmtDNI(p.dni)) : ''}${rqEdad(p, e.fecha) != null ? ' · ' + rqEdad(p, e.fecha) + ' años' : ''}${p.obraSocial ? ' · ' + esc(p.obraSocial) : ''}. Lo que cambies acá se guarda en su ficha.</div>
+    <div class="grid2"><div><span class="lbl f">Sexo</span>${rqChips('_pac.sexo', ['F', 'M'], false, ['Femenino', 'Masculino'])}</div>
+    <div><span class="lbl f">Mano dominante</span>${rqChips('_pac.dominante', ['Derecha', 'Izquierda', 'Ambidiestro'])}</div>
+    ${rqInp('_pac.ocupacion', 'Ocupación')}${rqInp('_pac.nacimiento', 'Fecha de nacimiento', 'date')}</div>
+    <span class="lbl f" style="margin-top:8px">Comorbilidades</span><div class="chips"><button type="button" class="chip ${pp.tabaco ? 'on' : ''}" data-rqtog="_pac.tabaco">Tabaquista</button><button type="button" class="chip ${pp.diabetes ? 'on' : ''}" data-rqtog="_pac.diabetes">Diabetes</button></div>
+    <p class="sub">La exportación anonimizada omite nombre y DNI.</p></div>`;
+  if (RQ.step === 1) body = `<div class="card"><h2>Diagnóstico</h2>
+    <label class="f"><span>Diagnóstico de la historia clínica</span><input class="i" data-rqp="dx" value="${esc(e.dx || '')}"></label>
+    <span class="lbl f">Región</span>${rqChips('region', RQ_REGIONES)}
+    ${e.region ? `<span class="lbl f" style="margin-top:10px">Diagnóstico (para la estadística)</span>${rqChips('dxCat', [...(RQ_DX[e.region] || []), 'Otro'])}` : '<p class="sub">Elegí la región para ver los diagnósticos.</p>'}
+    <div class="grid2" style="margin-top:10px">${rqInp('clasif', 'Clasificación (AO, Frykman, Herbert…)')}${rqInp('diasLesion', 'Días desde la lesión', 'number', 'inputmode="numeric"')}</div>
+    <span class="lbl f">Lado operado</span>${rqChips('lado', ['der', 'izq', 'bil'], false, ['Derecha', 'Izquierda', 'Bilateral'])}
+    <span class="lbl f" style="margin-top:10px">Mecanismo</span>${rqChips('mecanismo', RQ_MECAN)}
+    <span class="lbl f" style="margin-top:10px">Cronología</span>${rqChips('cronologia', ['Aguda', 'Subaguda', 'Crónica'])}</div>`;
+  if (RQ.step === 2){ const sel = rqProcs(e), std = [...new Set(Object.values(RQ_PROC).flat())], custom = [...new Set(rqCases().flatMap(({ c }) => rqProcs(c)))].filter(x => !std.includes(x));
+    const pool = RQ.showAll ? std : (e.region ? RQ_PROC[e.region] || [] : []), opts = [...new Set([...pool, ...custom, ...sel])];
+    body = `<div class="card"><h2>Cirugía</h2><div class="grid2">${rqInp('fecha', 'Fecha', 'date')}${rqInp('lugar', 'Institución')}${rqInp('cirujano', 'Cirujano')}${rqInp('ayudante', 'Ayudante')}</div>
+    <span class="lbl f">Tratamiento · podés marcar varios</span>
+    ${sel.length ? `<div class="row" style="margin:6px 0">${sel.map((x, i) => `<span class="pill">${esc(x)} <a href="#" data-rqprm="${i}">✕</a></span>`).join('')}</div>` : ''}
+    ${opts.length ? `<div class="chips">${opts.map(o => `<button type="button" class="chip ${sel.includes(o) ? 'on' : ''}" data-rqptog="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : '<p class="sub">Elegí la región en Diagnóstico o tocá “Ver todos”.</p>'}
+    <div class="row" style="margin-top:8px;gap:6px"><button type="button" class="btn sm" data-rq="pall">${RQ.showAll ? 'Ver sólo los de la región' : 'Ver tratamientos de todas las regiones'}</button><input class="i grow" id="rqNewProc" placeholder="Otro tratamiento…" style="min-width:160px"><button type="button" class="btn sm" data-rq="padd">＋ Agregar</button></div>
+    <div class="f" style="margin-top:10px"><span class="lbl">Códigos de la práctica (${esIPS(p.obraSocial) ? 'IPS' : 'NUN'}) · opcional</span><div id="rqCod"></div></div>
+    <div class="grid2" style="margin-top:10px">${rqInp('implantes', 'Implante / material (marca, modelo, nº tornillos)')}<label class="f"><span>Ortopedia</span><input class="i" data-rqp="ortopedia" list="rqOrtoL" value="${esc(e.ortopedia || '')}">${ortoDL('rqOrtoL')}</label></div>
+    <span class="lbl f">Anestesia</span>${rqChips('anestesia', [...new Set([...RQ_ANEST, ...(e.anestesia && !RQ_ANEST.includes(e.anestesia) ? [e.anestesia] : [])])])}
+    <div class="grid2" style="margin-top:10px">${rqInp('torniquete', 'Torniquete (min)', 'number', 'inputmode="numeric"')}${rqInp('duracion', 'Duración cirugía (min)', 'number', 'inputmode="numeric"')}</div>
+    <label class="f"><span>Notas quirúrgicas</span><textarea class="i" data-rqp="protocolo" style="min-height:70px">${esc(e.protocolo || '')}</textarea></label></div>`; }
+  if (RQ.step === 3) body = `<div class="card"><h2>Radiología</h2><p class="sub" style="margin:-6px 0 10px">Parámetros radiológicos (útiles en radio distal). Dejá vacío lo que no aplique.</p>
+    <div class="tw"><table class="rqt"><tr><th></th><th>Pre</th><th>Post</th><th>Final</th></tr>${RQ_RX.map(([k, l, u]) => `<tr><td>${l} <small>${u}</small></td>${['pre', 'post', 'final'].map(t => `<td><input class="i" type="number" step="0.1" inputmode="decimal" data-rqp="rx.${t}.${k}" value="${esc(rqGet(e, `rx.${t}.${k}`))}" style="padding:6px;min-width:64px"></td>`).join('')}</tr>`).join('')}</table></div>
+    <span class="lbl f" style="margin-top:10px">Consolidación</span>${rqChips('rx.consol', ['Consolidada', 'Retardo de consolidación', 'Pseudoartrosis', 'Consolidación viciosa', 'No aplica'])}
+    <div class="grid2" style="margin-top:10px">${rqInp('rx.semConsol', 'Semanas a consolidación', 'number', 'inputmode="numeric"')}<label class="f"><span>Notas radiológicas</span><input class="i" data-rqp="rx.notas" value="${esc(rqGet(e, 'rx.notas'))}"></label></div></div>`;
+  if (RQ.step === 4) body = `<div class="card"><h2>Preoperatorio</h2><div class="grid3">
+    ${rqInp('preop.eva', 'EVA dolor (0-10)', 'number', 'min="0" max="10" inputmode="decimal"')}
+    <div>${rqInp('preop.qdash', 'QuickDASH', 'number', 'inputmode="decimal"')}<button type="button" class="btn sm" data-rqqd="preop.qdash">Calcular</button></div>
+    ${rqInp('preop.prwe', 'PRWE', 'number', 'inputmode="decimal"')}${rqInp('preop.fuerza', 'Fuerza prensión (kg)', 'number', 'inputmode="decimal"')}${rqInp('preop.fuerzaC', 'Fuerza contralateral', 'number', 'inputmode="decimal"')}</div></div>
+    <div class="card"><h2>Controles postoperatorios</h2>${(e.controles || []).map((k, i) => { const pth = 'controles.' + i; return `<div class="rqctl"><div class="row" style="justify-content:space-between"><b>Control ${i + 1}${k.fecha && e.fecha ? ' · ' + rqWeeks(e.fecha, k.fecha) + ' sem' : ''}</b><button type="button" class="btn sm" data-rqrmctl="${i}">Quitar</button></div>
+      <div class="grid3">${rqInp(pth + '.fecha', 'Fecha', 'date')}${rqInp(pth + '.eva', 'EVA', 'number', 'inputmode="decimal"')}<div>${rqInp(pth + '.qdash', 'QuickDASH', 'number', 'inputmode="decimal"')}<button type="button" class="btn sm" data-rqqd="${pth}.qdash">Calcular</button></div>
+      ${rqInp(pth + '.prwe', 'PRWE', 'number', 'inputmode="decimal"')}${rqInp(pth + '.fuerza', 'Fuerza (kg)', 'number', 'inputmode="decimal"')}${rqInp(pth + '.fuerzaC', 'Fuerza contralat.', 'number', 'inputmode="decimal"')}
+      ${rqInp(pth + '.flex', 'Flexión °', 'number', 'inputmode="numeric"')}${rqInp(pth + '.ext', 'Extensión °', 'number', 'inputmode="numeric"')}${rqInp(pth + '.pron', 'Pronación °', 'number', 'inputmode="numeric"')}${rqInp(pth + '.sup', 'Supinación °', 'number', 'inputmode="numeric"')}</div>
+      ${rqInp(pth + '.notas', 'Notas')}</div>`; }).join('') || '<p class="sub">Sin controles aún.</p>'}
+    <button type="button" class="btn" style="width:100%" data-rq="newctl">＋ Agregar control</button></div>
+    <div class="card"><h2>Resultado</h2><span class="lbl f">Complicaciones</span>${rqChips('compl', RQ_COMPL, true)}
+    <div class="grid2" style="margin-top:10px">${rqInp('retorno', 'Retorno laboral (semanas)', 'number', 'inputmode="numeric"')}<label class="f"><span>Satisfacción (1-5)</span><select class="i" data-rqp="satisf"><option value="">—</option>${[1, 2, 3, 4, 5].map(n => `<option ${String(n) === String(e.satisf) ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <span class="lbl f">Estado del seguimiento</span>${rqChips('estado', ['seguimiento', 'alta', 'perdido'])}</div>`;
+  return `<div class="sub" style="margin-bottom:6px">${RQ.cid ? 'Editar' : 'Nueva'} cirugía · <b>${esc(fullName(p))}</b></div>
+   <div class="steps tabs rqsteps">${RQ_STEPS.map((s, i) => `<span class="${i === RQ.step ? 'on' : ''}" data-rqstep="${i}" role="button">${i + 1}. ${s}</span>`).join('')}</div>
+   ${body}
+   <div class="row" style="justify-content:space-between"><button class="btn" data-rq="cancel">Cancelar</button><div class="row">${RQ.step > 0 ? `<button class="btn" data-rqstep="${RQ.step - 1}">Atrás</button>` : ''}${RQ.step < 4 ? `<button class="btn" data-rqstep="${RQ.step + 1}">Siguiente</button>` : ''}<button class="btn pri" data-rq="save">Guardar</button></div></div>`;
+}
+function rqFiltered(){ const f = RQ.fs; return rqCases().filter(({ c }) => (!f.dx || docCap(rqDx(c)) === f.dx) && (!f.proc || rqProcs(c).includes(f.proc)) && (!f.anio || (c.fecha || '').startsWith(f.anio)) && (!f.cir || c.cirujano === f.cir)); }
+function rqVStats(){
+  const all = rqCases(); if (!all.length) return `<div class="card">${rqEmpty()}</div>`;
+  const F = rqFiltered(), n = F.length, uniq = a => [...new Set(a.filter(Boolean))].sort();
+  const fsel = (k, l, opts) => `<label class="f"><span>${l}</span><select class="i" data-rqfs="${k}"><option value="">Todos</option>${opts.map(o => `<option ${RQ.fs[k] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+  const filters = `<div class="card"><div class="grid2">${fsel('dx', 'Diagnóstico', uniq(all.map(({ c }) => docCap(rqDx(c)))))}${fsel('proc', 'Tratamiento', uniq(all.flatMap(({ c }) => rqProcs(c))))}${fsel('anio', 'Año', uniq(all.map(({ c }) => (c.fecha || '').slice(0, 4))).reverse())}${fsel('cir', 'Cirujano', uniq(all.map(({ c }) => c.cirujano)))}</div><div class="sub" style="margin-top:6px"><b>${n}</b> casos en el análisis</div></div>`;
+  if (!n) return filters + '<div class="card empty">Ningún caso con esos filtros</div>';
+  const ages = F.map(({ p, c }) => rqEdad(p, c.fecha)), fem = F.filter(({ p }) => p.sexo === 'F').length, masc = F.filter(({ p }) => p.sexo === 'M').length, comp = F.filter(({ c }) => rqCompl(c)).length;
+  const fu = F.map(({ c }) => { const l = rqLastCtl(c); return l && c.fecha ? rqWeeks(c.fecha, l.fecha) : null; });
+  const pair = (fp, fl) => { const pre = [], post = []; F.forEach(({ c }) => { const a = rqNum(rqGet(c, fp)), l = rqLastCtl(c), b = l ? rqNum(l[fl]) : null; if (a != null) pre.push(a); if (b != null) post.push(b); }); return [pre, post]; };
+  const [qdPre, qdPost] = pair('preop.qdash', 'qdash'), [evPre, evPost] = pair('preop.eva', 'eva'), [prPre, prPost] = pair('preop.prwe', 'prwe'), [fzPre, fzPost] = pair('preop.fuerza', 'fuerza');
+  const fzPct = F.map(({ c }) => { const l = rqLastCtl(c); return l && rqNum(l.fuerza) != null && rqNum(l.fuerzaC) ? rqNum(l.fuerza) / rqNum(l.fuerzaC) * 100 : null; });
+  const outRow = (t, a, b, u = '') => `<tr><td>${t}</td><td>${rqMsd(a)}${u}<br><small>n=${a.length}</small></td><td>${rqMsd(b)}${u}<br><small>n=${b.length}</small></td></tr>`;
+  const rxVals = (t, k) => F.map(({ c }) => rqNum(c.rx?.[t]?.[k])), anyRx = RQ_RX.some(([k]) => ['pre', 'post', 'final'].some(t => rxVals(t, k).some(v => v != null)));
+  const consN = F.filter(({ c }) => c.rx?.consol && c.rx.consol !== 'No aplica'), consOK = consN.filter(({ c }) => c.rx.consol === 'Consolidada').length;
+  const now = new Date(), months = []; for (let i = 11; i >= 0; i--){ const d = new Date(now.getFullYear(), now.getMonth() - i, 1), key = isoDate(d).slice(0, 7); months.push([key, MESES[d.getMonth()].slice(0, 3), F.filter(({ c }) => (c.fecha || '').startsWith(key)).length]); }
+  const mmax = Math.max(1, ...months.map(m => m[2]));
+  const byDx = rqCount(F, ({ c }) => docCap(rqDx(c))).slice(0, 12).map(([d, cnt]) => { const G = F.filter(({ c }) => docCap(rqDx(c)) === d); return `<tr><td>${esc(d)}</td><td>${cnt}</td><td>${rqMsd(G.map(({ p, c }) => rqEdad(p, c.fecha)))}</td><td>${rqMsd(G.map(({ c }) => { const l = rqLastCtl(c); return l ? rqNum(l.qdash) : null; }))}</td><td>${rqPct(G.filter(({ c }) => rqCompl(c)).length, cnt)}</td></tr>`; }).join('');
+  const ortos = rqCount(F.filter(({ c }) => c.ortopedia), ({ c }) => ortoNorm(c.ortopedia));
+  const ar = F.filter(({ c }) => c.arancel && c.arancel.cobra), cob = ar.filter(({ c }) => c.arancel.pagado).reduce((a, { c }) => a + (+c.arancel.monto || 0), 0), deb = ar.filter(({ c }) => !c.arancel.pagado).reduce((a, { c }) => a + (+c.arancel.monto || 0), 0);
+  const fechas = F.map(({ c }) => c.fecha).filter(Boolean).sort(), dxT = RQ.fs.dx || 'cirugía de mano y muñeca';
+  let met = `Se realizó un estudio retrospectivo de ${n} pacientes ${RQ.fs.proc ? `tratados mediante ${RQ.fs.proc.toLowerCase()} ` : ''}con diagnóstico de ${dxT.toLowerCase()} ${fechas.length ? `entre ${fmtDate(fechas[0])} y ${fmtDate(fechas[fechas.length - 1])}` : ''}. `;
+  if (fem + masc) met += `${fem} (${rqPct(fem, n)}) fueron mujeres y ${masc} (${rqPct(masc, n)}) hombres. `;
+  if (rqMean(ages) != null) met += `La edad media fue de ${rqF1(rqMean(ages))} años (DE ${rqF1(rqSd(ages))}). `;
+  if (rqMedian(fu) != null) met += `La mediana de seguimiento fue de ${rqF1(rqMedian(fu))} semanas. `;
+  if (qdPre.length || qdPost.length) met += `El QuickDASH ${qdPre.length ? `pasó de ${rqF1(rqMean(qdPre))} (DE ${rqF1(rqSd(qdPre))}) en el preoperatorio ` : ''}${qdPost.length ? `a ${rqF1(rqMean(qdPost))} (DE ${rqF1(rqSd(qdPost))}) en el último control` : ''}. `;
+  if (consN.length) met += `Se obtuvo consolidación en ${consOK} de ${consN.length} casos (${rqPct(consOK, consN.length)}). `;
+  met += `Se registraron complicaciones en ${comp} pacientes (${rqPct(comp, n)}).`;
+  const vAges = ages.filter(x => x != null);
+  return filters + `<div class="rqkpis" style="margin-top:0"><div class="rqkpi"><b>${n}</b><span>Pacientes</span><small>${fem} F · ${masc} M</small></div>
+    <div class="rqkpi"><b>${rqF1(rqMean(ages))}</b><span>Edad media</span><small>DE ${rqF1(rqSd(ages))}${vAges.length ? ' · rango ' + Math.min(...vAges) + '–' + Math.max(...vAges) : ''}</small></div>
+    <div class="rqkpi"><b>${rqF1(rqMedian(fu))}</b><span>Seguimiento (sem)</span><small>mediana · n=${fu.filter(x => x != null).length}</small></div>
+    <div class="rqkpi"><b>${rqPct(comp, n)}</b><span>Complicaciones</span><small>${comp} de ${n}</small></div></div>
+  <div class="card"><h2>Resultados funcionales</h2><p class="sub" style="margin:-6px 0 8px">Media ± DE. Final = último control cargado.</p><div class="tw"><table class="rqt"><tr><th>Escala</th><th>Preop</th><th>Final</th></tr>
+    ${outRow('QuickDASH', qdPre, qdPost)}${outRow('EVA dolor', evPre, evPost)}${outRow('PRWE', prPre, prPost)}${outRow('Fuerza prensión', fzPre, fzPost, ' kg')}
+    <tr><td>Fuerza % contralateral</td><td>—</td><td>${rqMsd(fzPct)}%<br><small>n=${fzPct.filter(x => x != null).length}</small></td></tr>
+    <tr><td>Retorno laboral</td><td></td><td>${rqMsd(F.map(({ c }) => rqNum(c.retorno)))} sem</td></tr><tr><td>Satisfacción (1-5)</td><td></td><td>${rqMsd(F.map(({ c }) => rqNum(c.satisf)))}</td></tr></table></div></div>
+  ${anyRx || consN.length ? `<div class="card"><h2>Radiología</h2>${anyRx ? `<div class="tw"><table class="rqt"><tr><th>Parámetro</th><th>Pre</th><th>Post</th><th>Final</th></tr>${RQ_RX.map(([k, l, u]) => `<tr><td>${l} <small>${u}</small></td>${['pre', 'post', 'final'].map(t => { const v = rxVals(t, k); return `<td>${rqMsd(v)}<br><small>n=${v.filter(x => x != null).length}</small></td>`; }).join('')}</tr>`).join('')}</table></div>` : ''}
+    ${consN.length ? `<h4>Consolidación</h4><div class="row"><span class="rqtag g">${rqPct(consOK, consN.length)} consolidadas</span><span class="pill">${consOK}/${consN.length}</span><span class="pill">Tiempo ${rqMsd(consN.map(({ c }) => rqNum(c.rx.semConsol)))} sem</span></div>${rqBars(rqCount(consN, ({ c }) => c.rx.consol))}` : ''}</div>` : ''}
+  <div class="card"><h2>Cirugías por mes</h2><div class="rqcols">${months.map(m => `<div class="c" title="${m[1]}: ${m[2]}">${m[2] ? `<em>${m[2]}</em>` : ''}<div class="bar" style="height:${m[2] / mmax * 100}%"></div><small>${m[1]}</small></div>`).join('')}</div></div>
+  <div class="card"><h2>Por diagnóstico</h2><div class="tw"><table class="rqt"><tr><th>Diagnóstico</th><th>n</th><th>Edad</th><th>QDASH final</th><th>Compl.</th></tr>${byDx}</table></div></div>
+  <div class="card"><h2>Tratamientos</h2>${rqBars(rqCount(F, ({ c }) => rqProcs(c)).slice(0, 12))}</div>
+  <div class="card"><h2>Complicaciones</h2>${comp ? rqBars(rqCount(F, ({ c }) => c.compl)) : '<div class="sub">Sin complicaciones registradas.</div>'}</div>
+  <div class="card"><h2>Distribución</h2><h4>Mecanismo</h4>${rqBars(rqCount(F, ({ c }) => c.mecanismo))}<h4>Anestesia</h4>${rqBars(rqCount(F, ({ c }) => c.anestesia))}<h4>Lado</h4>${rqBars(rqCount(F, ({ c }) => RQ_LADO[c.lado]))}
+    <h4>Grupo etario</h4>${rqBars(rqCount(F, ({ p, c }) => { const a = rqEdad(p, c.fecha); if (a == null) return null; return a < 20 ? '<20' : a < 40 ? '20–39' : a < 60 ? '40–59' : a < 80 ? '60–79' : '≥80'; }))}</div>
+  ${ortos.length ? `<div class="card"><h2>🦴 Materiales por ortopedia</h2>${rqBars(ortos)}</div>` : ''}
+  ${ar.length ? `<div class="card"><h2>Aranceles</h2><div class="row"><span class="rqtag g">${fmtPesos(cob)} cobrado</span>${deb ? `<span class="rqtag r">${fmtPesos(deb)} pendiente</span>` : ''}<span class="pill">${ar.length} con arancel</span></div></div>` : ''}
+  <div class="card"><h2>📝 Borrador para "Material y métodos / Resultados"</h2><div class="rqmethods" id="rqMet">${esc(met)}</div><button class="btn" style="width:100%;margin-top:10px" data-rq="copym">Copiar texto</button></div>`;
+}
+function rqVDatos(){
+  return `<div class="card"><h2>Planilla para análisis</h2><p class="sub" style="margin:-6px 0 10px">Una fila por cirugía, con todas las variables y el último control. Se abre en Excel, SPSS o R.</p>
+    <label class="row" style="gap:8px;margin-bottom:10px"><input type="checkbox" id="rqAnon" checked style="width:20px;height:20px"> Anonimizar (sin nombre ni DNI)</label>
+    <div class="row"><button class="btn pri" data-rq="csv">⬇️ Descargar CSV</button><button class="btn" data-rq="csvcopy">Copiar CSV</button></div></div>
+  <div class="card"><h2>Controles (formato largo)</h2><p class="sub" style="margin:-6px 0 10px">Una fila por control: ideal para curvas de evolución en el tiempo.</p><button class="btn" style="width:100%" data-rq="csvlong">⬇️ Descargar controles CSV</button></div>
+  <div class="card"><h2>Traer casos de la app “Registro Quirúrgico M.A.No”</h2><p class="sub" style="margin:-6px 0 10px">En esa app: Exportar → Descargar respaldo (archivo .json). Acá elegís ese archivo: cada caso se asocia al paciente de la historia clínica con el mismo DNI (o nombre); si no existe, se crea.</p>
+    <label class="btn" style="cursor:pointer">📂 Importar respaldo (.json)<input type="file" accept=".json,application/json" id="rqImp" class="hidden"></label><div class="sub" id="rqImpSt" style="margin-top:6px"></div></div>
+  <div class="card"><h2>Respaldo</h2><p class="sub" style="margin:0">Las cirugías se guardan cifradas dentro de la ficha de cada paciente y se incluyen en el respaldo general de la app (☰ → Respaldo).</p></div>`;
+}
+const rqCsvCell = v => { v = v == null ? '' : String(v); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function rqCSV(anon){
+  const H = ['id', 'fecha', 'institucion', 'cirujano', 'ayudante', ...(anon ? [] : ['nombre', 'dni']), 'edad', 'sexo', 'dominante', 'ocupacion', 'obra_social', 'tabaco', 'diabetes', 'lado', 'lado_dominante', 'region', 'diagnostico', 'diagnostico_hc', 'clasificacion', 'mecanismo', 'cronologia', 'dias_lesion', 'tratamiento', 'codigos', 'implante', 'ortopedia', 'anestesia', 'torniquete_min', 'duracion_min',
+    ...['pre', 'post', 'final'].flatMap(t => RQ_RX.map(r => `rx_${t}_${r[0]}`)), 'consolidacion', 'sem_consolidacion', 'eva_pre', 'qdash_pre', 'prwe_pre', 'fuerza_pre', 'fuerzaC_pre', 'n_estudios', 'n_controles', 'sem_ultimo_control', 'eva_final', 'qdash_final', 'prwe_final', 'fuerza_final', 'fuerzaC_final', 'flex_final', 'ext_final', 'pron_final', 'sup_final',
+    'complicaciones', 'n_complicaciones', ...RQ_COMPL.map(c => 'c_' + c.toLowerCase().normalize('NFD').replace(/[^\w]+/g, '_')), 'retorno_laboral_sem', 'satisfaccion', 'estado', 'arancel', 'arancel_pagado'];
+  const rows = rqCases().map(({ p, c }) => { const l = rqLastCtl(c) || {}, rx = c.rx || {}, pr = c.preop || {}, lado = RQ_LADO[c.lado] || '';
+    return [c.id, c.fecha, c.lugar, c.cirujano, c.ayudante, ...(anon ? [] : [fullName(p), p.dni]), rqEdad(p, c.fecha), ({ F: 'Femenino', M: 'Masculino' })[p.sexo] || '', p.dominante, p.ocupacion, p.obraSocial, p.tabaco ? 1 : 0, p.diabetes ? 1 : 0, lado, p.dominante && lado ? (p.dominante === lado ? 1 : 0) : '', c.region, rqDx(c), c.dx, c.clasif, c.mecanismo, c.cronologia, c.diasLesion, rqProcs(c).join(' + '), (c.practicas || []).map(i => i.c).join(' + '), c.implantes, c.ortopedia, c.anestesia, c.torniquete, c.duracion,
+      ...['pre', 'post', 'final'].flatMap(t => RQ_RX.map(r => rx[t]?.[r[0]] ?? '')), rx.consol, rx.semConsol, pr.eva, pr.qdash, pr.prwe, pr.fuerza, pr.fuerzaC, (p.adjuntos || []).filter(a => !a.borrado && !a.doc).length, (c.controles || []).length, l.fecha && c.fecha ? rqWeeks(c.fecha, l.fecha) : '', l.eva, l.qdash, l.prwe, l.fuerza, l.fuerzaC, l.flex, l.ext, l.pron, l.sup,
+      (c.compl || []).join(' | '), (c.compl || []).length, ...RQ_COMPL.map(x => (c.compl || []).includes(x) ? 1 : 0), c.retorno, c.satisf, rqEstado(c), c.arancel && c.arancel.cobra ? c.arancel.monto : '', c.arancel && c.arancel.cobra ? (c.arancel.pagado ? 1 : 0) : '']; });
+  return '﻿' + [H, ...rows].map(r => r.map(rqCsvCell).join(',')).join('\n');
+}
+function rqLong(){
+  const H = ['id_caso', 'diagnostico', 'tratamiento', 'fecha_cirugia', 'fecha_control', 'semanas', 'eva', 'qdash', 'prwe', 'fuerza', 'fuerzaC', 'flex', 'ext', 'pron', 'sup'], R = [];
+  rqCases().forEach(({ c }) => { const pr = c.preop || {}; R.push([c.id, rqDx(c), rqProcs(c).join(' + '), c.fecha, '', 0, pr.eva, pr.qdash, pr.prwe, pr.fuerza, pr.fuerzaC, '', '', '', '']);
+    (c.controles || []).forEach(k => R.push([c.id, rqDx(c), rqProcs(c).join(' + '), c.fecha, k.fecha, k.fecha && c.fecha ? rqWeeks(c.fecha, k.fecha) : '', k.eva, k.qdash, k.prwe, k.fuerza, k.fuerzaC, k.flex, k.ext, k.pron, k.sup])); });
+  return '﻿' + [H, ...R].map(r => r.map(rqCsvCell).join(',')).join('\n');
+}
+// Un caso del registro a partir de un paciente (y su última cirugía agendada o pedido)
+function rqNuevoCaso(p, pf){
+  const pr = (p.programadas || []).filter(x => !x.cancelada && !x.registrada && x.fecha <= isoDate(new Date())).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+  const ped = (p.pedidos || []).filter(x => x.tipoDoc === 'cirugia').slice(-1)[0] || {};
+  const c = pr ? cirDeProgramada(pr, pf) : { fecha: isoDate(new Date()), lado: ped.lado || (sectorDeDx(dxDe(p)) || {}).lado || '', dx: ped.dx || dxDe(p), practicas: JSON.parse(JSON.stringify(esIPS(p.obraSocial) ? (ped.ipsCod || []) : (ped.practicas || []))), cirujano: pf.nombre || '', ayudante: '', anestesia: ped.anestesia || '', lugar: ped.institucion || (App.ultimoLugar || 'Hospital Privado Salta'), implantes: (ped.materiales || '').replace(/\n+/g, '; '), ortopedia: ped.ortopedia || '', protocolo: '' };
+  c.region = rqRegionDe(c.dx); c.estado = 'seguimiento'; c.controles = []; c.compl = []; c.procs = []; c.rx = { pre: {}, post: {}, final: {} }; c.preop = {};
+  return c;
+}
+function rqEditar(p, c){
+  const e = JSON.parse(JSON.stringify(c)); e.rx = e.rx || { pre: {}, post: {}, final: {} }; ['pre', 'post', 'final'].forEach(t => e.rx[t] = e.rx[t] || {}); e.preop = e.preop || {}; e.controles = e.controles || []; e.compl = e.compl || []; e.procs = e.procs || [];
+  if (!e.region) e.region = rqRegionDe(e.dx);
+  e._pac = { sexo: p.sexo || '', dominante: p.dominante || '', ocupacion: p.ocupacion || '', nacimiento: p.nacimiento || '', tabaco: !!p.tabaco, diabetes: !!p.diabetes };
+  return e;
+}
+// QuickDASH
+function rqQuickDash(target){
+  const ans = Array(11).fill(0), score = () => { const a = ans.filter(x => x > 0); return a.length < 10 ? null : Math.round(((a.reduce((s, x) => s + x, 0) / a.length) - 1) * 25 * 10) / 10; };
+  const draw = () => { const s = score(), y = $('#ov .modal') ? $('#ov .modal').scrollTop : 0;
+    openModal('🧮 Calculadora QuickDASH', `<p class="sub" style="margin-top:0">1 = sin dificultad · 5 = imposible / extremo. Se necesitan al menos 10 de 11 respuestas.</p>
+      ${RQ_QD.map((t, i) => `<div class="rqqd"><span>${i + 1}. ${t}</span><div class="opts">${[1, 2, 3, 4, 5].map(v => `<button type="button" class="${ans[i] === v ? 'on' : ''}" data-qd="${i}" data-v="${v}">${v}</button>`).join('')}</div></div>`).join('')}
+      <div class="actions sticky"><b style="font-size:22px;margin-right:auto">${s == null ? '—' : s} <span class="sub">/ 100</span></b><button class="btn" data-act="close">Cerrar</button><button class="btn pri" id="qdOk" ${s == null ? 'disabled' : ''}>Usar puntaje</button></div>`);
+    if ($('#ov .modal')) $('#ov .modal').scrollTop = y;
+    document.querySelectorAll('#ov [data-qd]').forEach(b => b.onclick = () => { ans[+b.dataset.qd] = +b.dataset.v; draw(); });
+    $('#qdOk').onclick = () => { const v = score(); if (v == null) return; rqSet(RQ.ed, target, String(v)); closeModal(); renderRegistro(); }; };
+  draw();
+}
+// Importar el respaldo JSON de la app "Registro Quirúrgico M.A.No"
+async function rqImportar(arr, pf){
+  const LADO = { Derecha: 'der', Izquierda: 'izq', Bilateral: 'bil' }; let n = 0, nuevos = 0, salt = 0;
+  for (const x of arr){
+    if (!x || typeof x !== 'object') continue; const pc = x.pac || {}, dni = digits(pc.hc || '');
+    let p = (dni.length >= 7 && App.patients.find(q => digits(q.dni) === dni)) || (pc.nombre && App.patients.find(q => norm(fullName(q)).replace(/,/g, '') === norm(pc.nombre).replace(/,/g, '') || norm(q.apellido + ' ' + q.nombre) === norm(pc.nombre) || norm(q.nombre + ' ' + q.apellido) === norm(pc.nombre)));
+    if (!p){ const [ap, no] = splitName(pc.nombre || 'Sin nombre'); p = newPatient({ apellido: titleCase(ap), nombre: titleCase(no), dni: dni.length >= 7 ? dni : '', obraSocial: pc.obra || '', sexo: pc.sexo === 'Femenino' ? 'F' : pc.sexo === 'Masculino' ? 'M' : '' });
+      if (pc.edad && x.fecha) p.edadAprox = { edad: +pc.edad, al: x.fecha }; App.patients.push(p); nuevos++; }
+    if ((p.cirugias || []).some(c => c.importId === x.id || (c.fecha === x.fecha && norm(rqDx(c)) === norm(x.dx === 'Otro' ? x.dxOtro || '' : x.dx || '')))){ salt++; continue; }
+    Object.assign(p, { dominante: p.dominante || pc.dominante || '', ocupacion: p.ocupacion || pc.ocupacion || '', tabaco: p.tabaco || !!pc.tabaco, diabetes: p.diabetes || !!pc.diabetes, sexo: p.sexo || (pc.sexo === 'Femenino' ? 'F' : pc.sexo === 'Masculino' ? 'M' : '') });
+    const procs = Array.isArray(x.procs) && x.procs.length ? x.procs : (x.proc && x.proc !== 'Otro' ? [x.proc] : (x.procOtro ? [x.procOtro] : []));
+    const dxt = x.dx === 'Otro' ? (x.dxOtro || '') : (x.dx || '');
+    const c = { id: uid(), importId: x.id, fecha: x.fecha || '', lugar: x.institucion || '', cirujano: x.cirujano || pf.nombre || '', ayudante: x.ayudante || '', lado: LADO[x.lado] || '', region: x.region || '', dxCat: x.dx === 'Otro' ? '' : (x.dx || ''), dx: dxt,
+      clasif: x.clasif || '', mecanismo: x.mecanismo || '', cronologia: x.cronologia || '', diasLesion: x.diasLesion || '', procs, practicas: [], implantes: x.implante || '', anestesia: x.anestesia || '', torniquete: x.torniquete || '', duracion: x.duracion || '', protocolo: x.notas || '',
+      rx: x.rx || { pre: {}, post: {}, final: {} }, preop: x.preop || {}, controles: x.controles || [], compl: x.compl || [], retorno: x.retorno || '', satisf: x.satisf || '', estado: x.estado || 'seguimiento', autor: firmaActual(pf), creado: Date.now() };
+    p.cirugias = p.cirugias || []; p.cirugias.push(c); await savePatient(p); n++;
+  }
+  return { n, nuevos, salt };
+}
+function rqBind(){
+  const B = $('#main');
+  B.querySelectorAll('[data-rqtab]').forEach(b => b.onclick = () => rqGo(b.dataset.rqtab));
+  B.querySelectorAll('[data-rqopen]').forEach(b => b.onclick = () => { const [pid, cid] = b.dataset.rqopen.split('|'); rqGo('detalle', { pid, cid }); });
+  B.querySelectorAll('[data-rqf]').forEach(b => b.onclick = () => { RQ.filtro = b.dataset.rqf; renderRegistro(); });
+  const q = $('#rqQ'); if (q){ let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => { RQ.q = q.value; const pos = q.selectionStart; renderRegistro(); const n = $('#rqQ'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} } }, 200); }; }
+  B.querySelectorAll('[data-rqfs]').forEach(s => s.onchange = () => { RQ.fs[s.dataset.rqfs] = s.value; renderRegistro(); });
+  // formulario
+  const keepY = f => { const y = window.scrollY; f(); renderRegistro(); window.scrollTo(0, y); };
+  B.querySelectorAll('[data-rqp]').forEach(i => i.oninput = i.onchange = () => rqSet(RQ.ed, i.dataset.rqp, i.value));
+  B.querySelectorAll('[data-rqchip]').forEach(b => b.onclick = () => keepY(() => { const pth = b.dataset.rqchip, v = b.dataset.val;
+    if (b.dataset.multi === '1'){ const a = rqGet(RQ.ed, pth) || []; rqSet(RQ.ed, pth, a.includes(v) ? a.filter(x => x !== v) : [...a, v]); }
+    else { rqSet(RQ.ed, pth, rqGet(RQ.ed, pth) === v ? '' : v); if (pth === 'region') RQ.ed.dxCat = ''; } }));
+  B.querySelectorAll('[data-rqtog]').forEach(b => b.onclick = () => keepY(() => rqSet(RQ.ed, b.dataset.rqtog, !rqGet(RQ.ed, b.dataset.rqtog))));
+  B.querySelectorAll('[data-rqstep]').forEach(b => b.onclick = () => { RQ.step = +b.dataset.rqstep; renderRegistro(); window.scrollTo(0, 0); });
+  B.querySelectorAll('[data-rqptog]').forEach(b => b.onclick = () => keepY(() => { const s = rqProcs(RQ.ed), v = b.dataset.rqptog; RQ.ed.procs = s.includes(v) ? s.filter(x => x !== v) : [...s, v]; }));
+  B.querySelectorAll('[data-rqprm]').forEach(b => b.onclick = ev => { ev.preventDefault(); keepY(() => RQ.ed.procs.splice(+b.dataset.rqprm, 1)); });
+  B.querySelectorAll('[data-rqrmctl]').forEach(b => b.onclick = () => keepY(() => RQ.ed.controles.splice(+b.dataset.rqrmctl, 1)));
+  B.querySelectorAll('[data-rqqd]').forEach(b => b.onclick = () => rqQuickDash(b.dataset.rqqd));
+  if ($('#rqCod') && RQ.ed){ RQ.ed.practicas = RQ.ed.practicas || []; const pp = byId(RQ.pid); nunWidget($('#rqCod'), RQ.ed.practicas, s2 => { RQ.ed.practicas = s2; }, 'elegir', pp && esIPS(pp.obraSocial) ? 'ips' : 'nun'); }
+  const np = $('#rqNewProc'); if (np) np.onkeydown = ev => { if (ev.key === 'Enter'){ ev.preventDefault(); B.querySelector('[data-rq=padd]').click(); } };
+  const imp = $('#rqImp'); if (imp) imp.onchange = async () => { const f = imp.files[0]; if (!f) return; const st = $('#rqImpSt');
+    try { const arr = JSON.parse(await f.text()); if (!Array.isArray(arr)) throw 0; st.textContent = 'Importando…'; const r = await rqImportar(arr, (await DB.getMeta('perfil')) || {});
+      st.innerHTML = `✅ ${r.n} cirugía${r.n === 1 ? '' : 's'} importada${r.n === 1 ? '' : 's'}${r.nuevos ? ` · ${r.nuevos} paciente${r.nuevos === 1 ? '' : 's'} nuevo${r.nuevos === 1 ? '' : 's'} creado${r.nuevos === 1 ? '' : 's'}` : ''}${r.salt ? ` · ${r.salt} ya estaban` : ''}.`; }
+    catch(_){ st.textContent = 'El archivo no es un respaldo válido del Registro Quirúrgico.'; } };
+  B.querySelectorAll('[data-rq]').forEach(b => b.onclick = async ev => { ev.preventDefault(); const a = b.dataset.rq, pf = (await DB.getMeta('perfil')) || {};
+    if (a === 'nuevo') return rqElegirPaciente();
+    if (a === 'edit' || a === 'ctl'){ const p = byId(RQ.pid), c = (p.cirugias || []).find(x => x.id === RQ.cid); RQ.ed = rqEditar(p, c); RQ.step = a === 'ctl' ? 4 : 0;
+      if (a === 'ctl') RQ.ed.controles.push({ fecha: isoDate(new Date()) }); return rqGo('form'); }
+    if (a === 'del'){ const p = byId(RQ.pid); if (!confirm('¿Eliminar esta cirugía del registro? Se borran también sus controles. La evolución de la historia clínica no se borra.')) return;
+      p.cirugias = (p.cirugias || []).filter(x => x.id !== RQ.cid); (p.programadas || []).forEach(x => { if (x.registrada === RQ.cid) delete x.registrada; }); await savePatient(p); toast('Cirugía eliminada'); return rqGo('casos'); }
+    if (a === 'cancel'){ RQ.ed = null; return rqGo(RQ.cid ? 'detalle' : 'inicio'); }
+    if (a === 'pall') return keepY(() => { RQ.showAll = !RQ.showAll; });
+    if (a === 'padd'){ const v = ($('#rqNewProc').value || '').trim().replace(/\s+/g, ' '); if (!v) return; if (!rqProcs(RQ.ed).some(x => norm(x) === norm(v))) keepY(() => { RQ.ed.procs = [...rqProcs(RQ.ed), v]; }); else toast('Ya está agregado'); return; }
+    if (a === 'newctl') return keepY(() => RQ.ed.controles.push({ fecha: isoDate(new Date()) }));
+    if (a === 'save'){ const e = RQ.ed, p = byId(RQ.pid); if (!e.dx && !e.dxCat){ toast('Falta el diagnóstico'); RQ.step = 1; return renderRegistro(); }
+      const pac = e._pac; delete e._pac; Object.assign(p, { sexo: pac.sexo, dominante: pac.dominante, ocupacion: pac.ocupacion.trim(), tabaco: pac.tabaco, diabetes: pac.diabetes }); if (pac.nacimiento) p.nacimiento = pac.nacimiento;
+      e.ortopedia = ortoNorm(e.ortopedia); p.cirugias = p.cirugias || [];
+      if (RQ.cid){ const i = p.cirugias.findIndex(x => x.id === RQ.cid); p.cirugias[i] = { ...p.cirugias[i], ...e, editado: Date.now() }; }
+      else { const id = uid(); p.cirugias.push({ ...e, id, autor: firmaActual(pf), creado: Date.now() }); RQ.cid = id;
+        const prog = (p.programadas || []).find(x => !x.registrada && !x.cancelada && (x.id === e.programadaId || x.fecha === e.fecha)); if (prog){ prog.registrada = id; prog.modificado = Date.now(); }
+        p.evoluciones = p.evoluciones || []; p.evoluciones.push({ id: uid(), fecha: Date.now(), texto: evoDeCirugia(e), autor: firmaActual(pf), practicas: e.practicas || [] }); }
+      if (!p.diagnostico && e.dx) p.diagnostico = e.dx;
+      await savePatient(p); RQ.ed = null; toast('Cirugía guardada ✓', true); return rqGo('detalle'); }
+    if (a === 'copym'){ try { await navigator.clipboard.writeText($('#rqMet').textContent); toast('Texto copiado', true); } catch(_){ toast('No se pudo copiar'); } return; }
+    const anon = () => !$('#rqAnon') || $('#rqAnon').checked, stamp = isoDate(new Date());
+    if (a === 'csv') return downloadBlob(new Blob([rqCSV(anon())], { type: 'text/csv;charset=utf-8' }), `registro_quirurgico_${stamp}.csv`);
+    if (a === 'csvcopy'){ try { await navigator.clipboard.writeText(rqCSV(anon())); toast('CSV copiado', true); } catch(_){ toast('No se pudo copiar'); } return; }
+    if (a === 'csvlong') return downloadBlob(new Blob([rqLong()], { type: 'text/csv;charset=utf-8' }), `controles_${stamp}.csv`);
+  });
+}
+// ＋ Nueva cirugía: se elige un paciente de la historia clínica
+function rqElegirPaciente(){
+  const sinReg = programadasTodas().filter(({ x }) => x.fecha <= isoDate(new Date()) && !x.registrada);
+  openModal('＋ Nueva cirugía · elegí el paciente', `<input class="i" type="search" id="rqPq" placeholder="Buscar paciente por apellido, nombre o DNI…" autocomplete="off">
+    ${sinReg.length ? `<h4 style="margin:12px 0 6px">Operados del quirófano sin registrar</h4><ul class="list">${sinReg.map(({ p, x }) => `<li data-rqpick="${p.id}"><div class="grow"><div class="name">${esc(fullName(p))}</div><div class="sub">${fmtDate(x.fecha)} · ${esc(dxConLado(x))}</div></div><span class="sub">›</span></li>`).join('')}</ul>` : ''}
+    <div id="rqPres" style="margin-top:10px"></div><div class="sub" style="margin-top:8px">¿No está? Cargalo con “＋ Paciente” y después registrá la cirugía.</div>`);
+  const pinta = () => { const qn = norm($('#rqPq').value).trim(), d = digits($('#rqPq').value);
+    const r = qn.length < 2 ? [] : App.patients.filter(p => (d.length >= 3 && digits(p.dni).includes(d)) || norm(fullName(p)).includes(qn) || norm(p.nombre + ' ' + p.apellido).includes(qn)).slice(0, 20);
+    $('#rqPres').innerHTML = r.length ? `<ul class="list">${r.map(p => `<li data-rqpick="${p.id}"><div class="grow"><div class="name">${esc(fullName(p))}</div><div class="sub">${p.dni ? 'DNI ' + esc(fmtDNI(p.dni)) : ''}${dxDe(p) ? ' · ' + esc(docCap(dxDe(p))) : ''}</div></div><span class="sub">›</span></li>`).join('')}</ul>` : (qn.length >= 2 ? '<div class="sub">Sin resultados.</div>' : '');
+    document.querySelectorAll('#ov [data-rqpick]').forEach(li => li.onclick = async () => { const p = byId(li.dataset.rqpick), pf = (await DB.getMeta('perfil')) || {}; closeModal(); RQ.pid = p.id; RQ.cid = null; RQ.ed = rqEditar(p, rqNuevoCaso(p, pf)); RQ.step = 0; rqGo('form'); }); };
+  $('#rqPq').oninput = pinta; pinta(); $('#rqPq').focus();
+}
+
 async function renderQuirofano(){
   const hoy = isoDate(new Date()), pf = (await DB.getMeta('perfil')) || {};
   const prox = programadasTodas(hoy), dias = [...new Set(prox.map(({ x }) => x.fecha))];
@@ -3652,8 +4020,8 @@ document.addEventListener('click', async e => {
     case 'qx-repro': App.current = el.dataset.pid; { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); agendarCirugiaModal(null, x); } break;
     case 'qx-google': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid), pf = (await DB.getMeta('perfil')) || {}; const w = window.open(urlGoogleCal(p, x, pf.calCirugias), '_blank'); if (!w) toast('Permití las ventanas emergentes para abrir Google Calendar'); } break;
     case 'qx-pago': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); if (!x || !x.arancel) break; x.arancel.pagado = !x.arancel.pagado; x.arancel.fechaPago = x.arancel.pagado ? Date.now() : null; x.modificado = Date.now(); await savePatient(p); renderQuirofano(); toast(x.arancel.pagado ? `✅ ${fullName(p)}: arancel pagado` : `${fullName(p)}: arancel pendiente`, x.arancel.pagado); } break;
-    case 'registro': { closeModal(); const w = window.open(REGISTRO_CIR_URL, '_blank'); if (!w) location.href = REGISTRO_CIR_URL; } break;
-    case 'reg-ver': App.current = el.dataset.pid; cirugiaModal(el.dataset.cid); break;
+    case 'registro': closeModal(); RQ.tab = 'inicio'; go('registro'); break;
+    case 'reg-ver': rqGo('detalle', { pid: el.dataset.pid, cid: el.dataset.cid }); break;
     case 'qx-reg': App.current = el.dataset.pid; cirugiaModal(null, el.dataset.xid); break;
     case 'qx-reg-dia': { const pf = (await DB.getMeta('perfil')) || {}, hoy = isoDate(new Date());
       const l = el.dataset.d === 'pasados' ? programadasTodas().filter(({ x }) => x.fecha < hoy && !x.registrada) : programadasTodas(el.dataset.d).filter(({ x }) => x.fecha === el.dataset.d && !x.registrada);
@@ -3674,9 +4042,9 @@ document.addEventListener('click', async e => {
     case 'equipo': teamPanel(); break;
     case 'uso': usoPanel(); break;
     case 'nun': nunModal(); break;
-    case 'estad': estadisticaModal(); break;
-    case 'cir-nueva': cirugiaModal(); break;
-    case 'cir-ver': cirugiaModal(el.dataset.cid); break;
+    case 'estad': closeModal(); rqGo('stats'); break;
+    case 'cir-nueva': { const p = byId(App.current), pf = (await DB.getMeta('perfil')) || {}; RQ.pid = p.id; RQ.cid = null; RQ.ed = rqEditar(p, rqNuevoCaso(p, pf)); RQ.step = 0; rqGo('form'); } break;
+    case 'cir-ver': rqGo('detalle', { pid: App.current, cid: el.dataset.cid }); break;
     case 'tog-estado': togEstado(el.dataset.pid, el.dataset.tid); break;
     case 'sync': syncPanel(); break;
     case 'help': help(); break;
