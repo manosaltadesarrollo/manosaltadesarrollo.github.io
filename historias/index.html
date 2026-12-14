@@ -754,6 +754,8 @@ async function boot(){
   applyBrand();
   const hm = location.hash.match(/invitacion=([A-Za-z0-9_-]{40,})/);
   if (hm){ App.pendingInvite = 'MANO-' + hm[1]; try { history.replaceState(null, '', location.pathname + location.search); } catch(_){} }
+  const qm = location.hash.match(/qd=([A-Za-z0-9]{4,16})\.([0-5]{11})/);
+  if (qm){ App.pendingQD = { id: qm[1], ans: qm[2].split('').map(Number) }; try { history.replaceState(null, '', location.pathname + location.search); } catch(_){} }
   if (!window.crypto || !crypto.subtle || !window.indexedDB){
     $('#app').innerHTML = `<div class="lock"><div class="card"><h1>Navegador no compatible</h1><p>Abrí esta app con Chrome, Edge, Safari o Firefox actualizados (desde una dirección https).</p></div></div>`; return;
   }
@@ -911,6 +913,8 @@ async function startApp(){
   Sync.countPending();
   Sync.lastReconcile = 0;
   await Sync.sync();
+  App.pf = await DB.getMeta('perfil');
+  if (App.pendingQD) setTimeout(() => qdRecibir(), 400);
   if (App.pendingInvite && Sync.eq) { App.pendingInvite = ''; toast('Este dispositivo ya está conectado a un equipo.'); }
   if (!(await DB.getMeta('perfil')) && Sync.enabled() && Sync.eq){ try { await Sync.loadMembers(); } catch(_){} }
   if (!(await DB.getMeta('perfil')) && KEY && !$('#ov')) perfilModal(true);
@@ -2269,6 +2273,7 @@ function perfilModal(primeraVez, despues){
     $('#pfF').onsubmit = async ev => { ev.preventDefault(); const n = $('#pfN').value.trim(); if (!n) return;
       const nuevo = { ...pf, nombre: n, matricula: $('#pfM').value.trim(), especialidad: $('#pfS').value.trim(), domicilio: $('#pfD').value.trim(),
         asociacion: $('#pfA').value.trim(), telefono: $('#pfT').value.trim(), email: $('#pfEm').value.trim(), web: $('#pfW').value.trim() };
+      App.pf = nuevo;
       try { await Sync.savePerfil(nuevo); }
       catch(e){ $('#pfE').textContent = e.message + ' Se guardó en este dispositivo; se reintenta al sincronizar.'; $('#pfE').classList.remove('hidden'); await DB.setMeta('perfil', nuevo); await DB.setMeta('perfilPend', true); return; }
       closeModal(); toast('Firma guardada', true); if (despues) despues(); else if (App.view === 'patient') renderPatient(); };
@@ -3082,6 +3087,43 @@ function porAgendar(){
   }
   return out;
 }
+/* ---------- QuickDASH que completa el paciente (enlace por WhatsApp) ---------- */
+const waDe = t => { let d = digits(t); if (!d) return ''; if (d.startsWith('54')) return d; d = d.replace(/^0/, ''); return '54' + d; };
+const qdScore = ans => { const a = ans.filter(x => x > 0); if (a.length < 10) return null; return Math.round(((a.reduce((s, x) => s + x, 0) / a.length) - 1) * 25 * 10) / 10; };
+const qdUltimo = p => (p.quickdash || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+const qdPendiente = p => (p.qdPedidos || []).filter(x => !x.respondido).slice(-1)[0];
+// Abre WhatsApp con el enlace al cuestionario (debe llamarse en el mismo toque, sin esperas antes)
+function qdEnviar(p, ctx = {}){
+  const tel = waDe(p.telefono || p.telefono2);
+  if (!tel){ toast('Falta el teléfono del paciente'); App.current = p.id; patientForm(p, 'Datos del paciente', () => App.view === 'quirofano' ? renderQuirofano() : App.view === 'registro' ? renderRegistro() : renderPatient()); return; }
+  const pf = perfilDoc(App.pf || {}), doc = waDe(pf.telefono) || waDe(CONTACTO.telefono), id = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+  const nom = (p.nombre || '').split(' ')[0], base = location.origin + location.pathname.replace(/[^/]*$/, '');
+  const link = `${base}quickdash.html#i=${id}&n=${encodeURIComponent(nom)}&w=${doc}`;
+  const msg = `Hola ${nom}, te escribimos del consultorio del ${pf.nombre || 'Dr.'} (M.A.N.O). Te pedimos completar un cuestionario breve sobre tu mano (QuickDASH, 2 minutos):\n${link}\nAl terminar, tocá "Enviar mis respuestas por WhatsApp". ¡Gracias!`;
+  const w = window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank'); if (!w) location.href = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg);
+  p.qdPedidos = p.qdPedidos || []; p.qdPedidos.push({ id, enviado: Date.now(), xid: ctx.xid || null, cid: ctx.cid || null });
+  savePatient(p).then(() => { toast('QuickDASH enviado por WhatsApp', true); if (App.view === 'quirofano') renderQuirofano(); else if (App.view === 'registro') renderRegistro(); });
+}
+async function qdRecibir(){
+  const r = App.pendingQD; App.pendingQD = null; if (!r) return;
+  const p = App.patients.find(x => (x.qdPedidos || []).some(q => q.id === r.id));
+  if (!p) return toast('Llegó un QuickDASH, pero no se encontró a qué paciente corresponde (¿lo envió otro dispositivo sin sincronizar?).');
+  const ped = p.qdPedidos.find(q => q.id === r.id), sc = qdScore(r.ans), hoy = isoDate(new Date());
+  if (sc == null) return toast('El QuickDASH llegó incompleto.');
+  const cir = ped.cid ? (p.cirugias || []).find(c => c.id === ped.cid) : (p.cirugias || []).filter(c => c.fecha && c.fecha <= hoy).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+  const post = cir && cir.fecha && cir.fecha < hoy, ya = (p.quickdash || []).some(q => q.id === r.id);
+  openModal('🧮 QuickDASH recibido', `<p><b>${esc(fullName(p))}</b> completó el cuestionario.</p><div style="font-size:40px;font-weight:800;color:var(--pri)">${rqF1(sc)} <span class="sub">/ 100</span></div>
+    ${ya ? '<div class="alert info">Este resultado ya estaba cargado.</div>' : ''}
+    <div class="pdfopts" style="margin-top:10px"><label class="pillopt"><input type="radio" name="qdm" value="preop" ${post ? '' : 'checked'}> Preoperatorio${cir ? ' de la cirugía del ' + fmtDate(cir.fecha) : ''}</label>
+      <label class="pillopt"><input type="radio" name="qdm" value="control" ${post ? 'checked' : ''} ${cir ? '' : 'disabled'}> Control de hoy${cir ? '' : ' (todavía no hay cirugía registrada)'}</label></div>
+    <div class="sub">Queda en la ficha del paciente${cir ? ' y en su registro quirúrgico' : '; cuando registres la cirugía se carga como QuickDASH preoperatorio'}.</div>
+    <div class="actions"><button class="btn" data-act="close">Cerrar</button><button class="btn pri" id="qdOk">Guardar</button></div>`);
+  $('#qdOk').onclick = async () => { const m = document.querySelector('input[name=qdm]:checked').value;
+    if (!ya){ p.quickdash = p.quickdash || []; p.quickdash.push({ id: r.id, fecha: hoy, score: sc, ans: r.ans, momento: m }); }
+    ped.respondido = Date.now();
+    if (cir){ if (m === 'preop'){ cir.preop = cir.preop || {}; cir.preop.qdash = String(sc); } else { cir.controles = cir.controles || []; const k = cir.controles.find(x => x.fecha === hoy); if (k) k.qdash = String(sc); else cir.controles.push({ fecha: hoy, qdash: String(sc) }); } }
+    await savePatient(p); closeModal(); toast('QuickDASH guardado: ' + rqF1(sc), true); if (App.view === 'quirofano') renderQuirofano(); else if (App.view === 'registro') renderRegistro(); else go('patient', p.id); };
+}
 // Parte para quirófano / secretaria: lo que piden siempre es diagnóstico, DNI, fecha de nacimiento y teléfono
 const faltanParte = p => [!p.dni && 'DNI', !p.nacimiento && 'fecha de nacimiento', !p.telefono && 'teléfono'].filter(Boolean);
 function listaQuirofanoTexto(d){
@@ -3090,7 +3132,7 @@ function listaQuirofanoTexto(d){
     ...l.map(({ p, x }, i) => [`${i + 1}. *${fullName(p)}*`,
       `   Diagnóstico: ${dxConLado(x) || '—'}`,
       `   DNI: ${p.dni ? fmtDNI(p.dni) : '—'}`,
-      `   Fecha de nacimiento: ${p.nacimiento ? fmtDate(p.nacimiento) + ' (' + edad(p.nacimiento) + ')' : '—'}`,
+      `   Fecha de nacimiento: ${p.nacimiento ? fmtDate(p.nacimiento) + ' (' + edad(p.nacimiento) + ')' : '—' + (edadAprox(p) ? ' (edad: ' + edadAprox(p) + ')' : '')}`,
       `   Teléfono: ${p.telefono || p.telefono2 || '—'}`,
       p.obraSocial ? `   Cobertura: ${p.obraSocial}${p.nroAfiliado ? ' Nº ' + p.nroAfiliado : ''}` : '',
       (x.codigos || []).length ? `   Práctica: ${x.codigos.map(c => c.c).join(' + ')}` : '',
@@ -3101,6 +3143,7 @@ function qxItemHTML({ p, x }, pasado, cal){
   return `<li style="cursor:default;align-items:flex-start"><div class="grow"><div class="name"><a href="#" data-act="qx-ficha" data-pid="${p.id}">${esc(fullName(p))}</a>${p.nacimiento ? ` <span class="sub">${esc(edad(p.nacimiento))}</span>` : ''}${p.obraSocial ? ` <span class="pill">${esc(p.obraSocial)}</span>` : ''}</div>
     <div style="font-weight:600;color:var(--pri)">🩺 ${esc(dxConLado(x) || 'Sin diagnóstico')}</div>
     <div class="sub">${[p.dni ? 'DNI ' + esc(fmtDNI(p.dni)) : '', p.nacimiento ? 'Nac. ' + fmtDate(p.nacimiento) : '', p.telefono ? '📞 ' + esc(p.telefono) : '', p.obraSocial ? esc(p.obraSocial) + (p.nroAfiliado ? ' Nº ' + esc(p.nroAfiliado) : '') : ''].filter(Boolean).join(' · ')}</div>
+    ${!pasado ? (() => { const u = qdUltimo(p), pe = qdPendiente(p); return `<div style="margin-top:4px" class="row">${u ? `<span class="arpill ok" style="cursor:default">QuickDASH ${rqF1(u.score)} · ${fmtDate(u.fecha)}</span>` : pe ? `<span class="arpill debe" style="cursor:default">📲 QuickDASH enviado ${fmtDate(isoDate(new Date(pe.enviado)))} · sin respuesta</span>` : ''}<button class="btn sm" data-act="qx-qd" data-pid="${p.id}" data-xid="${x.id}" title="Enviar el cuestionario QuickDASH al paciente por WhatsApp">📲 ${u || pe ? 'Reenviar' : 'Enviar'} QuickDASH</button></div>`; })() : ''}
     ${faltanParte(p).length && !pasado ? `<div style="margin-top:4px"><button class="arpill debe" data-act="qx-datos" data-pid="${p.id}" title="Completar datos para el parte de quirófano">⚠️ Falta ${faltanParte(p).join(', ')} · completar</button></div>` : ''}
     ${x.arancel && x.arancel.cobra ? `<div style="margin-top:4px"><button class="arpill ${x.arancel.pagado ? 'ok' : 'debe'}" data-act="qx-pago" data-pid="${p.id}" data-xid="${x.id}" title="Tocá para cambiar">Arancel ${x.arancel.monto ? fmtPesos(x.arancel.monto) : ''} · ${x.arancel.pagado ? '✅ Pagó' : '⏳ No pagó'}</button></div>` : `<div class="sub" style="margin-top:2px">Sin arancel</div>`}
     <div class="sub">${esc(x.desde)}–${esc(x.hasta)}${(x.codigos || []).length ? ' · ' + x.codigos.map(c => esc(c.c)).join(' + ') : ''}${x.anestesia ? ' · ' + esc(x.anestesia) : ''}${x.materiales ? ' · Material: ' + esc(x.materiales.replace(/\n+/g, '; ')) : ''}${x.ortopedia ? ' · 🦴 <b>' + esc(x.ortopedia) + '</b>' : ''}${x.notas ? ' · ' + esc(x.notas) : ''}${x.autor && x.autor.n ? ' · ' + esc(x.autor.n) : ''}</div></div>
@@ -3254,7 +3297,8 @@ function rqVDetalle(){
     ${ctls.map(k => `<tr><td>${fmtDate(k.fecha)}<br><small>${c.fecha ? rqWeeks(c.fecha, k.fecha) + ' sem' : ''}</small></td><td>${k.eva || '—'}</td><td>${k.qdash || '—'}</td><td>${k.prwe || '—'}</td><td>${k.fuerza ? k.fuerza + ' kg' : '—'}${k.fuerzaC ? ` <small>(${rqPct(+k.fuerza, +k.fuerzaC)})</small>` : ''}</td></tr>`).join('')}</table></div>
     ${ult && (ult.flex || ult.ext || ult.pron || ult.sup) ? `<h4>Movilidad (último control)</h4><div class="row">${[['flex', 'Flex'], ['ext', 'Ext'], ['pron', 'Pron'], ['sup', 'Sup']].map(([k, t]) => ult[k] ? `<span class="pill">${t} ${esc(ult[k])}°</span>` : '').join('')}</div>` : ''}
     <div class="row" style="margin-top:10px">${(c.compl || []).map(x => `<span class="rqtag r">${esc(x)}</span>`).join('') || '<span class="rqtag g">Sin complicaciones</span>'}${c.retorno ? `<span class="pill">Retorno laboral: ${esc(c.retorno)} sem</span>` : ''}${c.satisf ? `<span class="pill">Satisfacción ${esc(c.satisf)}/5</span>` : ''}</div>
-    <button class="btn" style="width:100%;margin-top:12px" data-rq="ctl">＋ Cargar control</button></div>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="btn grow" data-rq="ctl">＋ Cargar control</button><button class="btn grow" data-act="rq-qd" data-pid="${p.id}" data-cid="${c.id}">📲 Enviar QuickDASH al paciente</button></div>
+    ${(() => { const pe = qdPendiente(p); return pe ? `<div class="sub" style="margin-top:6px">📲 QuickDASH enviado el ${fmtDate(isoDate(new Date(pe.enviado)))}: cuando el paciente responda, abrí el enlace que te llega por WhatsApp y se carga solo.</div>` : ''; })()}</div>
   <div class="card"><div class="row" style="align-items:center"><div class="grow"><b>📎 Estudios del paciente</b><div class="sub">${(p.adjuntos || []).filter(a => !a.borrado && !a.doc).length} en la ficha (Rx, DICOM, fotos)</div></div><button class="btn sm" data-act="qx-ficha" data-pid="${p.id}">Abrir ficha</button></div></div>
   <div class="row" style="justify-content:space-between"><button class="btn" data-rqtab="casos">← Casos</button><div class="row"><button class="btn danger sm" data-rq="del">Eliminar</button><button class="btn pri" data-rq="edit">Editar</button></div></div>`;
 }
@@ -3392,6 +3436,7 @@ function rqNuevoCaso(p, pf){
   const ped = (p.pedidos || []).filter(x => x.tipoDoc === 'cirugia').slice(-1)[0] || {};
   const c = pr ? cirDeProgramada(pr, pf) : { fecha: isoDate(new Date()), lado: ped.lado || (sectorDeDx(dxDe(p)) || {}).lado || '', dx: ped.dx || dxDe(p), practicas: JSON.parse(JSON.stringify(esIPS(p.obraSocial) ? (ped.ipsCod || []) : (ped.practicas || []))), cirujano: pf.nombre || '', ayudante: '', anestesia: ped.anestesia || '', lugar: ped.institucion || (App.ultimoLugar || 'Hospital Privado Salta'), implantes: (ped.materiales || '').replace(/\n+/g, '; '), ortopedia: ped.ortopedia || '', protocolo: '' };
   c.region = rqRegionDe(c.dx); c.estado = 'seguimiento'; c.controles = []; c.compl = []; c.procs = []; c.rx = { pre: {}, post: {}, final: {} }; c.preop = {};
+  const qd = (p.quickdash || []).filter(q => q.fecha <= (c.fecha || '9999') && q.momento !== 'control').sort((a, b) => b.fecha.localeCompare(a.fecha))[0]; if (qd) c.preop.qdash = String(qd.score);
   return c;
 }
 function rqEditar(p, c){
@@ -3578,6 +3623,7 @@ const evoDeCirugia = c => [`Cirugía${c.lado ? ' (' + ladoTxt(c.lado) + ')' : ''
 async function registrarProgramada(p, x, pf){
   if (x.registrada) return false;
   const c = { ...cirDeProgramada(x, pf), id: uid(), autor: firmaActual(pf), creado: Date.now() };
+  const qd = (p.quickdash || []).filter(q => q.fecha <= (c.fecha || '9999') && q.momento !== 'control').sort((a, b) => b.fecha.localeCompare(a.fecha))[0]; if (qd) c.preop = { qdash: String(qd.score) };
   p.cirugias = p.cirugias || []; p.cirugias.push(c);
   p.evoluciones = p.evoluciones || []; p.evoluciones.push({ id: uid(), fecha: Date.now(), texto: evoDeCirugia(c), autor: firmaActual(pf), practicas: c.practicas });
   x.registrada = c.id; x.modificado = Date.now(); await savePatient(p); return true;
@@ -3960,6 +4006,7 @@ function mergePatients(a, b){
   out.adjuntos = union('adjuntos').map(x => { const o = (older.adjuntos || []).find(y => y.id === x.id), n = (newer.adjuntos || []).find(y => y.id === x.id); if (!o || !n) return x;
     const m = { ...x }; for (const k of ['borrado', 'usado']) { const v = Math.max(o[k] || 0, n[k] || 0); if (v) m[k] = v; } if (o.purgado || n.purgado) m.purgado = true; return m; });
   out.cirugias = union('cirugias');
+  out.quickdash = union('quickdash'); out.qdPedidos = union('qdPedidos');
   out.programadas = union('programadas');
   out.pedidos = union('pedidos').sort((x, y) => (x.creado || 0) - (y.creado || 0));
   out.recetas = union('recetas').sort((x, y) => (x.creado || 0) - (y.creado || 0));
@@ -4039,6 +4086,8 @@ document.addEventListener('click', async e => {
       if (!l.length || !confirm(`¿Pasar ${l.length} cirugía${l.length === 1 ? '' : 's'} al registro de cirugías? Se agrega también la evolución firmada de cada una. Después podés completar ayudante y protocolo desde la ficha.`)) break;
       let n = 0; for (const { p, x } of l) if (await registrarProgramada(p, x, pf)) n++;
       renderQuirofano(); toast(`✅ ${n} cirugía${n === 1 ? '' : 's'} pasada${n === 1 ? '' : 's'} al registro`, true); } break;
+    case 'qx-qd': { const p = byId(el.dataset.pid); qdEnviar(p, { xid: el.dataset.xid }); } break;
+    case 'rq-qd': { const p = byId(el.dataset.pid); qdEnviar(p, { cid: el.dataset.cid }); } break;
     case 'qx-datos': { const p = byId(el.dataset.pid); App.current = p.id; patientForm(p, 'Datos del paciente', () => { App.view === 'quirofano' ? renderQuirofano() : renderPatient(); }); setTimeout(() => { const k = !p.dni ? 'dni' : !p.nacimiento ? 'nacimiento' : 'telefono'; const i = $('#f_' + k); if (i) i.focus(); }, 300); } break;
     case 'qx-cancel': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); if (!x || !confirm(`¿Suspender la cirugía de ${fullName(p)} del ${fmtDate(x.fecha)}? (El evento de Google Calendar se borra desde el calendario.)`)) break; x.cancelada = Date.now(); await savePatient(p); renderQuirofano(); toast('Cirugía suspendida'); } break;
     case 'qx-enviar': { const falt = programadasTodas(el.dataset.d).filter(({ x }) => x.fecha === el.dataset.d).filter(({ p }) => faltanParte(p).length);
@@ -4116,6 +4165,8 @@ setInterval(() => { if (KEY && Date.now() - App.lastActivity > AUTOLOCK_MIN * 60
 document.addEventListener('visibilitychange', () => { if (!KEY) return; if (document.hidden){ saveDraftFromUI(); persistDrafts().catch(() => {}); SES.guardar(); } else { if (Date.now() - App.lastActivity > AUTOLOCK_MIN * 60000) return lock(); Sync.sync(); } });
 window.addEventListener('pagehide', () => { if (KEY){ saveDraftFromUI(); SES.guardar(); } });
 document.addEventListener('focusout', () => setTimeout(() => { if (App.needsRender) refreshView(); }, 200));
+window.addEventListener('hashchange', () => { const qm = location.hash.match(/qd=([A-Za-z0-9]{4,16})\.([0-5]{11})/); if (!qm) return;
+  App.pendingQD = { id: qm[1], ans: qm[2].split('').map(Number) }; try { history.replaceState(null, '', location.pathname + location.search); } catch(_){} if (KEY) qdRecibir(); });
 window.addEventListener('online', () => KEY && Sync.sync());
 window.addEventListener('offline', () => KEY && Sync.setStatus('offline'));
 setInterval(() => { if (KEY) Sync.sync(); }, 30000);
