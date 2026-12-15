@@ -150,6 +150,8 @@ a{color:var(--pri)}
 .luz{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
 .luz.espera{background:#f79009;box-shadow:0 0 0 3px rgba(247,144,9,.22);animation:titila 1.6s ease-in-out infinite}
 .luz.atendido{background:#12b76a;box-shadow:0 0 0 3px rgba(18,183,106,.2)}
+.luz.ausente{background:#d92d20;box-shadow:0 0 0 3px rgba(217,45,32,.18)}
+li.tl-ausente .name{color:var(--muted);text-decoration:line-through}
 @keyframes titila{50%{box-shadow:0 0 0 6px rgba(247,144,9,.08)}}
 li.tl-atendido .name{color:var(--muted)}
 .pill.estado{border:0;cursor:pointer;padding:5px 10px;font-size:13px}
@@ -378,9 +380,69 @@ const SES = {
 const byId = id => App.patients.find(p => p.id === id);
 function setMem(p){ const i = App.patients.findIndex(x => x.id === p.id); if (p.unidoEn){ if (i >= 0) App.patients.splice(i, 1); return; } if (i >= 0) App.patients[i] = p; else App.patients.push(p); }
 
+/* ---------- Aranceles privados: cada médico los cifra con su propia clave (el equipo no puede leerlos) ---------- */
+let PK = null;                       // { kid, raw, key, viejas: [] }
+const PK_ID = '~clave-privada';      // fila personal en la tabla records (sólo la ve su dueño)
+async function pkDeBox(w, k = UKEY){ const o = await dec(w, k); const raw = unb64(o.raw); return { kid: o.kid, raw, key: await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']), viejas: [] }; }
+async function pkBox(pk, k = UKEY){ return { w: await enc({ kid: pk.kid, raw: b64(pk.raw) }, k) }; }
+async function pkNueva(){ const raw = crypto.getRandomValues(new Uint8Array(32)); return { kid: b64url(crypto.getRandomValues(new Uint8Array(6))), raw, key: await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']), viejas: [] }; }
+async function pkSubir(pk, k = UKEY){ const box = await pkBox(pk, k);
+  let r = await Sync.rest('PATCH', `records?id=eq.${encodeURIComponent(PK_ID)}`, { box }, 'return=representation').catch(() => null);
+  if (r && r.ok && r.data && r.data.length) return true;
+  r = await Sync.rest('POST', 'records', { id: PK_ID, box }).catch(() => null); return !!(r && r.ok); }
+async function pkCargar(){
+  if (PK) return PK; if (!UKEY) return null;
+  let loc = null; const m = await DB.getMeta('pk'); if (m && m.w){ try { loc = await pkDeBox(m.w); } catch(_){} }
+  const viejas = []; for (const b of ((await DB.getMeta('pkViejas')) || [])){ try { viejas.push(await pkDeBox(b.w)); } catch(_){} }
+  let pk = null;
+  if (Sync.sess){
+    const r = await Sync.rest('GET', `records?select=box&id=eq.${encodeURIComponent(PK_ID)}`).catch(() => null);
+    if (r && r.ok){
+      let srv = null; if (r.data[0] && r.data[0].box && r.data[0].box.w){ try { srv = await pkDeBox(r.data[0].box.w); } catch(_){} }
+      if (srv){ pk = srv; if (loc && loc.kid !== srv.kid){ viejas.push(loc); await DB.setMeta('pkViejas', [...((await DB.getMeta('pkViejas')) || []), await pkBox(loc)]); } }
+      else if (r.data[0]) pk = loc;                                  // está en el servidor pero no abre con esta clave: se usa la local
+      else { pk = loc || await pkNueva(); if (!(await pkSubir(pk))) { if (!loc) pk = null; } }
+    } else pk = loc;                                                  // sin conexión
+  } else pk = loc || await pkNueva();
+  if (!pk) return null;
+  await DB.setMeta('pk', await pkBox(pk)); pk.viejas = viejas.filter(v => v.kid !== pk.kid); PK = pk; return PK;
+}
+async function pkRecifrar(nk, subir){ if (!PK) return; await DB.setMeta('pk', await pkBox(PK, nk)); await DB.setMeta('pkViejas', await Promise.all(PK.viejas.map(v => pkBox(v, nk)))); if (subir) await pkSubir(PK, nk); }
+const arPuedoMigrar = () => !Sync.eq || Sync.eq.rol === 'admin';
+const arListas = p => [...(p.programadas || []), ...(p.cirugias || [])];
+// Al abrir una ficha: descifra los aranceles propios; los ajenos (o viejos sin cifrar de otro) no se muestran
+async function arAbrir(p){
+  let migrar = false;
+  for (const x of arListas(p)){
+    if (x.arancel && !x._arOk){ if (arPuedoMigrar()){ x._arOk = true; migrar = true; } else { x._arLegacy = x.arancel; delete x.arancel; } }
+    if (!x.arancel && x.arPriv && PK){ for (const k of [PK, ...PK.viejas]){ const b = x.arPriv[k.kid]; if (!b) continue; try { x.arancel = await dec(b, k.key); x._arOk = true; if (k !== PK) migrar = true; break; } catch(_){} } }
+  }
+  return migrar;
+}
+// Al guardar: el arancel visible se cifra con la clave propia; lo de los demás queda como estaba
+async function arSellar(p){
+  if (!arListas(p).some(x => 'arancel' in x || x._arLegacy || x._arOk)) return p;
+  const o = JSON.parse(JSON.stringify(p));
+  for (const x of arListas(o)){
+    const tiene = 'arancel' in x, ar = x.arancel; delete x.arancel; delete x._arOk;
+    if (x._arLegacy){ x.arancel = x._arLegacy; delete x._arLegacy; }
+    if (!tiene) continue;
+    if (!PK){ x.arancel = ar; continue; }                             // sin clave todavía: se protege al volver a guardar
+    x.arPriv = { ...(x.arPriv || {}) }; for (const v of PK.viejas) delete x.arPriv[v.kid];
+    if (ar && ar.cobra) x.arPriv[PK.kid] = await enc(ar, PK.key); else delete x.arPriv[PK.kid];
+    if (!Object.keys(x.arPriv).length) delete x.arPriv;
+  }
+  return o;
+}
+const encP = async p => enc(await arSellar(p));
+// Después de sincronizar: abre los aranceles propios y cifra los que quedaban sin cifrar
+async function arPreparar(){
+  if (!(await pkCargar())) return;
+  for (const p of App.patients.slice()){ if (await arAbrir(p)) await savePatient(p); }
+}
 async function savePatient(p){
   p.actualizado = Date.now();
-  const box = await enc(p);
+  const box = await encP(p);
   const old = await DB.get(p.id);
   await DB.put({ id: p.id, box, rev: old ? old.rev : null, dirty: true, lv: ((old && old.lv) || 0) + 1 });
   setMem(p);
@@ -485,7 +547,7 @@ const Sync = {
   async adoptDataKey(raw){
     if (!sameRaw(DKRAW, raw)){
       await setDataKey(raw);
-      const recs = []; for (const p of App.patients){ const old = await DB.get(p.id); recs.push({ id: p.id, box: await enc(p), rev: null, dirty: true, lv: ((old && old.lv) || 0) + 1 }); }
+      const recs = []; for (const p of App.patients){ const old = await DB.get(p.id); recs.push({ id: p.id, box: await encP(p), rev: null, dirty: true, lv: ((old && old.lv) || 0) + 1 }); }
       if (recs.length) await DB.putMany(recs);
       this.lastRev = 0; await DB.setMeta('lastRev', 0);
     }
@@ -534,12 +596,12 @@ const Sync = {
   async migrateLegacy(){
     let from = 0;
     for (;;){
-      const r = await this.rest('GET', `records?select=id,box&order=id.asc&offset=${from}&limit=500`);
+      const r = await this.rest('GET', `records?select=id,box&id=neq.${encodeURIComponent(PK_ID)}&order=id.asc&offset=${from}&limit=500`);
       if (!r.ok || !r.data || !r.data.length) break;
       for (const row of r.data){
         let p; try { p = await dec(row.box, UKEY); } catch(_){ continue; }
         const cur = byId(p.id); const m = cur ? mergePatients(cur, p) : p;
-        const old = await DB.get(m.id); await DB.put({ id: m.id, box: await enc(m), rev: null, dirty: true, lv: ((old && old.lv) || 0) + 1 }); setMem(m);
+        await arAbrir(m); const old = await DB.get(m.id); await DB.put({ id: m.id, box: await encP(m), rev: null, dirty: true, lv: ((old && old.lv) || 0) + 1 }); setMem(m);
       }
       if (r.data.length < 500) break; from += 500;
     }
@@ -641,12 +703,12 @@ const Sync = {
     let remote; try { remote = await dec(row.box); } catch(_){ return; }  // registro cifrado con otra clave: se ignora
     if (local && local.dirty){
       // Hubo cambios en los dos lados: se combinan (no se pierde ninguna evolución ni turno).
-      const m = mergePatients(byId(row.id) || await dec(local.box), remote);
-      await DB.put({ id: row.id, box: await enc(m), rev: row.rev, dirty: true, lv: (local.lv || 0) + 1 });
+      const m = mergePatients(byId(row.id) || await dec(local.box), remote); await arAbrir(m);
+      await DB.put({ id: row.id, box: await encP(m), rev: row.rev, dirty: true, lv: (local.lv || 0) + 1 });
       setMem(m);
     } else {
       await DB.put({ id: row.id, box: row.box, rev: row.rev, dirty: false, lv: (local && local.lv) || 0 });
-      setMem(remote);
+      await arAbrir(remote); setMem(remote);
     }
     this.changed = true;
   },
@@ -735,6 +797,7 @@ const Sync = {
     if (this.eq){ const m = await this.rest('PATCH', `miembros?equipo_id=eq.${this.eq.id}&user_id=eq.${this.sess.user_id}`, { clave }, 'return=representation'); if (!m.ok || !m.data.length) throw new Error('No se pudo actualizar tu clave en el equipo.'); }
     const r = await this.rest('PATCH', `vault?user_id=eq.${this.sess.user_id}`, { salt: b64(sb), verifier }, 'return=representation');
     if (!r.ok || !r.data.length) throw new Error('No se pudo actualizar la clave en el servidor.');
+    await pkRecifrar(nk, true);
     UKEY = nk; this.vaultAt = r.data[0].updated_at; SES.guardar();
     await DB.setMeta('salt', b64(sb)); await DB.setMeta('verifier', verifier); await DB.setMeta('dk', clave); await DB.setMeta('vaultAt', this.vaultAt);
     await this.saveSess();
@@ -847,7 +910,7 @@ function showSetup(){
 }
 async function loadPatients(){
   const recs = await DB.all(); const out = [];
-  for (const r of recs){ try { out.push(await dec(r.box)); } catch(_){} }
+  for (const r of recs){ try { const p = await dec(r.box); await arAbrir(p); out.push(p); } catch(_){} }
   App.patients = out.filter(p => !p.unidoEn);
 }
 function showUnlock(msg){
@@ -875,7 +938,7 @@ async function lock(msg){
   Dict.stop(); SES.borrar();
   try { await persistDrafts(); } catch(_){}
   Sync.reset();
-  KEY = null; UKEY = null; DKRAW = null; App.patients = []; App.drafts = {}; App.current = null; App.view = 'home';
+  KEY = null; UKEY = null; DKRAW = null; PK = null; App.patients = []; App.drafts = {}; App.current = null; App.view = 'home';
   closeModal(); showUnlock(msg);
 }
 
@@ -919,6 +982,7 @@ async function startApp(){
   Sync.lastReconcile = 0;
   await Sync.sync();
   App.pf = await DB.getMeta('perfil');
+  await arPreparar().catch(() => {}); if (App.view !== 'patient') go(App.view, App.current);
   if (App.pendingQD) setTimeout(() => qdRecibir(), 400);
   if (Sync.eq) qdBuzon().then(r => { if (r.nuevos) toast(`🧮 Llegaron ${r.nuevos} QuickDASH de pacientes y ya están en sus fichas`, true); if (r.sueltos) toast(`🧮 Hay ${r.sueltos} QuickDASH sin paciente asignado (Quirófano → QuickDASH)`); }).catch(() => {});
   if (App.pendingInvite && Sync.eq) { App.pendingInvite = ''; toast('Este dispositivo ya está conectado a un equipo.'); }
@@ -1005,7 +1069,7 @@ function patientLi(p, extra=''){
 }
 function turnoLi(t, p){
   const st = estadoTurno(t, p);
-  return `<li data-pid="${p.id}" class="tl-${st}"><span class="luz ${st}" title="${st === 'atendido' ? 'Atendido' : 'En espera'}"></span><div class="hora">${esc(t.hora || '--:--')}</div><div class="grow"><div class="name">${esc(fullName(p))}</div>
+  return `<li data-pid="${p.id}" class="tl-${st}"><span class="luz ${st}" title="${({ atendido: 'Atendido', ausente: 'Ausente', espera: 'En espera' })[st]}"></span><div class="hora">${esc(t.hora || '--:--')}</div><div class="grow"><div class="name">${esc(fullName(p))} ${faltasPill(p)}</div>
     <div class="sub">${[esc(t.motivo), esc(p.obraSocial), esc(t.nota)].filter(Boolean).join(' · ') || '&nbsp;'}</div></div>${estadoBtn(t, p)}</li>`;
 }
 function turnosDe(fecha){
@@ -1051,7 +1115,7 @@ function renderPatient(){
     <button class="btn sm" data-act="editp">✏️ Datos</button><button class="btn sm" data-act="newturno">📅 Turno</button><button class="btn sm" data-act="print">🖨️ Imprimir</button><button class="btn sm" data-act="pacs">🏥 Ver en PACS</button></div>
   <div class="card">
     <div class="row"><div class="avatar" style="width:52px;height:52px;font-size:20px">${esc(initials(p))}</div>
-    <div class="grow"><div class="name" style="font-size:21px">${esc(fullName(p))}</div>
+    <div class="grow"><div class="name" style="font-size:21px">${esc(fullName(p))} ${faltasPill(p)}</div>
     <div class="sub">${[p.dni ? 'DNI ' + esc(fmtDNI(p.dni)) : '', p.nacimiento ? fmtDate(p.nacimiento) + ' (' + edad(p.nacimiento) + ')' : edadAprox(p), ({F:'Femenino',M:'Masculino'})[p.sexo] || '', esc(p.obraSocial) + (p.nroAfiliado ? ' Nº ' + esc(p.nroAfiliado) : '')].filter(Boolean).join(' · ')}</div>
     ${p.telefono ? `<div class="sub">📞 <a href="tel:${esc(tel)}">${esc(p.telefono)}</a> · <a href="https://wa.me/${esc(waNum)}" target="_blank" rel="noopener">WhatsApp</a>${p.telefono2 ? ` · otro: <a href="tel:${esc(digits(p.telefono2))}">${esc(p.telefono2)}</a>` : ''}</div>` : ''}</div></div>
     <div class="dxbox ${dxDe(p) ? '' : 'vacio'}"><div class="grow"><span class="dxlbl">🩺 Diagnóstico</span>${p.dxAuto ? '<span class="sub"> · tomado de la última evolución</span>' : ''}${dxDe(p) ? `<div class="dxtxt">${esc(docCap(dxDe(p)))}</div>` : '<div class="sub">Sin diagnóstico cargado</div>'}
@@ -2233,7 +2297,8 @@ function showLista(res, text){
       p.turnos = p.turnos || [];
       const t = p.turnos.find(t => t.fecha === f && (t.hora || '') === (r.hora || ''));
       if (t){ if (r.nota && !t.nota) t.nota = r.nota; }
-      else { p.turnos.push({ id: uid(), fecha: f, hora: r.hora, motivo: '', nota: r.nota, estado: 'espera', origen: 'lista' }); turnos++; }   // el estado lo da la evolución
+      else { p.turnos.push({ id: uid(), fecha: f, hora: r.hora, motivo: '', nota: r.nota, estado: r.estado === 'ausente' ? 'ausente' : 'espera', origen: 'lista' }); turnos++; }
+      if (t && r.estado === 'ausente' && !t.manual && !evolDelDia(p, f)) t.estado = 'ausente';   // el estado lo da la evolución
       await savePatient(p);
     }
     closeModal(); toast(`Listo: ${turnos} turnos cargados · ${nuevos} pacientes nuevos`, true);
@@ -2244,14 +2309,18 @@ function showLista(res, text){
 /* ===================== Estado de turnos (En espera / Atendido) ===================== */
 // Un turno pasa a "Atendido" solo cuando el paciente tiene una evolución ese día (o si se marca a mano).
 const evolDelDia = (p, f) => (p.evoluciones || []).some(e => isoDate(new Date(e.fecha)) === f);
-function estadoTurno(t, p){ if (t.manual) return t.estado === 'atendido' ? 'atendido' : 'espera'; return (t.estado === 'atendido' || evolDelDia(p, t.fecha)) ? 'atendido' : 'espera'; }
+function estadoTurno(t, p){ if (t.manual) return ['atendido', 'ausente'].includes(t.estado) ? t.estado : 'espera'; if (t.estado === 'ausente' && !evolDelDia(p, t.fecha)) return 'ausente'; return (t.estado === 'atendido' || evolDelDia(p, t.fecha)) ? 'atendido' : 'espera'; }
+const EST_TXT = { atendido: '✓ Atendido', espera: '● En espera', ausente: '✕ Ausente' }, EST_CLS = { atendido: 'ok', espera: 'warn', ausente: 'danger' };
 function estadoBtn(t, p){ const st = estadoTurno(t, p);
-  return `<button class="pill estado ${st === 'atendido' ? 'ok' : 'warn'}" data-act="tog-estado" data-pid="${p.id}" data-tid="${t.id}" title="Tocar para cambiar">${st === 'atendido' ? '✓ Atendido' : '● En espera'}</button>`; }
-function conteoTurnos(list){ if (!list.length) return ''; const at = list.filter(([t, p]) => estadoTurno(t, p) === 'atendido').length;
-  return ` <span class="conteo"><span class="luz espera"></span>${list.length - at} en espera <span class="luz atendido"></span>${at} atendido${at === 1 ? '' : 's'}</span>`; }
+  return `<button class="pill estado ${EST_CLS[st]}" data-act="tog-estado" data-pid="${p.id}" data-tid="${t.id}" title="Tocar para cambiar: en espera → atendido → ausente">${EST_TXT[st]}</button>`; }
+function conteoTurnos(list){ if (!list.length) return ''; const n = k => list.filter(([t, p]) => estadoTurno(t, p) === k).length, at = n('atendido'), au = n('ausente');
+  return ` <span class="conteo"><span class="luz espera"></span>${list.length - at - au} en espera <span class="luz atendido"></span>${at} atendido${at === 1 ? '' : 's'}${au ? ` <span class="luz ausente"></span>${au} ausente${au === 1 ? '' : 's'}` : ''}</span>`; }
+// Cuántas veces faltó (turnos marcados ausente)
+const faltas = p => (p.turnos || []).filter(t => estadoTurno(t, p) === 'ausente');
+function faltasPill(p){ const f = faltas(p); return f.length ? `<span class="pill danger" title="Faltó: ${f.map(t => fmtDate(t.fecha)).join(', ')}">Faltó ${f.length} ${f.length === 1 ? 'vez' : 'veces'}</span>` : ''; }
 async function togEstado(pid, tid){
   const p = byId(pid), t = p && (p.turnos || []).find(x => x.id === tid); if (!t) return;
-  const st = estadoTurno(t, p); t.manual = true; t.estado = st === 'atendido' ? 'espera' : 'atendido';
+  const st = estadoTurno(t, p); t.manual = true; t.estado = { espera: 'atendido', atendido: 'ausente', ausente: 'espera' }[st];
   await savePatient(p);
   if (App.view === 'patient') renderPatient(); else if (App.view === 'turnos') renderTurnos(); else renderResults();
 }
@@ -3827,7 +3896,7 @@ async function agendarCirugiaModal(base, existente){
       <div id="agArDet" class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;${x.arancel.cobra ? '' : 'display:none'}">
         <label class="row" style="gap:6px;align-items:center">$ <input class="i" type="number" min="0" step="1000" inputmode="numeric" id="agMonto" value="${esc(x.arancel.monto)}" placeholder="Monto" style="width:150px"></label>
         <div class="chips" id="agPago"><button type="button" class="chip ${x.arancel.pagado ? '' : 'on'}" data-v="0">⏳ Pendiente</button><button type="button" class="chip ${x.arancel.pagado ? 'on' : ''}" data-v="1">✅ Pagó</button></div></div>
-      <div class="sub" style="margin-top:6px">El arancel queda sólo en la app: no se manda a Google Calendar ni a la lista del quirófano.</div></div>
+      <div class="sub" style="margin-top:6px">El arancel lo ves sólo vos (queda cifrado con tu clave, ni tu equipo lo ve) y no se manda a Google Calendar ni a la lista del quirófano.</div></div>
     ${codigos.length ? `<div class="sub" style="margin-bottom:8px">Práctica: ${codigos.map(i => '<b>' + esc(i.c) + '</b>').join(' + ')}</div>` : ''}
     <div class="grid2"><label class="f"><span>Material / implantes (osteosíntesis, etc.)</span><textarea class="i" id="agMat" style="min-height:44px" placeholder="Ej: placa volar 2,4 mm + tornillos">${esc(x.materiales || '')}</textarea></label>
       <label class="f"><span>Ortopedia que lo provee</span><input class="i" id="agOrto" list="agOrtoL" value="${esc(x.ortopedia || '')}" placeholder="Ej: Ortopedia Citymed">${ortoDL('agOrtoL')}</label></div>
@@ -3857,7 +3926,7 @@ async function agendarCirugiaModal(base, existente){
 }
 const cirDeProgramada = (x, pf) => ({ fecha: x.fecha, lado: x.lado || '', dx: x.dx || '', practicas: JSON.parse(JSON.stringify(x.codigos || [])),
   cirujano: (x.autor && x.autor.n) || pf.nombre || '', ayudante: '', anestesia: x.anestesia || ANESTESIAS[1] || '', lugar: x.institucion || '', implantes: (x.materiales || '').replace(/\n+/g, '; '),
-  ortopedia: x.ortopedia || '', protocolo: x.notas || '', programadaId: x.id, ...(x.arancel && x.arancel.cobra ? { arancel: { ...x.arancel } } : {}) });
+  ortopedia: x.ortopedia || '', protocolo: x.notas || '', programadaId: x.id, ...(x.arancel && x.arancel.cobra ? { arancel: { ...x.arancel }, _arOk: true } : {}), ...(x.arPriv ? { arPriv: { ...x.arPriv } } : {}), ...(x._arLegacy ? { _arLegacy: { ...x._arLegacy } } : {}) });
 const evoDeCirugia = c => [`Cirugía${c.lado ? ' (' + ladoTxt(c.lado) + ')' : ''}: ${(c.practicas || []).map(i => i.c + (i.d ? ' ' + nunCorto(i.d, 90) : '')).join('; ') || 'sin código'}`.replace(/[.…]?$/, m => m === '…' ? '…' : '.'),
   c.dx ? `Diagnóstico: ${c.dx}`.replace(/\.?$/, '.') : '', `Cirujano: ${c.cirujano}${c.ayudante ? '. Ayudante: ' + c.ayudante : ''}. Anestesia: ${c.anestesia}${c.lugar ? '. ' + c.lugar : ''}.`,
   c.implantes ? `Implantes: ${c.implantes}${c.ortopedia ? ' (' + c.ortopedia + ')' : ''}.` : '', c.protocolo].filter(Boolean).join('\n');
@@ -4274,7 +4343,7 @@ function changePass(){
       closeModal(); toast('Clave cambiada en la cuenta. En los otros dispositivos te va a pedir la clave nueva.'); return;
     }
     const salt = crypto.getRandomValues(new Uint8Array(16)); const nk = await deriveKey($('#cp1').value, salt);
-    await DB.setMeta('dk', await wrapDK(DKRAW, nk)); await DB.setMeta('salt', b64(salt)); await DB.setMeta('verifier', await enc(VERIF, nk));
+    await pkRecifrar(nk, false); await DB.setMeta('dk', await wrapDK(DKRAW, nk)); await DB.setMeta('salt', b64(salt)); await DB.setMeta('verifier', await enc(VERIF, nk));
     UKEY = nk; SES.guardar(); closeModal(); toast('Clave cambiada. Descargá un respaldo nuevo.'); };
 }
 
