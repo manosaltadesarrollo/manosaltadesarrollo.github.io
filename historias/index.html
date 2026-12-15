@@ -58,6 +58,9 @@ textarea.i{resize:vertical;min-height:90px}
 @media (max-width:560px){.grid2{grid-template-columns:1fr}}
 .alert{border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:15px}
 .alert.danger{background:var(--danger2);color:var(--danger);font-weight:600}
+.qdbox{display:flex;gap:8px;align-items:center;margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--acc)}
+.qdchip{background:var(--pri2);border-radius:999px;padding:3px 10px;font-size:14px}.qdchip.post{background:#e7f6ec}
+.qdt td,.qdt th{font-size:13px;vertical-align:top}.qdt td.v4,.qdt td.v5{color:#b3261e}.qdt td.v1{color:#17663a}
 .listrow{padding:7px 0;border-bottom:1px solid var(--line)}.listrow:last-child{border-bottom:0}
 .alert.warn{background:var(--warn2);color:var(--warn)}
 .alert.info{background:var(--pri2);color:var(--ink)}
@@ -1054,6 +1057,7 @@ function renderPatient(){
     <div class="dxbox ${dxDe(p) ? '' : 'vacio'}"><div class="grow"><span class="dxlbl">🩺 Diagnóstico</span>${p.dxAuto ? '<span class="sub"> · tomado de la última evolución</span>' : ''}${dxDe(p) ? `<div class="dxtxt">${esc(docCap(dxDe(p)))}</div>` : '<div class="sub">Sin diagnóstico cargado</div>'}
       ${p.dxAuto && p.dxAnterior ? `<div class="sub" style="margin-top:4px">Antes: ${esc(docCap(p.dxAnterior))} · <a href="#" data-act="dxvolver">volver al anterior</a> · <a href="#" data-act="dxok">está bien</a></div>` : ''}</div>
       <button class="btn sm" data-act="dx">${dxDe(p) ? '✏️' : '＋ Agregar'}</button>${dxDe(p) ? '<button class="btn sm pri" data-act="rx">💊 Receta</button><button class="btn sm pri" data-act="cert">📝 Certificado</button><button class="btn sm pri" data-act="kine">🏃 Kinesio</button>' : ''}</div>
+    ${qdFichaHTML(p)}
     ${p.alergias ? `<div class="alert danger" style="margin:12px 0 0">⚠️ ALERGIAS: ${esc(p.alergias)}</div>` : ''}
     ${(p.antecedentes || p.medicacion) ? `<details style="margin-top:12px" open><summary>Antecedentes y medicación</summary>
       ${p.antecedentes ? `<div style="white-space:pre-wrap;margin-top:6px">${esc(p.antecedentes)}</div>` : ''}
@@ -3095,7 +3099,7 @@ function porAgendar(){
 const waDe = t => { let d = digits(t); if (!d) return ''; if (d.startsWith('54')) return d; d = d.replace(/^0/, ''); return '54' + d; };
 const qdScore = ans => { const a = ans.filter(x => x > 0); if (a.length < 10) return null; return Math.round(((a.reduce((s, x) => s + x, 0) / a.length) - 1) * 25 * 10) / 10; };
 const qdUltimo = p => (p.quickdash || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
-const qdPendiente = p => (p.qdPedidos || []).filter(x => !x.respondido).slice(-1)[0];
+const qdPendiente = p => (p.qdPedidos || []).filter(x => !x.respondido && !x.grupal).slice(-1)[0];
 // Copia el enlace al cuestionario para pasárselo al paciente (por la secretaria, mensaje, etc.); la respuesta llega sola al buzón
 async function qdEnviar(p, ctx = {}){
   const k = QD.k || await qdClaves(true);
@@ -3253,15 +3257,35 @@ async function qdGrupoModal(momento = 'pre'){
     <div class="actions"><button class="btn" data-act="close">Cerrar</button><button class="btn pri" id="qdCopy">📋 Copiar mensaje</button></div>`);
   const otro = $('#qdPre') || $('#qdPost'); if (otro) otro.onclick = () => qdGrupoModal(post ? 'pre' : 'post');
   $('#qdCopy').onclick = async () => { const t = $('#qdMsg'); try { await navigator.clipboard.writeText(t.value); } catch(_){ t.select(); document.execCommand('copy'); }
-    for (const { p, x } of lista){ if ((p.qdPedidos || []).some(q => !q.respondido && (q.momento || 'pre') === momento)) continue; p.qdPedidos = p.qdPedidos || []; p.qdPedidos.push({ id: 'g' + uid().slice(0, 8), enviado: Date.now(), xid: x.id || null, grupal: true, momento }); await savePatient(p); }
     closeModal(); toast('Mensaje copiado: pegalo y mandáselo a tu secretaria', true); if (App.view === 'quirofano') renderQuirofano(); else if (App.view === 'qd') renderQD(); };
+}
+const QD_TIPO = ['dif', 'dif', 'dif', 'dif', 'dif', 'dif', 'int', 'lim', 'sin', 'sin', 'dor'];
+const QD_ETQ = { dif: ['Ninguna dificultad', 'Dificultad leve', 'Dificultad moderada', 'Mucha dificultad', 'Imposible'], int: ['Nada', 'Un poco', 'Moderadamente', 'Bastante', 'Muchísimo'],
+  lim: ['Nada limitado', 'Un poco limitado', 'Moderadamente limitado', 'Muy limitado', 'Imposible'], sin: ['Ninguno', 'Leve', 'Moderado', 'Severo', 'Extremo'], dor: ['Ninguna dificultad', 'Dificultad leve', 'Dificultad moderada', 'Mucha dificultad', 'No puedo dormir'] };
+const qdOrden = p => (p.quickdash || []).slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+const qdMom = q => q.momento === 'control' ? 'Post' : 'Pre';
+function qdFichaHTML(p){
+  const L = qdOrden(p); if (!L.length) return qdPendiente(p) ? '<div class="qdbox"><span class="dxlbl">🧮 QuickDASH</span> <span class="sub">enviado, esperando respuesta</span></div>' : '';
+  const pre = L.filter(q => q.momento !== 'control').pop(), post = L.filter(q => q.momento === 'control').pop();
+  const dif = pre && post && post.fecha >= pre.fecha ? Math.round((pre.score - post.score) * 10) / 10 : null;
+  return `<div class="qdbox"><div class="grow"><span class="dxlbl">🧮 QuickDASH</span>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">${L.map(q => `<span class="qdchip ${q.momento === 'control' ? 'post' : ''}">${qdMom(q)} <b>${rqF1(q.score)}</b> <span class="sub">${fmtDate(q.fecha)}</span></span>`).join('')}</div>
+    ${dif != null ? `<div class="sub" style="margin-top:4px">${dif > 0 ? '📉 Mejoró ' + rqF1(dif) + ' puntos' : dif < 0 ? '📈 Empeoró ' + rqF1(-dif) + ' puntos' : 'Sin cambios'} desde antes de la cirugía (0 = sin limitación · 100 = máxima)</div>` : ''}</div>
+    <button class="btn sm" data-act="qd-ver" data-pid="${p.id}">Ver respuestas</button></div>`;
+}
+function qdVerModal(p){
+  const L = qdOrden(p).filter(q => Array.isArray(q.ans) && q.ans.length === 11);
+  if (!L.length) return toast('Este QuickDASH se cargó sólo con el puntaje, sin las respuestas.');
+  openModal('🧮 QuickDASH · ' + esc(fullName(p)), `<div style="overflow-x:auto"><table class="rqt qdt"><thead><tr><th>Pregunta</th>${L.map(q => `<th>${qdMom(q)}<br><span class="sub">${fmtDate(q.fecha)}</span></th>`).join('')}</tr></thead><tbody>
+    ${RQ_QD.map((t, i) => `<tr><td>${i + 1}. ${esc(t)}</td>${L.map(q => { const v = +q.ans[i]; return `<td class="v${v}">${v ? `<b>${v}</b> ${esc(QD_ETQ[QD_TIPO[i]][v - 1])}` : '—'}</td>`; }).join('')}</tr>`).join('')}
+    <tr><td><b>Puntaje (0–100)</b></td>${L.map(q => `<td><b style="font-size:17px;color:var(--pri)">${rqF1(q.score)}</b></td>`).join('')}</tr></tbody></table></div>
+    <div class="sub" style="margin-top:6px">1 = sin dificultad … 5 = imposible / extremo.${L.some(q => q.origen === 'paciente') ? ' Respuestas completadas por el paciente desde el enlace.' : ''}</div>
+    <div class="actions"><button class="btn pri" data-act="close">Cerrar</button></div>`);
 }
 async function renderQD(){
   const m = $('#main');
   const recibidos = []; for (const p of App.patients) for (const q of (p.quickdash || [])) recibidos.push({ p, q });
   recibidos.sort((a, b) => (b.q.fecha || '').localeCompare(a.q.fecha || ''));
-  const pend = []; for (const p of App.patients) for (const x of (p.qdPedidos || [])) if (!x.respondido) pend.push({ p, x });
-  pend.sort((a, b) => b.x.enviado - a.x.enviado);
   const sinSync = !Sync.eq;
   m.innerHTML = `${qxTabs('qd')}
   <section class="card"><h2>🧮 QuickDASH de pacientes</h2>
@@ -3270,8 +3294,7 @@ async function renderQD(){
     <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">${sinSync ? '' : '<button class="btn" data-act="qd-actualizar">🔄 Buscar respuestas</button><button class="btn" data-act="qd-grupo">🧮 Mensaje para todos (pre o postquirúrgico)</button>'}</div>
   </section>
   <section class="card" id="qdSueltos" style="display:none"></section>
-  <section class="card"><h3>📨 Enviados sin responder (${pend.length})</h3>${pend.length ? pend.slice(0, 40).map(({ p, x }) => `<div class="listrow"><a href="#" data-act="qd-pac" data-id="${p.id}"><b>${esc(fullName(p))}</b></a> <span class="sub">· enviado ${fmtDate(isoDate(new Date(x.enviado)))}</span></div>`).join('') : '<div class="sub">Ninguno.</div>'}</section>
-  <section class="card"><h3>✅ Recibidos (${recibidos.length})</h3>${recibidos.length ? recibidos.slice(0, 80).map(({ p, q }) => `<div class="listrow"><a href="#" data-act="qd-pac" data-id="${p.id}"><b>${esc(fullName(p))}</b></a> <span class="sub">· ${fmtDate(q.fecha)} · ${q.momento === 'control' ? 'control' : 'preoperatorio'}${q.origen === 'paciente' ? ' · lo completó el paciente' : ''}</span> <b style="float:right;color:var(--pri)">${rqF1(q.score)}</b></div>`).join('') : '<div class="sub">Todavía no hay resultados.</div>'}</section>`;
+  <section class="card"><h3>✅ Respondieron (${recibidos.length})</h3>${recibidos.length ? recibidos.slice(0, 80).map(({ p, q }) => `<div class="listrow"><a href="#" data-act="qd-pac" data-id="${p.id}"><b>${esc(fullName(p))}</b></a> <span class="sub">· ${fmtDate(q.fecha)} · ${q.momento === 'control' ? 'control' : 'preoperatorio'}${q.origen === 'paciente' ? ' · lo completó el paciente' : ''}</span> <a href="#" data-act="qd-ver" data-pid="${p.id}" style="float:right;margin-left:10px">Ver</a><b style="float:right;color:var(--pri)">${rqF1(q.score)}</b></div>`).join('') : '<div class="sub">Todavía no hay resultados.</div>'}</section>`;
   if (sinSync) return;
   const r = await qdBuzon(); if (App.view !== 'qd') return;
   const est = $('#qdEstado'); if (est) est.textContent = r.error === 'red' ? 'No se pudo consultar el servidor (¿sin conexión, o falta correr la actualización de la base de datos?).' : r.error === 'claves' ? 'No se pudo preparar el buzón. Revisá que se haya corrido la actualización de la base de datos (supabase.sql).' : r.nuevos ? `Se cargaron ${r.nuevos} respuesta${r.nuevos > 1 ? 's' : ''} nueva${r.nuevos > 1 ? 's' : ''}.` : (QD.aviso || 'Sin respuestas nuevas.');
@@ -4332,6 +4355,7 @@ ${falt.map(({ p }) => '• ' + fullName(p) + ': ' + faltanParte(p).join(', ')).j
     case 'estad': closeModal(); rqGo('stats'); break;
     case 'qdbuzon': closeModal(); go('qd'); break;
     case 'repetidos': e.preventDefault(); closeModal(); repetidosModal(); break;
+    case 'qd-ver': e.preventDefault(); qdVerModal(byId(el.dataset.pid)); break;
     case 'qd-grupo': e.preventDefault(); qdGrupoModal(); break;
     case 'qd-actualizar': e.preventDefault(); renderQD(); break;
     case 'qd-pac': e.preventDefault(); go('patient', el.dataset.id); break;
