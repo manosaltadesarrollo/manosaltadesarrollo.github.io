@@ -949,7 +949,7 @@ async function lock(msg){
 
 /* ===================== App principal ===================== */
 async function startApp(){
-  App.lastActivity = Date.now(); SES.guardar();
+  App.lastActivity = Date.now(); SES.guardar(); PAL.cargar();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(_){}
   $('#app').innerHTML = `
   <header class="top">
@@ -974,6 +974,7 @@ async function startApp(){
     <button data-act="lista">📋 Cargar lista del día</button>
     <button data-act="quirofano">🏥 Quirófano: cirugías programadas</button>
     <button data-act="repetidos">👥 Pacientes repetidos</button>
+    <button data-act="palabras">🗣️ Palabras del dictado</button>
     <button data-act="pacscfg">🏥 Portales de estudios (PACS)</button>
     <button data-act="help">❓ Cómo se usa</button>
     <button data-act="autolock">⏱️ Bloqueo automático</button>
@@ -2819,7 +2820,7 @@ function sectorDeDx(dx){
   return { reg: r, lado };
 }
 // Diagnóstico a partir del texto de una evolución: "Dx: …", "Diagnóstico: …" o la patología mencionada ("fractura de…", "dedo en gatillo…")
-const PATOLOGIAS = 'fractura(?:\\s*-?\\s*luxaci[oó]n)?|luxaci[oó]n|subluxaci[oó]n|esguince|tenosinovitis|tendinitis|tendinopat[ií]a|tendinosis|s[ií]ndrome\\s+(?:del?\\s+)?(?:t[uú]nel|canal|compartimental|de\\s+\\w+)|dedo\\s+en\\s+(?:gatillo|resorte|martillo|mazo|ojal|cuello\\s+de\\s+cisne)|pulgar\\s+en\\s+(?:gatillo|resorte)|enfermedad\\s+de\\s+\\w+|contractura\\s+de\\s+dupuytren|rizartrosis|artrosis|osteoartritis|artritis|epicondilitis|epitrocleitis|bursitis|gangli[oó]n|quiste\\s+(?:sinovial|artrosinovial|mucoso|epidermoide)|lesi[oó]n|rotura|ruptura|desgarro|secci[oó]n|herida|amputaci[oó]n|neuropat[ií]a|neuritis|compresi[oó]n|atrapamiento|pseudoartrosis|seudoartrosis|consolidaci[oó]n\\s+viciosa|retardo\\s+de\\s+consolidaci[oó]n|necrosis|inestabilidad|rigidez|tumor|tumoraci[oó]n|impactaci[oó]n|s[ií]ndrome\\s+de\\s+impactaci[oó]n|condromalacia|sinovitis|lipoma|condroma|encondroma|infecci[oó]n|panadizo|paroniquia|absceso|celulitis|osteomielitis|mallet\\s+finger|quervain|kienb[oö]ck|dupuytren|postoperatorio|post\\s*operatorio|posoperatorio|pos\\s*operatorio|pop|p\\.o\\.p\\.?|post?\\s*-?\\s*qx|post?\\s*-?\\s*quir[uú]rgico';
+const PATOLOGIAS = 'fractura(?:\\s*-?\\s*luxaci[oó]n)?|luxaci[oó]n|subluxaci[oó]n|esguince|tenosinovitis|tendinitis|tendinopat[ií]a|tendinosis|s[ií]ndrome\\s+(?:del?\\s+)?(?:t[uú]nel|canal|compartimental|de\\s+\\w+)|dedo\\s+en\\s+(?:gatillo|resorte|martillo|mazo|ojal|cuello\\s+de\\s+cisne)|pulgar\\s+en\\s+(?:gatillo|resorte)|enfermedad\\s+de\\s+\\w+|contractura\\s+de\\s+dupuytren|rizartrosis|artrosis|osteoartritis|artritis|epicondilitis|epitrocleitis|bursitis|gangli[oó]n|quistes?(?:\\s+(?:sinovial|artrosinovial|mucoso|epidermoide|tendinoso|de\\s+inclusi[oó]n))?|gangliones|tumoraciones|lesi[oó]n|rotura|ruptura|desgarro|secci[oó]n|herida|amputaci[oó]n|neuropat[ií]a|neuritis|compresi[oó]n|atrapamiento|pseudoartrosis|seudoartrosis|consolidaci[oó]n\\s+viciosa|retardo\\s+de\\s+consolidaci[oó]n|necrosis|inestabilidad|rigidez|tumor|tumoraci[oó]n|impactaci[oó]n|s[ií]ndrome\\s+de\\s+impactaci[oó]n|condromalacia|sinovitis|lipoma|condroma|encondroma|infecci[oó]n|panadizo|paroniquia|absceso|celulitis|osteomielitis|mallet\\s+finger|quervain|kienb[oö]ck|dupuytren|postoperatorio|post\\s*operatorio|posoperatorio|pos\\s*operatorio|pop|p\\.o\\.p\\.?|post?\\s*-?\\s*qx|post?\\s*-?\\s*quir[uú]rgico';
 function dxDeTexto(t){
   const s = String(t || '').replace(/\s+/g, ' ');
   // "Diagnóstico: …" / "Dx: …" y también dictado sin dos puntos ("diagnóstico tendinitis de…"); si hay varios, vale el último
@@ -2840,6 +2841,11 @@ function dxDeTexto(t){
   // cortar donde empieza la conducta o el plan
   d = d.split(/\s*(?:,\s*)?\b(?:de\s+\d+\s+(?:d[ií]as?|semanas?|meses|mes|a[nñ]os?)|hace\s+\d+|se\s+(?:indic|solicit|realiz|decid|coloc|retir|inmoviliz|deriv|program|otorg|deja|cit)\w*|indicaci[oó]n|plan|conducta|control\s+en|evoluciona|refiere|presenta\s+(?:dolor|buena|mejor)|tratamiento|tto|rx|se\s+observa|al\s+examen)\b/i)[0];
   d = d.replace(/^\s*post?\s*-?\s*(?:qx|quir[uú]rgico)\b\.?/i, 'posquirúrgico').replace(/^\s*(?:pop\b|p\.o\.p\.?|post?\s*operatorio\b)/i, 'postoperatorio').replace(/[\s,:\-]+$/, '').trim();
+  d = d.replace(/\bquistes\s+(sinovial|artrosinovial|mucoso|tendinoso)\b/i, 'quiste $1');
+  // Si el diagnóstico no dice el lado pero la evolución menciona uno solo, se agrega ("… de dorso de muñeca" → "… de dorso de muñeca derecha")
+  if (d.length >= 4 && !/\b(derech|izquierd|bilateral|ambos|ambas)/i.test(d)){
+    const der = /\bderech[oa]s?\b/i.test(s), izq = /\bizquierd[oa]s?\b/i.test(s);
+    if (der !== izq){ const fem = /(?:a|is|i[oó]n|dad|tud|ez|umbre)$/i.test(d.trim().split(/\s+/).pop()); d += ' ' + (der ? (fem ? 'derecha' : 'derecho') : (fem ? 'izquierda' : 'izquierdo')); } }
   return d.length >= 4 ? d.slice(0, 120) : '';
 }
 // La primera vez que hay una evolución con diagnóstico, queda como principal; si cambia, se sugiere actualizarlo
@@ -4259,6 +4265,39 @@ const Dict = {
     if (this.ta){ const el = document.getElementById('interim-' + this.ta.id); if (el) el.textContent = ''; this.ta.dispatchEvent(new Event('input')); }
     this.ta = null; this.btn = null; }
 };
+/* ---------- Palabras del dictado: corrige lo que el dictado (de la app o del teclado del iPad) escribe mal ---------- */
+const PAL = {
+  // [lo que escribe el dictado (expresión), cómo debe quedar]
+  base: [['flo(?:go|jo|g)\\s*-?\\s*(?:cox|cos|coks|box|kox)|flogocos|flogocoks|flogo\\s*cocks', 'Flogocox']],
+  lista: [], re: [],
+  async cargar(){ try { this.lista = (await DB.getMeta('palabras')) || []; } catch(_){ this.lista = []; } this.armar(); },
+  async guardar(){ await DB.setMeta('palabras', this.lista); this.armar(); },
+  esc: x => x.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*-?\\s*'),
+  armar(){ this.re = [...this.base.map(([a, b]) => [a, b]), ...this.lista.filter(x => x.de && x.a).map(x => [this.esc(x.de), x.a])]
+    .map(([a, b]) => { try { return [new RegExp('(^|[^\\p{L}\\d])(?:' + a + ')(?=$|[^\\p{L}\\d])', 'giu'), b]; } catch(_){ return null; } }).filter(Boolean); },
+  corregir(t){ for (const [re, b] of this.re) t = t.replace(re, (m, pre) => pre + b); return t; }
+};
+// En cualquier cuadro de texto: corrige las palabras ya terminadas (la que se está escribiendo se corrige al seguir o al salir del cuadro), sin mover el cursor
+const palAplicar = (e, todo) => {
+  const ta = e.target; if (!ta || !/^(TEXTAREA|INPUT)$/.test(ta.tagName) || /^(password|email|number|date|time|file|checkbox|radio)$/.test(ta.type) || !PAL.re.length || e._pal) return;
+  const v = ta.value, c = todo ? v.length : (ta.selectionStart ?? v.length);
+  let a = v.slice(0, c); const k = todo ? -1 : a.search(/[\p{L}\d]+$/u);
+  const antes = k >= 0 ? PAL.corregir(a.slice(0, k)) + a.slice(k) : PAL.corregir(a), despues = PAL.corregir(v.slice(c));
+  if (antes + despues === v) return;
+  ta.value = antes + despues; try { ta.setSelectionRange(antes.length, antes.length); } catch(_){}
+  const ev = new Event('input', { bubbles: true }); ev._pal = true; ta.dispatchEvent(ev);
+};
+document.addEventListener('input', e => palAplicar(e, false), true);
+document.addEventListener('focusout', e => palAplicar(e, true), true);
+function palabrasModal(){
+  openModal('🗣️ Palabras del dictado', `<p class="sub" style="margin-top:0">Si el dictado (el 🎤 de la app o el del teclado del iPad) escribe mal una palabra, anotá cómo la escribe y cómo debería quedar. Se corrige sola en todos los cuadros de texto.</p>
+    <ul class="list">${PAL.base.map(([, b]) => `<li style="cursor:default"><div class="grow"><div class="name">${esc(b)}</div><div class="sub">incluida (flogo cox, flojo cox, flogocos…)</div></div></li>`).join('')}
+    ${PAL.lista.map((x, i) => `<li style="cursor:default"><div class="grow"><div class="name">${esc(x.a)}</div><div class="sub">cuando escribe “${esc(x.de)}”</div></div><button class="btn sm" data-act="palDel" data-i="${i}">Quitar</button></li>`).join('')}</ul>
+    <form id="palF" style="margin-top:10px"><div class="row"><input class="i grow" id="palDe" placeholder="Lo que escribe el dictado (ej: flogo cox)" autocomplete="off"><input class="i grow" id="palA" placeholder="Cómo debe quedar (ej: Flogocox)" autocomplete="off"></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cerrar</button><button class="btn pri">➕ Agregar</button></div></form>`);
+  $('#palF').onsubmit = async e => { e.preventDefault(); const de = $('#palDe').value.trim(), a = $('#palA').value.trim(); if (!de || !a) return toast('Completá las dos palabras');
+    PAL.lista.push({ de, a }); await PAL.guardar(); palabrasModal(); toast('Palabra agregada', true); };
+}
 const COMANDOS = [
   [/\s*\bpunto y aparte\b\s*/gi, '.\n'], [/\s*\bnuevo p[aá]rrafo\b\s*/gi, '\n\n'], [/\s*\bnueva l[ií]nea\b\s*/gi, '\n'],
   [/\s*\bpunto y coma\b\s*/gi, '; '], [/\s*\bdos puntos\b\s*/gi, ': '], [/\s*\bpunto seguido\b\s*/gi, '. '], [/\s*\bpunto\b\s*/gi, '. '],
@@ -4268,6 +4307,7 @@ const COMANDOS = [
 function insertDictation(ta, text){
   let t = ' ' + text.trim() + ' ';
   for (const [re, rep] of COMANDOS) t = t.replace(re, rep);
+  t = PAL.corregir(t);
   t = t.replace(/[ \t]+/g, ' ').replace(/ ([.,;:)?])/g, '$1').replace(/\n /g, '\n');
   const start = ta.selectionStart ?? ta.value.length, end = ta.selectionEnd ?? ta.value.length;
   const before = ta.value.slice(0, start), after = ta.value.slice(end);
@@ -4444,6 +4484,8 @@ ${falt.map(({ p }) => '• ' + fullName(p) + ': ' + faltanParte(p).join(', ')).j
     case 'estad': closeModal(); rqGo('stats'); break;
     case 'qdbuzon': closeModal(); go('qd'); break;
     case 'repetidos': e.preventDefault(); closeModal(); repetidosModal(); break;
+    case 'palabras': e.preventDefault(); closeModal(); palabrasModal(); break;
+    case 'palDel': { e.preventDefault(); PAL.lista.splice(+el.dataset.i, 1); await PAL.guardar(); palabrasModal(); break; }
     case 'qd-ver': e.preventDefault(); qdVerModal(byId(el.dataset.pid)); break;
     case 'qd-grupo': e.preventDefault(); qdGrupoModal(); break;
     case 'qd-actualizar': e.preventDefault(); renderQD(); break;
