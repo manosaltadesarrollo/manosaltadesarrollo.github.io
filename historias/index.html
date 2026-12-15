@@ -150,6 +150,10 @@ a{color:var(--pri)}
 .luz{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
 .luz.espera{background:#f79009;box-shadow:0 0 0 3px rgba(247,144,9,.22);animation:titila 1.6s ease-in-out infinite}
 .luz.atendido{background:#12b76a;box-shadow:0 0 0 3px rgba(18,183,106,.2)}
+ul.list li.tl-posqx{background:#e6f0ff;border-left:5px solid #2f6fdf;padding-left:10px;border-radius:10px;margin:3px 0}
+ul.list li.tl-posqx:hover{background:#d8e7ff}
+ul.list li.tl-posqx .sub{color:#1f4fa8;font-weight:600}
+@media (prefers-color-scheme:dark){ul.list li.tl-posqx{background:#16243d}ul.list li.tl-posqx:hover{background:#1c2e4d}ul.list li.tl-posqx .sub{color:#9cc0ff}}
 .pill.posqx{background:#fff4ee;color:#a8431b;font-weight:600;margin-left:6px;font-size:13px}
 .luz.ausente{background:#d92d20;box-shadow:0 0 0 3px rgba(217,45,32,.18)}
 li.tl-ausente .name{color:var(--muted);text-decoration:line-through}
@@ -1070,7 +1074,8 @@ function patientLi(p, extra=''){
 }
 function turnoLi(t, p){
   const st = estadoTurno(t, p);
-  return `<li data-pid="${p.id}" class="tl-${st}"><span class="luz ${st}" title="${({ atendido: 'Atendido', ausente: 'Ausente', espera: 'En espera' })[st]}"></span><div class="hora">${esc(t.hora || '--:--')}</div><div class="grow"><div class="name">${esc(fullName(p))} ${faltasPill(p)}</div>
+  const pq = posqx(p, t.fecha);
+  return `<li data-pid="${p.id}" class="tl-${st}${pq ? ' tl-posqx' : ''}"><span class="luz ${st}" title="${({ atendido: 'Atendido', ausente: 'Ausente', espera: 'En espera' })[st]}"></span><div class="hora">${esc(t.hora || '--:--')}</div><div class="grow"><div class="name">${esc(fullName(p))} ${faltasPill(p)}</div>
     <div class="sub">${[(x => x ? '🩹 ' + x.txt : '')(posqx(p, t.fecha)), esc(t.motivo), esc(p.obraSocial), esc(t.nota)].filter(Boolean).join(' · ') || '&nbsp;'}</div></div>${estadoBtn(t, p)}</li>`;
 }
 function turnosDe(fecha){
