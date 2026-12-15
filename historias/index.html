@@ -2819,7 +2819,7 @@ function sectorDeDx(dx){
   return { reg: r, lado };
 }
 // Diagnóstico a partir del texto de una evolución: "Dx: …", "Diagnóstico: …" o la patología mencionada ("fractura de…", "dedo en gatillo…")
-const PATOLOGIAS = 'fractura(?:\\s*-?\\s*luxaci[oó]n)?|luxaci[oó]n|subluxaci[oó]n|esguince|tenosinovitis|tendinitis|tendinopat[ií]a|tendinosis|s[ií]ndrome\\s+(?:del?\\s+)?(?:t[uú]nel|canal|compartimental|de\\s+\\w+)|dedo\\s+en\\s+(?:gatillo|resorte|martillo|mazo|ojal|cuello\\s+de\\s+cisne)|pulgar\\s+en\\s+(?:gatillo|resorte)|enfermedad\\s+de\\s+\\w+|contractura\\s+de\\s+dupuytren|rizartrosis|artrosis|osteoartritis|artritis|epicondilitis|epitrocleitis|bursitis|gangli[oó]n|quiste\\s+(?:sinovial|artrosinovial|mucoso|epidermoide)|lesi[oó]n|rotura|ruptura|desgarro|secci[oó]n|herida|amputaci[oó]n|neuropat[ií]a|neuritis|compresi[oó]n|atrapamiento|pseudoartrosis|seudoartrosis|consolidaci[oó]n\\s+viciosa|retardo\\s+de\\s+consolidaci[oó]n|necrosis|inestabilidad|rigidez|tumor|tumoraci[oó]n|impactaci[oó]n|s[ií]ndrome\\s+de\\s+impactaci[oó]n|condromalacia|sinovitis|lipoma|condroma|encondroma|infecci[oó]n|panadizo|paroniquia|absceso|celulitis|osteomielitis|mallet\\s+finger|quervain|kienb[oö]ck|dupuytren|postoperatorio|post\\s*operatorio|posoperatorio|pos\\s*operatorio|pop|p\\.o\\.p\\.?|post?\\s*-?\\s*qx|post?\\s*-?\\s*quir[uú]rgico';
+const PATOLOGIAS = 'fractura(?:\\s*-?\\s*luxaci[oó]n)?|luxaci[oó]n|subluxaci[oó]n|esguince|tenosinovitis|tendinitis|tendinopat[ií]a|tendinosis|s[ií]ndrome\\s+(?:del?\\s+)?(?:t[uú]nel|canal|compartimental|de\\s+\\w+)|dedo\\s+en\\s+(?:gatillo|resorte|martillo|mazo|ojal|cuello\\s+de\\s+cisne)|pulgar\\s+en\\s+(?:gatillo|resorte)|enfermedad\\s+de\\s+\\w+|contractura\\s+de\\s+dupuytren|rizartrosis|artrosis|osteoartritis|artritis|epicondilitis|epitrocleitis|bursitis|gangli[oó]n|quistes?(?:\\s+(?:sinovial|artrosinovial|mucoso|epidermoide|tendinoso|de\\s+inclusi[oó]n))?|gangliones|tumoraciones|lesi[oó]n|rotura|ruptura|desgarro|secci[oó]n|herida|amputaci[oó]n|neuropat[ií]a|neuritis|compresi[oó]n|atrapamiento|pseudoartrosis|seudoartrosis|consolidaci[oó]n\\s+viciosa|retardo\\s+de\\s+consolidaci[oó]n|necrosis|inestabilidad|rigidez|tumor|tumoraci[oó]n|impactaci[oó]n|s[ií]ndrome\\s+de\\s+impactaci[oó]n|condromalacia|sinovitis|lipoma|condroma|encondroma|infecci[oó]n|panadizo|paroniquia|absceso|celulitis|osteomielitis|mallet\\s+finger|quervain|kienb[oö]ck|dupuytren|postoperatorio|post\\s*operatorio|posoperatorio|pos\\s*operatorio|pop|p\\.o\\.p\\.?|post?\\s*-?\\s*qx|post?\\s*-?\\s*quir[uú]rgico';
 function dxDeTexto(t){
   const s = String(t || '').replace(/\s+/g, ' ');
   // "Diagnóstico: …" / "Dx: …" y también dictado sin dos puntos ("diagnóstico tendinitis de…"); si hay varios, vale el último
@@ -2840,6 +2840,11 @@ function dxDeTexto(t){
   // cortar donde empieza la conducta o el plan
   d = d.split(/\s*(?:,\s*)?\b(?:de\s+\d+\s+(?:d[ií]as?|semanas?|meses|mes|a[nñ]os?)|hace\s+\d+|se\s+(?:indic|solicit|realiz|decid|coloc|retir|inmoviliz|deriv|program|otorg|deja|cit)\w*|indicaci[oó]n|plan|conducta|control\s+en|evoluciona|refiere|presenta\s+(?:dolor|buena|mejor)|tratamiento|tto|rx|se\s+observa|al\s+examen)\b/i)[0];
   d = d.replace(/^\s*post?\s*-?\s*(?:qx|quir[uú]rgico)\b\.?/i, 'posquirúrgico').replace(/^\s*(?:pop\b|p\.o\.p\.?|post?\s*operatorio\b)/i, 'postoperatorio').replace(/[\s,:\-]+$/, '').trim();
+  d = d.replace(/\bquistes\s+(sinovial|artrosinovial|mucoso|tendinoso)\b/i, 'quiste $1');
+  // Si el diagnóstico no dice el lado pero la evolución menciona uno solo, se agrega ("… de dorso de muñeca" → "… de dorso de muñeca derecha")
+  if (d.length >= 4 && !/\b(derech|izquierd|bilateral|ambos|ambas)/i.test(d)){
+    const der = /\bderech[oa]s?\b/i.test(s), izq = /\bizquierd[oa]s?\b/i.test(s);
+    if (der !== izq){ const fem = /(?:a|is|i[oó]n|dad|tud|ez|umbre)$/i.test(d.trim().split(/\s+/).pop()); d += ' ' + (der ? (fem ? 'derecha' : 'derecho') : (fem ? 'izquierda' : 'izquierdo')); } }
   return d.length >= 4 ? d.slice(0, 120) : '';
 }
 // La primera vez que hay una evolución con diagnóstico, queda como principal; si cambia, se sugiere actualizarlo
