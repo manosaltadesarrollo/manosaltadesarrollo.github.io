@@ -150,6 +150,7 @@ a{color:var(--pri)}
 .luz{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block}
 .luz.espera{background:#f79009;box-shadow:0 0 0 3px rgba(247,144,9,.22);animation:titila 1.6s ease-in-out infinite}
 .luz.atendido{background:#12b76a;box-shadow:0 0 0 3px rgba(18,183,106,.2)}
+.pill.posqx{background:#fff4ee;color:#a8431b;font-weight:600;margin-left:6px;font-size:13px}
 .luz.ausente{background:#d92d20;box-shadow:0 0 0 3px rgba(217,45,32,.18)}
 li.tl-ausente .name{color:var(--muted);text-decoration:line-through}
 @keyframes titila{50%{box-shadow:0 0 0 6px rgba(247,144,9,.08)}}
@@ -1070,7 +1071,7 @@ function patientLi(p, extra=''){
 function turnoLi(t, p){
   const st = estadoTurno(t, p);
   return `<li data-pid="${p.id}" class="tl-${st}"><span class="luz ${st}" title="${({ atendido: 'Atendido', ausente: 'Ausente', espera: 'En espera' })[st]}"></span><div class="hora">${esc(t.hora || '--:--')}</div><div class="grow"><div class="name">${esc(fullName(p))} ${faltasPill(p)}</div>
-    <div class="sub">${[esc(t.motivo), esc(p.obraSocial), esc(t.nota)].filter(Boolean).join(' · ') || '&nbsp;'}</div></div>${estadoBtn(t, p)}</li>`;
+    <div class="sub">${[(x => x ? '🩹 ' + x.txt : '')(posqx(p, t.fecha)), esc(t.motivo), esc(p.obraSocial), esc(t.nota)].filter(Boolean).join(' · ') || '&nbsp;'}</div></div>${estadoBtn(t, p)}</li>`;
 }
 function turnosDe(fecha){
   const out = [];
@@ -1128,7 +1129,7 @@ function renderPatient(){
       ${p.medicacion ? `<div style="white-space:pre-wrap;margin-top:6px"><b>Medicación:</b> ${esc(p.medicacion)}</div>` : ''}</details>` : ''}
   </div>
   <div class="card">
-    <h2>Nueva evolución · ${fmtDT(Date.now())}</h2>
+    <h2>Nueva evolución · ${fmtDT(Date.now())} ${posqxPill(p, Date.now())}</h2>
     <div class="row" style="align-items:flex-start">
       <div class="grow dictbox"><textarea class="i" id="evoText" placeholder="Tocá el micrófono y dictá, o escribí…">${esc(draft)}</textarea>
       <div class="interim" id="interim-evoText"></div><div class="sub evodx" id="evoDx"></div></div>
@@ -1139,7 +1140,7 @@ function renderPatient(){
       <button class="btn pri" data-act="saveevo">${ICON.checkW} Guardar evolución</button></div>
   </div>
   <div class="card"><h2>Evoluciones (${evos.length})</h2>
-    ${evos.length ? evos.map(e => `<div class="evo"><div class="meta"><b>${fmtDT(e.fecha)}</b>${firmaHTML(e.autor)}${e.ediciones && e.ediciones.length ? `<span class="pill warn">editada ${fmtDT(e.editado)}</span>` : ''}<span class="grow"></span>${puedeCorregir(e) ? `<button class="btn sm" data-act="editevo" data-eid="${e.id}">Corregir</button>` : ''}</div><div class="txt">${esc(e.texto)}</div>${practicasHTML(e.practicas)}</div>`).join('') : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">Sin evoluciones todavía.</div>`}
+    ${evos.length ? evos.map(e => `<div class="evo"><div class="meta"><b>${fmtDT(e.fecha)}</b>${posqxPill(p, e.fecha)}${firmaHTML(e.autor)}${e.ediciones && e.ediciones.length ? `<span class="pill warn">editada ${fmtDT(e.editado)}</span>` : ''}<span class="grow"></span>${puedeCorregir(e) ? `<button class="btn sm" data-act="editevo" data-eid="${e.id}">Corregir</button>` : ''}</div><div class="txt">${esc(e.texto)}</div>${practicasHTML(e.practicas)}</div>`).join('') : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">Sin evoluciones todavía.</div>`}
   </div>
   ${cirugiasCardHTML(p)}
   ${docsCardHTML(p)}
@@ -2306,6 +2307,17 @@ function showLista(res, text){
   };
 }
 
+/* ===================== Días de posquirúrgico ===================== */
+// Toma la última cirugía (registrada o programada) hasta esa fecha y cuenta los días desde entonces
+function posqx(p, cuando){
+  const f = typeof cuando === 'string' ? cuando : isoDate(new Date(cuando));
+  const cir = [...(p.cirugias || []).map(c => c.fecha), ...(p.programadas || []).map(x => x.fecha)].filter(d => d && d <= f).sort().pop();
+  if (!cir) return null;
+  const dias = Math.round((new Date(f + 'T12:00') - new Date(cir + 'T12:00')) / 864e5); if (dias > 365) return null;
+  const extra = dias >= 60 ? ` · ${Math.floor(dias / 30.4)} meses` : dias >= 14 ? ` · ${Math.floor(dias / 7)} sem` : '';
+  return { dias, cir, txt: dias === 0 ? 'Día de la cirugía' : `Posqx día ${dias}${extra}` };
+}
+const posqxPill = (p, cuando) => { const x = posqx(p, cuando); return x ? `<span class="pill posqx" title="Cirugía del ${fmtDate(x.cir)}">🩹 ${x.txt}</span>` : ''; };
 /* ===================== Estado de turnos (En espera / Atendido) ===================== */
 // Un turno pasa a "Atendido" solo cuando el paciente tiene una evolución ese día (o si se marca a mano).
 const evolDelDia = (p, f) => (p.evoluciones || []).some(e => isoDate(new Date(e.fecha)) === f);
@@ -4355,7 +4367,7 @@ function printPatient(){
     ${p.alergias ? `<p><b>ALERGIAS:</b> ${esc(p.alergias)}</p>` : ''}
     ${p.antecedentes ? `<p><b>Antecedentes:</b><br>${esc(p.antecedentes).replace(/\n/g,'<br>')}</p>` : ''}
     ${p.medicacion ? `<p><b>Medicación habitual:</b> ${esc(p.medicacion)}</p>` : ''}
-    <h2>Evoluciones</h2>${(p.evoluciones||[]).map(e => `<div class="evo" style="margin-bottom:12px;padding-left:10px"><b>${fmtDT(e.fecha)}</b>${e.editado ? ' (corregida ' + fmtDT(e.editado) + ')' : ''}<div style="white-space:pre-wrap">${esc(e.texto)}</div>${e.autor && e.autor.n ? `<div style="text-align:right;font-style:italic;margin-top:4px">${esc(e.autor.n)}${e.autor.m ? ' · ' + esc(e.autor.m) : ''}</div>` : ''}</div>`).join('')}
+    <h2>Evoluciones</h2>${(p.evoluciones||[]).map(e => `<div class="evo" style="margin-bottom:12px;padding-left:10px"><b>${fmtDT(e.fecha)}</b>${(x => x ? ' · ' + x.txt : '')(posqx(p, e.fecha))}${e.editado ? ' (corregida ' + fmtDT(e.editado) + ')' : ''}<div style="white-space:pre-wrap">${esc(e.texto)}</div>${e.autor && e.autor.n ? `<div style="text-align:right;font-style:italic;margin-top:4px">${esc(e.autor.n)}${e.autor.m ? ' · ' + esc(e.autor.m) : ''}</div>` : ''}</div>`).join('')}
     <p style="margin-top:24px;font-size:10pt">Impreso el ${fmtDT(Date.now())}</p>`;
   window.print();
 }
