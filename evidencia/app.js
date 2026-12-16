@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261216b';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261216b';
-import * as Biblio from './almacen.js?v=20261216b';
-import * as Acceso from './acceso.js?v=20261216b';
-import { generarPresentacion } from './presentacion.js?v=20261216b';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261216b';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261216b';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261216b';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261216b';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261216b';
+} from './guias.js?v=20261216c';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261216c';
+import * as Biblio from './almacen.js?v=20261216c';
+import * as Acceso from './acceso.js?v=20261216c';
+import { generarPresentacion } from './presentacion.js?v=20261216c';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261216c';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261216c';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261216c';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261216c';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261216c';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261216b';
+} from './servicios.js?v=20261216c';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -526,23 +526,30 @@ async function traerFiguras(est) {
 // Preguntas que surgen para el autor del trabajo (como en una entrevista).
 function preguntasAutorHTML(r) {
   const pa = (r.preguntas_autor || []).filter((x) => x.pregunta);
+  const pc = (r.preguntas_charla || []).filter((x) => x.pregunta);
   const tit = '<h3>🎤 Preguntas para el autor</h3>';
-  if (pa.length) return tit + `<p class="sub">Lo que le preguntarías si lo tuvieras en una entrevista: las dudas que deja la lectura crítica.</p>
+  const boton = (txt) => apiKey() ? `<button class="btn pri" type="button" id="btn-autor">${txt}</button><span id="autor-prog" class="hidden"> <span class="spinner"></span> Pensando las preguntas…</span>` : '';
+  if (!pa.length && !pc.length) return apiKey() ? tit + `<p class="sub">Este análisis es anterior a esta sección. La IA puede sugerir las preguntas que le harías al autor en una entrevista: unas sobre las dudas que deja la lectura crítica y otras para una charla abierta.</p>${boton('Sugerir preguntas para el autor')}` : '';
+  return tit + `<p class="sub">Lo que le preguntarías si lo tuvieras en una entrevista.</p>
+    ${pa.length ? `<h4 class="pa-sub">Para profundizar en el método <span class="sub">· las dudas que deja la lectura crítica</span></h4>
     <ol class="preg-autor">${pa.map((x) => `<li><div class="pa-q">${esc(x.pregunta)}</div>
       ${x.por_que ? `<div class="sub"><b>Por qué surge:</b> ${esc(x.por_que)}</div>` : ''}
-      ${x.que_cambiaria ? `<div class="sub"><b>Qué cambiaría la respuesta:</b> ${esc(x.que_cambiaria)}</div>` : ''}</li>`).join('')}</ol>
+      ${x.que_cambiaria ? `<div class="sub"><b>Qué cambiaría la respuesta:</b> ${esc(x.que_cambiaria)}</div>` : ''}</li>`).join('')}</ol>` : ''}
+    <h4 class="pa-sub">Para una charla abierta <span class="sub">· que cuente su experiencia</span></h4>
+    ${pc.length ? `<ol class="preg-autor charla">${pc.map((x) => `<li><div class="pa-q">${esc(x.pregunta)}</div>
+      ${x.para_que ? `<div class="sub"><b>Qué aporta:</b> ${esc(x.para_que)}</div>` : ''}</li>`).join('')}</ol>`
+    : `<p class="sub">Preguntas más tranquilas, para conversar: cómo surgió la idea, qué aprendió, qué consejos daría, qué haría distinto.</p><p>${boton('Sugerir preguntas para una charla abierta')}</p>`}
     <p class="no-print"><button class="btn sm" type="button" id="btn-autor-copiar">Copiar preguntas</button></p>`;
-  if (!apiKey()) return '';
-  return tit + `<p class="sub">Este análisis es anterior a esta sección. La IA puede sugerir de 3 a 5 preguntas que le harías al autor en una entrevista, a partir de la lectura crítica.</p>
-    <button class="btn pri" type="button" id="btn-autor">Sugerir preguntas para el autor</button><span id="autor-prog" class="hidden"> <span class="spinner"></span> Pensando las preguntas…</span>`;
 }
 function enlazarAutor() {
   $('#btn-autor')?.addEventListener('click', async () => {
     const actual = E, r = E.ia.resultado;
     $('#btn-autor').disabled = true; $('#autor-prog').classList.remove('hidden');
     try {
-      r.preguntas_autor = await preguntasAutor({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: r });
-      if (!r.preguntas_autor.length) throw new Error('No se pudieron generar las preguntas. Probá de nuevo.');
+      const n = await preguntasAutor({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: r });
+      if (!r.preguntas_autor?.length) r.preguntas_autor = n.preguntas_autor;
+      if (!r.preguntas_charla?.length) r.preguntas_charla = n.preguntas_charla;
+      if (!r.preguntas_autor.length && !r.preguntas_charla.length) throw new Error('No se pudieron generar las preguntas. Probá de nuevo.');
       guardarHistorial();
       if (E !== actual) return;
       $('#preg-autor').innerHTML = preguntasAutorHTML(r);
@@ -554,8 +561,10 @@ function enlazarAutor() {
     }
   });
   $('#btn-autor-copiar')?.addEventListener('click', async () => {
-    const pa = E.ia.resultado.preguntas_autor || [];
-    const t = `Preguntas para el autor — ${E.articulo.titulo}\n\n` + pa.map((x, i) => `${i + 1}. ${x.pregunta}\n   Por qué surge: ${x.por_que}\n   Qué cambiaría la respuesta: ${x.que_cambiaria}`).join('\n\n');
+    const pa = E.ia.resultado.preguntas_autor || [], pc = E.ia.resultado.preguntas_charla || [];
+    const t = `Preguntas para el autor — ${E.articulo.titulo}\n\n`
+      + (pa.length ? 'PARA PROFUNDIZAR EN EL MÉTODO\n\n' + pa.map((x, i) => `${i + 1}. ${x.pregunta}\n   Por qué surge: ${x.por_que}\n   Qué cambiaría la respuesta: ${x.que_cambiaria}`).join('\n\n') : '')
+      + (pc.length ? (pa.length ? '\n\n' : '') + 'PARA UNA CHARLA ABIERTA\n\n' + pc.map((x, i) => `${i + 1}. ${x.pregunta}\n   Qué aporta: ${x.para_que}`).join('\n\n') : '');
     try { await navigator.clipboard.writeText(t); aviso('Preguntas copiadas al portapapeles.', 'ok'); setTimeout(() => aviso(''), 2500); } catch { aviso('No se pudo copiar al portapapeles.'); }
   });
 }
