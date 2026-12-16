@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20261216b';
+import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20261216c';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -260,6 +260,7 @@ export const ESQUEMA = obj({
   terminos_mesh: arr(s),
   figuras_clave: arr(obj({ etiqueta: s, que_muestra: s, por_que_importa: s })),
   preguntas_autor: arr(obj({ pregunta: s, por_que: s, que_cambiaria: s })),
+  preguntas_charla: arr(obj({ pregunta: s, para_que: s })),
 });
 
 // Ejemplo de la forma del JSON, para pedirlo por instrucciones si la API no acepta el esquema.
@@ -316,6 +317,7 @@ Reglas:
 - "lectura_critica": elegí la plantilla de lectura crítica provista que corresponde al diseño del estudio (indicá su clave en "plantilla") y respondé cada una de sus preguntas (estilo CASPe), en el mismo orden y con su número, con "si", "no" o "no_se" y una justificación breve basada en el artículo. "validez" es tu juicio global de validez interna ("comprometida" si falla alguna pregunta de eliminación). "veredicto" es la conclusión de la lectura crítica en 2-4 frases: si el estudio es confiable, qué aporta y si debería cambiar la práctica.
 - "figuras_clave": elegí hasta 5 figuras del artículo que más ayuden a entender el estudio y fijar el concepto. PRIORIZÁ las imágenes clínicas del propio trabajo (radiografías, resonancias, tomografías, ecografías, fotos clínicas o intraoperatorias): ponelas primero y usalas como ejemplos concretos. Después, si suman, el diagrama de flujo o el gráfico del resultado principal. En "etiqueta" poné su número ("Figura 2"); en "que_muestra", qué se ve concretamente, guiando la mirada como en un ateneo (incidencia o secuencia, flechas, letras o líneas de medición, el hallazgo; 1-3 frases); en "por_que_importa", qué concepto del estudio ejemplifica: cómo se mide o clasifica la variable, qué distingue a los grupos o qué resultado ilustra, y cómo se vería en un paciente propio (1-3 frases). No incluyas tablas. Si el artículo no tiene figuras o no podés verlas, dejá la lista vacía.
 - "preguntas_autor": entre 3 y 5 preguntas que le harías al autor si lo tuvieras en una entrevista, surgidas de tu lectura crítica: lo que el artículo deja sin aclarar o lo que más condiciona la confianza en los resultados (cómo se seleccionaron los pacientes, cegamiento, pérdidas de seguimiento, cálculo del tamaño de la muestra, cambios de desenlace, análisis elegidos, cómo interpretar un resultado, si lo aplicaría y en qué pacientes). Concretas y referidas a datos del propio trabajo (números, figuras, grupos); respetuosas y no retóricas; no preguntes lo que el artículo ya responde. Ordenalas de la más a la menos importante. En "por_que" explicá en lenguaje simple qué punto del trabajo la origina; en "que_cambiaria", qué respuesta del autor aumentaría o disminuiría la confianza en el estudio o cambiaría cómo se aplica.
+- "preguntas_charla": 5 preguntas abiertas y amables para una charla distendida con el autor, como con un invitado en un ateneo o un podcast: que lo inviten a contar su experiencia y no lo pongan a la defensiva. Por ejemplo: cómo surgió la idea del trabajo, qué fue lo más difícil de hacerlo, qué aprendió que no esperaba, qué consejos técnicos le daría a un cirujano que empieza (indicaciones, trucos, errores a evitar), cómo cambió su práctica, cómo se lo explicaría a un paciente, qué haría distinto o qué estudio le gustaría hacer después. Referidas a este trabajo y su tema, no genéricas; sin críticas metodológicas (esas van en "preguntas_autor"). En "para_que", en una frase simple, qué aporta escuchar la respuesta.
 - Cuando el artículo tenga imágenes clínicas, en "resumen" y en la interpretación de "resultados_clave" podés referirte a ellas como ejemplo (p. ej., "como se ve en la Figura 3, …").
 - El lector es cirujano, no estadístico. Mantené el análisis técnico, pero cada vez que informes una medida o prueba estadística (OR, RR, HR, IC 95 %, valor p, AUC o curva ROC, sensibilidad, regresión, etc.) agregá a continuación, en lenguaje simple y en una frase, qué significa ese número en este estudio (p. ej., "OR 0,4 (IC 95 % 0,2-0,8): quienes tenían el semilunar tipo II tuvieron alrededor de 60 % menos chances de síntomas; como el intervalo no incluye el 1, la diferencia no parece deberse al azar"). Usá los nombres habituales de los términos (la app los enlaza a su definición).
 - Escribí todo en español, claro y conciso.`;
@@ -582,7 +584,8 @@ export async function evaluarResultados({ apiKey, modelo, articulo, datos, signa
 
 const REGLA_AUTOR = 'Tarea: entre 3 y 5 preguntas que le harías al autor si lo tuvieras en una entrevista, surgidas de tu lectura crítica: lo que el artículo deja sin aclarar o lo que más condiciona la confianza en los resultados (cómo se seleccionaron los pacientes, cegamiento, pérdidas de seguimiento, cálculo del tamaño de la muestra, cambios de desenlace, análisis elegidos, cómo interpretar un resultado, si lo aplicaría y en qué pacientes). Concretas y referidas a datos del propio trabajo (números, figuras, grupos); respetuosas y no retóricas; no preguntes lo que el artículo ya responde. Ordenalas de la más a la menos importante. En "por_que" explicá en lenguaje simple qué punto del trabajo la origina; en "que_cambiaria", qué respuesta del autor aumentaría o disminuiría la confianza en el estudio o cambiaría cómo se aplica.';
 // Preguntas para el autor (para análisis hechos antes de que existiera la sección)
-const ESQUEMA_AUTOR = obj({ preguntas_autor: arr(obj({ pregunta: s, por_que: s, que_cambiaria: s })) });
+const REGLA_CHARLA = 'Además, "preguntas_charla": 5 preguntas abiertas y amables para una charla distendida con el autor, como con un invitado en un ateneo o un podcast: que lo inviten a contar su experiencia y no lo pongan a la defensiva. Por ejemplo: cómo surgió la idea del trabajo, qué fue lo más difícil de hacerlo, qué aprendió que no esperaba, qué consejos técnicos le daría a un cirujano que empieza (indicaciones, trucos, errores a evitar), cómo cambió su práctica, cómo se lo explicaría a un paciente, qué haría distinto o qué estudio le gustaría hacer después. Referidas a este trabajo y su tema, no genéricas; sin críticas metodológicas (esas van en "preguntas_autor"). En "para_que", en una frase simple, qué aporta escuchar la respuesta.';
+const ESQUEMA_AUTOR = obj({ preguntas_autor: arr(obj({ pregunta: s, por_que: s, que_cambiaria: s })), preguntas_charla: arr(obj({ pregunta: s, para_que: s })) });
 export async function preguntasAutor({ apiKey, modelo, articulo, analisis, signal }) {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
   const a = analisis || {};
@@ -594,7 +597,7 @@ export async function preguntasAutor({ apiKey, modelo, articulo, analisis, signa
   const armar = (sinFormato) => ({
     model: modelo || 'claude-opus-5-5',
     max_tokens: 4000,
-    system: 'Sos un experto en medicina basada en la evidencia y cirugía de mano que ayuda a cirujanos y residentes a leer críticamente artículos. Escribí en español rioplatense, claro y conciso. El lector es cirujano, no estadístico: si nombrás un término estadístico, explicalo en una frase simple.\n\n' + REGLA_AUTOR,
+    system: 'Sos un experto en medicina basada en la evidencia y cirugía de mano que ayuda a cirujanos y residentes a leer críticamente artículos. Escribí en español rioplatense, claro y conciso. El lector es cirujano, no estadístico: si nombrás un término estadístico, explicalo en una frase simple.\n\n' + REGLA_AUTOR + '\n\n' + REGLA_CHARLA,
     output_config: sinFormato ? { effort: 'medium' } : { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA_AUTOR } },
     messages: [{ role: 'user', content: `<articulo titulo="${(articulo?.titulo || '').replace(/"/g, "'")}">\n${texto}\n</articulo>\n\n<lectura_critica>\n${JSON.stringify(resumenAnalisis, null, 1)}\n</lectura_critica>\n\nSugerí las preguntas para el autor.` +
       (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido con esta estructura:\n' + JSON.stringify(formaDe(ESQUEMA_AUTOR)) : '') }],
@@ -608,7 +611,8 @@ export async function preguntasAutor({ apiKey, modelo, articulo, analisis, signa
     }
   }
   if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó sugerir las preguntas.');
-  return normalizar(ESQUEMA_AUTOR, extraerJSON(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join(''))).preguntas_autor || [];
+  const j = normalizar(ESQUEMA_AUTOR, extraerJSON(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('')));
+  return { preguntas_autor: j.preguntas_autor || [], preguntas_charla: j.preguntas_charla || [] };
 }
 
 export function mensajeError(e) {

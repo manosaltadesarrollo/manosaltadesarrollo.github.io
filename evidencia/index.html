@@ -140,6 +140,8 @@ details.figuras{margin-top:10px}details.figuras summary{cursor:pointer;font-weig
 .preg-autor{list-style:none;counter-reset:pa;padding:0;margin:10px 0}
 .preg-autor>li{counter-increment:pa;position:relative;background:var(--card);border-radius:10px;padding:10px 12px 10px 50px;margin:0 0 10px;box-shadow:var(--shadow)}
 .preg-autor>li::before{content:counter(pa);position:absolute;left:12px;top:10px;width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.pa-sub{margin:14px 0 6px;font-size:1em}.pa-sub .sub{font-weight:400}
+.preg-autor.charla>li::before{background:var(--pri)}
 .preg-autor .pa-q{font-weight:650;font-size:1.05em;margin-bottom:4px}
 .fig-card{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);break-inside:avoid}
 .fig-card p{margin:6px 0}.fig-ley{margin-top:4px;font-size:13px}
@@ -298,6 +300,6 @@ dialog.dlg-gl{max-width:min(560px,94vw);border:0;border-radius:14px;padding:16px
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20261216b"></script>
+<script type="module" src="app.js?v=20261216c"></script>
 </body>
 </html>
