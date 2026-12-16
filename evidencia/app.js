@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261216a';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261216a';
-import * as Biblio from './almacen.js?v=20261216a';
-import * as Acceso from './acceso.js?v=20261216a';
-import { generarPresentacion } from './presentacion.js?v=20261216a';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261216a';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261216a';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261216a';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261216a';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261216a';
+} from './guias.js?v=20261216b';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261216b';
+import * as Biblio from './almacen.js?v=20261216b';
+import * as Acceso from './acceso.js?v=20261216b';
+import { generarPresentacion } from './presentacion.js?v=20261216b';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261216b';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261216b';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261216b';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261216b';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261216b';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261216a';
+} from './servicios.js?v=20261216b';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -526,7 +526,7 @@ async function traerFiguras(est) {
 // Preguntas que surgen para el autor del trabajo (como en una entrevista).
 function preguntasAutorHTML(r) {
   const pa = (r.preguntas_autor || []).filter((x) => x.pregunta);
-  const tit = '<h3>Preguntas para el autor</h3>';
+  const tit = '<h3>🎤 Preguntas para el autor</h3>';
   if (pa.length) return tit + `<p class="sub">Lo que le preguntarías si lo tuvieras en una entrevista: las dudas que deja la lectura crítica.</p>
     <ol class="preg-autor">${pa.map((x) => `<li><div class="pa-q">${esc(x.pregunta)}</div>
       ${x.por_que ? `<div class="sub"><b>Por qué surge:</b> ${esc(x.por_que)}</div>` : ''}
