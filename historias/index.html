@@ -1164,16 +1164,26 @@ function renderPatient(){
   if ($('#evoNunD').open) abrirNun();
 }
 function saveDraftFromUI(){ const t = $('#evoText'); if (t && App.current) App.drafts[App.current] = t.value; }
+let evoGuardando = false;
 async function saveEvo(){
+  if (evoGuardando) return;   // doble toque mientras se guarda
   const p = byId(App.current); const ta = $('#evoText');
   Dict.stop();
   const txt = ta.value.trim(); if (!txt) return toast('La evolución está vacía.');
+  // la misma evolución ya guardada (mismo texto en las últimas 12 horas): no se repite
+  const ult = (p.evoluciones || []).slice(-1)[0];
+  if (ult && norm(ult.texto || '').replace(/\s+/g, ' ').trim() === norm(txt).replace(/\s+/g, ' ').trim() && Date.now() - (ult.fecha || 0) < 12 * 3600e3){
+    delete App.drafts[p.id]; p.borrador = ''; ta.value = ''; renderPatient(); return toast('Esa evolución ya estaba guardada · no se repitió'); }
+  evoGuardando = true; const btn = document.querySelector('[data-act=saveevo]'); if (btn) btn.disabled = true;
+  try { await saveEvoReal(p, ta, txt); } finally { evoGuardando = false; const b2 = document.querySelector('[data-act=saveevo]'); if (b2) b2.disabled = false; }
+}
+async function saveEvoReal(p, ta, txt){
   p.evoluciones = p.evoluciones || [];
   const pf = await DB.getMeta('perfil');
-  if (!pf){ perfilModal(false, () => saveEvo()); return; }
+  if (!pf){ setTimeout(() => perfilModal(false, () => saveEvo()), 0); return; }
   const pr = (App.evoPract[p.id] || []).slice();
   p.evoluciones.push({ id: uid(), fecha: Date.now(), texto: txt, autor: firmaActual(pf), ...(pr.length ? { practicas: pr } : {}) });
-  delete App.drafts[p.id]; delete App.evoPract[p.id]; p.borrador = '';
+  delete App.drafts[p.id]; delete App.evoPract[p.id]; p.borrador = ''; ta.value = '';
   const dx = dxDeTexto(txt); let aviso = 'Evolución guardada';
   if (dx && norm(dx) !== norm(p.diagnostico || '')){ if (p.diagnostico) p.dxAnterior = p.diagnostico; else delete p.dxAnterior; p.diagnostico = dx; p.dxAuto = true; delete p.dxSugerido; aviso = 'Evolución guardada · 🩺 diagnóstico anotado'; }
   await savePatient(p); toast(aviso, true); renderPatient();
