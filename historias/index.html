@@ -3169,7 +3169,13 @@ function fechaCirDeEvol(p){
   const hoy = isoDate(new Date());
   for (const e of [...(p.evoluciones || [])].reverse().slice(0, 3)){
     const n = norm(e.texto || ''), m = n.match(/(?:se\s+programa\w*|programad[oa]|se\s+opera\w*|cirugia|qx|intervencion|se\s+agenda\w*|turno\s+quirurgico)[^.;\n]{0,40}?\b(?:para\s+(?:el\s+)?|el\s+)?((?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)?\s*\d{1,2}(?:\s+de\s+[a-z]+|[\/\-.]\d{1,2}(?:[\/\-.]\d{2,4})?))/);
-    if (m){ const d = parseFecha(m[1].replace(/^(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\s*/, '')); if (d && d >= hoy) return d; }
+    if (m){ const d = parseFecha(m[1].replace(/^(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\s*/, '')); if (!d || d < hoy) continue;
+      // "11/12" sin año escrito en una evolución vieja no es el año que viene: sólo vale si cae dentro de los 6 meses de esa evolución
+      const fe = isoDate(new Date(e.fecha || Date.now())); if ((new Date(d) - new Date(fe)) / 864e5 > 180) continue;
+      // si después de esa evolución ya se registró o se programó la cirugía, no está pendiente
+      const t0 = new Date(e.fecha || 0).getTime();
+      if ((p.cirugias || []).some(c => (c.creado || 0) > t0 || (c.fecha || '') >= fe) || (p.programadas || []).some(x => !x.cancelada && (x.creado || 0) > t0)) continue;
+      return d; }
   }
   return '';
 }
