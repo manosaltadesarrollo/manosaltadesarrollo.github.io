@@ -1,5 +1,5 @@
-import { CATEGORIAS, TERMINOS, ESCALAS } from './glosario.js?v=20261211c';
-import * as Acceso from './acceso.js?v=20261211c';
+import { CATEGORIAS, TERMINOS, ESCALAS } from './glosario.js?v=20261216a';
+import * as Acceso from './acceso.js?v=20261216a';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

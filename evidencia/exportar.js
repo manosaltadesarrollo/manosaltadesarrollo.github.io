@@ -1,8 +1,8 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261211c';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261211c';
-import { resultadosMarkdown } from './resultados.js?v=20261211c';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261216a';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261216a';
+import { resultadosMarkdown } from './resultados.js?v=20261216a';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
@@ -101,6 +101,10 @@ export function informeMarkdown(st, { nivelTitulo = 1, instrucciones = false } =
   }
   if (ia?.aplicabilidad_clinica) L.push('', `${h(2)}Aplicabilidad clínica`, ia.aplicabilidad_clinica);
   if (ia?.conclusion) L.push('', `${h(2)}Conclusión`, ia.conclusion);
+  if (ia?.preguntas_autor?.length) {
+    L.push('', `${h(2)}Preguntas para el autor`, 'Lo que le preguntaríamos si lo tuviéramos en una entrevista:', '');
+    ia.preguntas_autor.forEach((x, i) => L.push(`${i + 1}. **${x.pregunta}** *Por qué surge:* ${x.por_que} *Qué cambiaría la respuesta:* ${x.que_cambiaria}`));
+  }
   if (st.cuestionario?.preguntas?.length && nivelTitulo === 1) L.push('', `${h(2)}Pretest y postest`, '', cuestionarioTexto(st.cuestionario, { conRespuestas: true, markdown: true }));
   if (st.cuestionario?.resultados && nivelTitulo === 1) L.push('', resultadosMarkdown(st.cuestionario.resultados.stats, st.cuestionario.resultados.evaluacion, h(2).trim()));
   return L.join('\n');
