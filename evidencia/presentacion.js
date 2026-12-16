@@ -1,10 +1,10 @@
 // Genera una presentación PowerPoint (.pptx) con la lectura crítica de un
 // artículo, lista para un ateneo o journal club. Usa PptxGenJS (vendor/).
-import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261211b';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261211b';
-import { pct, num as numR, fmtP } from './resultados.js?v=20261211b';
-import { terminosEn } from './enlaces.js?v=20261211b';
-import { figuraDe, priorizarClinicas } from './figuras.js?v=20261211b';
+import { DISENOS, PREGUNTAS, GUIAS, CEBM_TEXTO, JBJS_TEXTO, niveles, alertas, norm } from './guias.js?v=20261216a';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261216a';
+import { pct, num as numR, fmtP } from './resultados.js?v=20261216a';
+import { terminosEn } from './enlaces.js?v=20261216a';
+import { figuraDe, priorizarClinicas } from './figuras.js?v=20261216a';
 
 const C = { pri: '694997', pri2: 'F0EBF6', acc: 'DA5D30', ink: '1F1A2B', muted: '6B6478', line: 'E6E1EE', bg: 'FFFFFF', ok: '067647', ok2: 'E7F6EC', warn: '93370D', warn2: 'FFF4E5', danger: 'B42318', danger2: 'FDECEA', gris2: 'F1F0F4' };
 const NIVEL_COLOR = { 1: '067647', 2: '3B8A3E', 3: 'B7791F', 4: 'C4532A', 5: 'B42318', I: '067647', II: '3B8A3E', III: 'B7791F', IV: 'C4532A', V: 'B42318' };
@@ -424,6 +424,24 @@ export async function generarPresentacion(E, { similares = [] } = {}) {
       s.addText([{ text: k + ': ', options: { bold: true, color: C.pri } }, { text: corto(v, 300), options: { color: C.ink } }], { x: 0.6, y, w: 12.1, h, fontSize: 15, valign: 'top', fontFace: FONT });
       y += h;
     });
+  }
+
+  // 12a. Preguntas para el autor ---------------------------------------------------------------
+  if (ia?.preguntas_autor?.length) {
+    const pa = ia.preguntas_autor.slice(0, 5);
+    const s = nueva('Preguntas para el autor', 'Si lo tuviéramos en una entrevista');
+    const alto = Math.min(5.3 / pa.length, 1.75);
+    pa.forEach((x, i) => {
+      const y = 1.55 + i * alto;
+      s.addShape(pptx.shapes.OVAL, { x: 0.6, y: y + 0.05, w: 0.5, h: 0.5, fill: { color: C.pri }, line: { color: C.pri } });
+      s.addText(String(i + 1), { x: 0.6, y: y + 0.05, w: 0.5, h: 0.5, fontSize: 16, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle', fontFace: FONT, margin: 0 });
+      const chico = pa.length > 4 ? 11 : pa.length > 3 ? 12 : 14;
+      s.addText([{ text: corto(x.pregunta, 220), options: { bold: true, color: C.ink, breakLine: true } },
+        { text: 'Por qué surge: ', options: { bold: true, fontSize: chico, color: C.pri } }, { text: corto(x.por_que, 200), options: { fontSize: chico, color: C.muted, breakLine: true } },
+        { text: 'Qué cambiaría la respuesta: ', options: { bold: true, fontSize: chico, color: C.acc } }, { text: corto(x.que_cambiaria, 200), options: { fontSize: chico, color: C.muted } }],
+        { x: 1.3, y, w: 11.4, h: alto - 0.08, fontSize: pa.length > 4 ? 15 : 17, valign: 'top', fontFace: FONT, margin: 0.03 });
+    });
+    s.addNotes(pa.map((x, i) => `${i + 1}. ${x.pregunta}\nPor qué surge: ${x.por_que}\nQué cambiaría la respuesta: ${x.que_cambiaria}`).join('\n\n'));
   }
 
   if (cuest) {

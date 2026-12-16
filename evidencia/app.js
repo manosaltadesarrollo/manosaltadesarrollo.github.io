@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261211b';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261211b';
-import * as Biblio from './almacen.js?v=20261211b';
-import * as Acceso from './acceso.js?v=20261211b';
-import { generarPresentacion } from './presentacion.js?v=20261211b';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261211b';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261211b';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261211b';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261211b';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261211b';
+} from './guias.js?v=20261216a';
+import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261216a';
+import * as Biblio from './almacen.js?v=20261216a';
+import * as Acceso from './acceso.js?v=20261216a';
+import { generarPresentacion } from './presentacion.js?v=20261216a';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261216a';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261216a';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261216a';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261216a';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261216a';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
-  analizarConClaude, generarCuestionario, evaluarResultados, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261211b';
+  analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, NIVELES_CUESTIONARIO, mensajeError,
+} from './servicios.js?v=20261216a';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -523,6 +523,43 @@ async function traerFiguras(est) {
   for (const f of rem) { const d = await aDataURL(f.src); if (d) { f.src = d; f.remota = false; cambio = true; } }
   if (cambio && E === est) guardarHistorial();
 }
+// Preguntas que surgen para el autor del trabajo (como en una entrevista).
+function preguntasAutorHTML(r) {
+  const pa = (r.preguntas_autor || []).filter((x) => x.pregunta);
+  const tit = '<h3>Preguntas para el autor</h3>';
+  if (pa.length) return tit + `<p class="sub">Lo que le preguntarías si lo tuvieras en una entrevista: las dudas que deja la lectura crítica.</p>
+    <ol class="preg-autor">${pa.map((x) => `<li><div class="pa-q">${esc(x.pregunta)}</div>
+      ${x.por_que ? `<div class="sub"><b>Por qué surge:</b> ${esc(x.por_que)}</div>` : ''}
+      ${x.que_cambiaria ? `<div class="sub"><b>Qué cambiaría la respuesta:</b> ${esc(x.que_cambiaria)}</div>` : ''}</li>`).join('')}</ol>
+    <p class="no-print"><button class="btn sm" type="button" id="btn-autor-copiar">Copiar preguntas</button></p>`;
+  if (!apiKey()) return '';
+  return tit + `<p class="sub">Este análisis es anterior a esta sección. La IA puede sugerir de 3 a 5 preguntas que le harías al autor en una entrevista, a partir de la lectura crítica.</p>
+    <button class="btn pri" type="button" id="btn-autor">Sugerir preguntas para el autor</button><span id="autor-prog" class="hidden"> <span class="spinner"></span> Pensando las preguntas…</span>`;
+}
+function enlazarAutor() {
+  $('#btn-autor')?.addEventListener('click', async () => {
+    const actual = E, r = E.ia.resultado;
+    $('#btn-autor').disabled = true; $('#autor-prog').classList.remove('hidden');
+    try {
+      r.preguntas_autor = await preguntasAutor({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: r });
+      if (!r.preguntas_autor.length) throw new Error('No se pudieron generar las preguntas. Probá de nuevo.');
+      guardarHistorial();
+      if (E !== actual) return;
+      $('#preg-autor').innerHTML = preguntasAutorHTML(r);
+      enlazarAutor();
+    } catch (e) {
+      if (E !== actual) return;
+      $('#btn-autor').disabled = false; $('#autor-prog').classList.add('hidden');
+      $('#preg-autor').insertAdjacentHTML('beforeend', `<div class="alert danger">${esc(mensajeError(e))}</div>`);
+    }
+  });
+  $('#btn-autor-copiar')?.addEventListener('click', async () => {
+    const pa = E.ia.resultado.preguntas_autor || [];
+    const t = `Preguntas para el autor — ${E.articulo.titulo}\n\n` + pa.map((x, i) => `${i + 1}. ${x.pregunta}\n   Por qué surge: ${x.por_que}\n   Qué cambiaría la respuesta: ${x.que_cambiaria}`).join('\n\n');
+    try { await navigator.clipboard.writeText(t); aviso('Preguntas copiadas al portapapeles.', 'ok'); setTimeout(() => aviso(''), 2500); } catch { aviso('No se pudo copiar al portapapeles.'); }
+  });
+}
+
 // Tarjetas de las figuras clave elegidas por la IA.
 function figurasClaveHTML(r) {
   const fk = (r.figuras_clave || []).filter((k) => k.etiqueta || k.que_muestra);
@@ -713,6 +750,7 @@ function renderIA() {
     </div>
     ${r.alertas?.length ? `<h3>Alertas</h3>${r.alertas.map((x) => `<div class="alert warn">${esc(x)}</div>`).join('')}` : ''}
     <h3>Aplicabilidad clínica</h3><p>${esc(r.aplicabilidad_clinica)}</p>
+    <div id="preg-autor">${preguntasAutorHTML(r)}</div>
     ${ia.pdfNoAccesible ? '<div class="alert warn">No se pudo descargar el PDF desde el enlace: el análisis se hizo sobre el resumen. Para un análisis completo, descargá el PDF y subilo.</div>' : ''}
     <p class="sub no-print">El análisis con IA puede contener errores: verificá los datos críticos en el artículo original. <button class="btn sm" id="btn-ia-otra">Volver a analizar</button></p>`;
   $('#btn-usar-diseno')?.addEventListener('click', () => {
@@ -724,6 +762,7 @@ function renderIA() {
     render();
     guardarHistorial();
   });
+  enlazarAutor();
   $('#btn-ia-otra')?.addEventListener('click', () => { E.ia = null; renderIA(); correrIA(); });
   renderCuestionario();
 }
@@ -895,6 +934,8 @@ async function llamarAsistente(cuerpo) {
   const t = await r.text();
   let j;
   try { j = JSON.parse(t); } catch { throw new Error('El asistente no respondió bien. Revisá que la implementación sea “Aplicación web” con acceso “Cualquier usuario”.'); }
+  // Un asistente de versión anterior no conoce la acción pedida e intenta crear formularios sin datos.
+  if (!j.ok && cuerpo.accion === 'resultados' && /reading 'titulo'|undefined/i.test(j.error || '')) throw new Error('Tu asistente de Google es de una versión anterior y no sabe leer las respuestas. Actualizalo: tocá “Configurar el asistente” → “¿Ya lo tenés instalado? Actualizarlo” → “Copiar el código actualizado”; pegalo en tu proyecto de script.google.com en lugar del anterior, guardá y hacé “Implementar → Gestionar implementaciones → ✏️ → Nueva versión → Implementar”.');
   if (!j.ok) throw new Error(j.error || 'El asistente informó un error.');
   return j;
 }
