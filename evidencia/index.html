@@ -12,8 +12,8 @@
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-:root{--bg:#f6f4f9;--card:#fff;--ink:#1f1a2b;--muted:#6b6478;--line:#e6e1ee;--pri:#694997;--pri-ink:#fff;--pri2:#f0ebf6;--acc:#da5d30;--danger:#b42318;--danger2:#fdecea;--warn:#93370d;--warn2:#fff4e5;--ok:#067647;--ok2:#e7f6ec;--info:#1d4f91;--info2:#eaf1fb;--gris2:#f1f0f4;--rad:14px;--shadow:0 1px 2px rgba(40,20,70,.05),0 1px 3px rgba(40,20,70,.08)}
-@media (prefers-color-scheme: dark){:root{--bg:#141119;--card:#1e1a26;--ink:#ece8f2;--muted:#a59db3;--line:#322b3e;--pri:#b49ad9;--pri-ink:#1a1325;--pri2:#2b2338;--acc:#ef7a4f;--danger:#f97066;--danger2:#3a1715;--warn:#fdb022;--warn2:#3a2a10;--ok:#47cd89;--ok2:#11301f;--info:#84adff;--info2:#172640;--gris2:#2a2533;--shadow:none}}
+:root{--bg:#f6f4f9;--card:#fff;--ink:#1f1a2b;--muted:#6b6478;--line:#e6e1ee;--pri:#694997;--pri-ink:#fff;--pri2:#f0ebf6;--acc:#da5d30;--acc2:#fdf0ea;--danger:#b42318;--danger2:#fdecea;--warn:#93370d;--warn2:#fff4e5;--ok:#067647;--ok2:#e7f6ec;--info:#1d4f91;--info2:#eaf1fb;--gris2:#f1f0f4;--rad:14px;--shadow:0 1px 2px rgba(40,20,70,.05),0 1px 3px rgba(40,20,70,.08)}
+@media (prefers-color-scheme: dark){:root{--bg:#141119;--card:#1e1a26;--ink:#ece8f2;--muted:#a59db3;--line:#322b3e;--pri:#b49ad9;--pri-ink:#1a1325;--pri2:#2b2338;--acc:#ef7a4f;--acc2:#3a2117;--danger:#f97066;--danger2:#3a1715;--warn:#fdb022;--warn2:#3a2a10;--ok:#47cd89;--ok2:#11301f;--info:#84adff;--info2:#172640;--gris2:#2a2533;--shadow:none}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -135,7 +135,12 @@ details.figuras{margin-top:10px}details.figuras summary{cursor:pointer;font-weig
 .fig-mini{border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px;cursor:pointer;display:flex;flex-direction:column;gap:4px;font:inherit;font-size:13px;color:var(--ink)}
 .fig-mini img{width:100%;height:110px;object-fit:contain}
 .fig-clave{display:flex;flex-direction:column;gap:12px}
-.preg-autor{padding-left:22px}.preg-autor>li{margin:0 0 12px}.preg-autor .pa-q{font-weight:600;margin-bottom:3px}
+#preg-autor:not(:empty){background:var(--acc2);border:1px solid var(--acc);border-left:6px solid var(--acc);border-radius:12px;padding:14px 18px 6px;margin:20px 0}
+#preg-autor h3{margin-top:0;color:var(--acc);font-size:1.15em}
+.preg-autor{list-style:none;counter-reset:pa;padding:0;margin:10px 0}
+.preg-autor>li{counter-increment:pa;position:relative;background:var(--card);border-radius:10px;padding:10px 12px 10px 50px;margin:0 0 10px;box-shadow:var(--shadow)}
+.preg-autor>li::before{content:counter(pa);position:absolute;left:12px;top:10px;width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.preg-autor .pa-q{font-weight:650;font-size:1.05em;margin-bottom:4px}
 .fig-card{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);break-inside:avoid}
 .fig-card p{margin:6px 0}.fig-ley{margin-top:4px;font-size:13px}
 .fig-img{border:0;padding:0;background:#fff;cursor:zoom-in;border-radius:8px;overflow:hidden}.fig-img img{width:100%;max-height:340px;object-fit:contain;display:block}
@@ -293,6 +298,6 @@ dialog.dlg-gl{max-width:min(560px,94vw);border:0;border-radius:14px;padding:16px
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20261216a"></script>
+<script type="module" src="app.js?v=20261216b"></script>
 </body>
 </html>
