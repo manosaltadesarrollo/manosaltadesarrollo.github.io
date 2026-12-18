@@ -438,7 +438,7 @@ const FIRMA = {
 };
 // Limpia una imagen de firma (foto o dibujo): fondo transparente, tinta azul oscuro, recortada al trazo
 function limpiarFirma(src){ return new Promise((ok, mal) => { const im = new Image(); im.onload = () => {
-  const esc = Math.min(1, 1200 / Math.max(im.width, im.height)), W = Math.round(im.width * esc), H = Math.round(im.height * esc);
+  const esc = Math.min(1, 1800 / Math.max(im.width, im.height)), W = Math.round(im.width * esc), H = Math.round(im.height * esc);
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(im, 0, 0, W, H);
   const d = g.getImageData(0, 0, W, H), px = d.data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
   for (let i = 0; i < px.length; i += 4){ const a = px[i + 3] / 255, l = (0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2]) * a + 255 * (1 - a);
@@ -457,11 +457,18 @@ function firmaDibujoModal(despues){
     <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn pri" id="fiOk">Guardar firma</button></div>`);
   const cv = $('#fiC'), r = window.devicePixelRatio || 1; cv.width = cv.clientWidth * r; cv.height = cv.clientHeight * r;
   const g = cv.getContext('2d'); g.scale(r, r); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#14205a'; g.lineWidth = 2.6;
-  let dib = false, hay = false, foto = null, ult = null;
+  // Trazo suave: se usan todos los puntos que registra el lápiz o el dedo (no sólo los que llegan por cuadro) y se unen con curvas
+  let dib = false, hay = false, foto = null, ult = null, med = null, anchoAnt = 2.6;
   const pos = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  cv.onpointerdown = e => { dib = true; hay = true; foto = null; ult = pos(e); cv.setPointerCapture(e.pointerId); g.beginPath(); g.arc(ult[0], ult[1], 1.2, 0, 7); g.fillStyle = '#14205a'; g.fill(); };
-  cv.onpointermove = e => { if (!dib) return; const p = pos(e); g.lineWidth = e.pressure && e.pointerType === 'pen' ? 1.2 + e.pressure * 3 : 2.6; g.beginPath(); g.moveTo(...ult); g.lineTo(...p); g.stroke(); ult = p; };
-  cv.onpointerup = cv.onpointercancel = () => { dib = false; };
+  const ancho = e => e.pointerType === 'pen' && e.pressure ? 1.3 + e.pressure * 2.6 : 2.6;
+  cv.onpointerdown = e => { e.preventDefault(); dib = true; hay = true; foto = null; ult = pos(e); med = ult; anchoAnt = ancho(e); cv.setPointerCapture(e.pointerId);
+    g.beginPath(); g.arc(ult[0], ult[1], anchoAnt / 2, 0, 7); g.fillStyle = '#14205a'; g.fill(); };
+  cv.onpointermove = e => { if (!dib) return; e.preventDefault();
+    const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+    for (const ev of evs){ const p = pos(ev); if (Math.hypot(p[0] - ult[0], p[1] - ult[1]) < 0.6) continue;
+      const m = [(ult[0] + p[0]) / 2, (ult[1] + p[1]) / 2], w = anchoAnt * 0.6 + ancho(ev) * 0.4;
+      g.lineWidth = w; g.beginPath(); g.moveTo(...med); g.quadraticCurveTo(ult[0], ult[1], m[0], m[1]); g.stroke(); ult = p; med = m; anchoAnt = w; } };
+  cv.onpointerup = cv.onpointercancel = e => { if (dib && ult && med){ g.beginPath(); g.moveTo(...med); g.lineTo(...ult); g.stroke(); } dib = false; };
   $('#fiBorrar').onclick = () => { g.clearRect(0, 0, cv.width, cv.height); hay = false; foto = null; $('#fiPrev').innerHTML = ''; };
   $('#fiFile').onchange = async () => { const fl = $('#fiFile').files[0]; if (!fl) return; $('#fiE').classList.add('hidden');
     try { foto = await limpiarFirma(URL.createObjectURL(fl)); hay = false; g.clearRect(0, 0, cv.width, cv.height);
