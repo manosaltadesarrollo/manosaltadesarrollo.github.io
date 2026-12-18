@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Historias Clínicas</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://nqvvirmcegpjpruawhrr.supabase.co; worker-src 'self'; manifest-src 'self'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://nqvvirmcegpjpruawhrr.supabase.co https://script.google.com https://script.googleusercontent.com; worker-src 'self'; manifest-src 'self'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#694997">
 <link rel="manifest" href="manifest.webmanifest">
@@ -412,6 +412,70 @@ async function pkCargar(){
   if (!pk) return null;
   await DB.setMeta('pk', await pkBox(pk)); pk.viejas = viejas.filter(v => v.kid !== pk.kid); PK = pk; return PK;
 }
+/* ---------- Firma manuscrita: imagen privada (cifrada con la clave personal; ni el equipo ni el servidor la ven) ---------- */
+const FIRMA_ID = '~firma';
+const FIRMA = {
+  img: null, w: 0, h: 0,
+  usar: true,   // incluirla en los documentos (se elige en cada documento y se recuerda)
+  async abrir(box){ for (const k of [PK, ...((PK && PK.viejas) || [])].filter(Boolean)){ try { return await dec(box, k.key); } catch(_){} } return null; },
+  async cargar(){ if (!PK) return;
+    try { const u = await DB.getMeta('conFirma'); this.usar = u !== false; } catch(_){}
+    let o = null; const loc = await DB.getMeta('firmaImg'); if (loc && loc.f) o = await this.abrir(loc.f);
+    if (Sync.sess){ const r = await Sync.rest('GET', `records?select=box&id=eq.${encodeURIComponent(FIRMA_ID)}`).catch(() => null);
+      if (r && r.ok && r.data && r.data[0] && r.data[0].box && r.data[0].box.f){ const s = await this.abrir(r.data[0].box.f); if (s !== null){ o = s; await DB.setMeta('firmaImg', r.data[0].box); } } }
+    this.poner(o); },
+  poner(o){ this.img = o && o.img || null; this.w = o && o.w || 0; this.h = o && o.h || 0; },
+  async guardar(o){ if (!PK) await pkCargar(); if (!PK) throw new Error('No se pudo abrir tu clave personal.');
+    const box = { f: await enc(o || { img: null }, PK.key) }; await DB.setMeta('firmaImg', box); this.poner(o);
+    if (Sync.sess){ let r = await Sync.rest('PATCH', `records?id=eq.${encodeURIComponent(FIRMA_ID)}`, { box }, 'return=representation').catch(() => null);
+      if (!(r && r.ok && r.data && r.data.length)) await Sync.rest('POST', 'records', { id: FIRMA_ID, box }).catch(() => null); } },
+  async setUsar(v){ this.usar = !!v; await DB.setMeta('conFirma', this.usar); },
+  incluir(){ return !!(this.usar && this.img); },
+  // Dibuja la firma centrada en cx, apoyada sobre la línea y (mm)
+  dibujar(doc, cx, y, maxW = 50, maxH = 17){ if (!this.incluir()) return; const r = this.w && this.h ? this.w / this.h : 3;
+    let w = maxW, h = w / r; if (h > maxH){ h = maxH; w = h * r; }
+    try { doc.addImage(this.img, 'PNG', cx - w / 2, y - h + 1.5, w, h); } catch(_){} }
+};
+// Limpia una imagen de firma (foto o dibujo): fondo transparente, tinta azul oscuro, recortada al trazo
+function limpiarFirma(src){ return new Promise((ok, mal) => { const im = new Image(); im.onload = () => {
+  const esc = Math.min(1, 1200 / Math.max(im.width, im.height)), W = Math.round(im.width * esc), H = Math.round(im.height * esc);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(im, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H), px = d.data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let i = 0; i < px.length; i += 4){ const a = px[i + 3] / 255, l = (0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2]) * a + 255 * (1 - a);
+    const t = l > 175 ? 0 : Math.min(255, Math.round((175 - l) * 2.2)); px[i] = 20; px[i + 1] = 30; px[i + 2] = 90; px[i + 3] = t;
+    if (t > 40){ const k = i / 4, x = k % W, y = (k / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  if (x1 < 0) return mal(new Error('No se ve ninguna firma en la imagen.'));
+  g.putImageData(d, 0, 0); const m = 6; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W - 1, x1 + m); y1 = Math.min(H - 1, y1 + m);
+  const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  ok({ img: o.toDataURL('image/png'), w: o.width, h: o.height }); }; im.onerror = () => mal(new Error('No se pudo leer la imagen.')); im.src = src; }); }
+function firmaDibujoModal(despues){
+  openModal('✍️ Tu firma', `<p class="sub" style="margin-top:0">Firmá con el dedo o el lápiz en el recuadro, o subí una foto de tu firma en papel blanco. Queda guardada sólo para vos (cifrada): tu equipo no la ve.</p>
+    <div style="border:1px dashed var(--line,#ccc);border-radius:12px;background:#fff;touch-action:none"><canvas id="fiC" style="width:100%;height:220px;display:block;touch-action:none"></canvas></div>
+    <div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm" id="fiBorrar">🧽 Borrar</button><label class="btn sm" style="cursor:pointer">📷 Subir foto de la firma<input type="file" id="fiFile" accept="image/*" hidden></label>
+      ${FIRMA.img ? '<button type="button" class="btn sm" id="fiQuitar">🗑️ Quitar mi firma guardada</button>' : ''}</div>
+    <div id="fiPrev"></div><div id="fiE" class="alert danger hidden"></div>
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn pri" id="fiOk">Guardar firma</button></div>`);
+  const cv = $('#fiC'), r = window.devicePixelRatio || 1; cv.width = cv.clientWidth * r; cv.height = cv.clientHeight * r;
+  const g = cv.getContext('2d'); g.scale(r, r); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#14205a'; g.lineWidth = 2.6;
+  let dib = false, hay = false, foto = null, ult = null;
+  const pos = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  cv.onpointerdown = e => { dib = true; hay = true; foto = null; ult = pos(e); cv.setPointerCapture(e.pointerId); g.beginPath(); g.arc(ult[0], ult[1], 1.2, 0, 7); g.fillStyle = '#14205a'; g.fill(); };
+  cv.onpointermove = e => { if (!dib) return; const p = pos(e); g.lineWidth = e.pressure && e.pointerType === 'pen' ? 1.2 + e.pressure * 3 : 2.6; g.beginPath(); g.moveTo(...ult); g.lineTo(...p); g.stroke(); ult = p; };
+  cv.onpointerup = cv.onpointercancel = () => { dib = false; };
+  $('#fiBorrar').onclick = () => { g.clearRect(0, 0, cv.width, cv.height); hay = false; foto = null; $('#fiPrev').innerHTML = ''; };
+  $('#fiFile').onchange = async () => { const fl = $('#fiFile').files[0]; if (!fl) return; $('#fiE').classList.add('hidden');
+    try { foto = await limpiarFirma(URL.createObjectURL(fl)); hay = false; g.clearRect(0, 0, cv.width, cv.height);
+      $('#fiPrev').innerHTML = `<div class="sub">Así queda:</div><img src="${foto.img}" style="max-width:260px;max-height:90px;background:#fff;border:1px solid #eee;border-radius:8px;padding:6px">`; }
+    catch(err){ $('#fiE').textContent = err.message; $('#fiE').classList.remove('hidden'); } };
+  if ($('#fiQuitar')) $('#fiQuitar').onclick = async () => { if (!confirm('¿Quitar tu firma guardada? Los documentos saldrán sin firma hasta que cargues otra.')) return; await FIRMA.guardar(null); closeModal(); toast('Firma quitada'); if (despues) despues(); };
+  $('#fiOk').onclick = async () => { try { const o = foto || (hay ? await limpiarFirma(cv.toDataURL('image/png')) : null); if (!o) throw new Error('Firmá en el recuadro o subí una foto.');
+      await FIRMA.guardar(o); await FIRMA.setUsar(true); closeModal(); toast('Firma guardada · sale en recetas, certificados y pedidos', true); if (despues) despues(); }
+    catch(err){ $('#fiE').textContent = err.message; $('#fiE').classList.remove('hidden'); } };
+}
+// Interruptor "Incluir mi firma" en cada documento
+const firmaSwitch = () => FIRMA.img ? `<label class="pillopt" style="margin:4px 0 10px;display:inline-flex;gap:8px;align-items:center"><input type="checkbox" data-firmasw ${FIRMA.usar ? 'checked' : ''}> ✍️ Incluir mi firma <img src="${FIRMA.img}" alt="" style="height:22px;vertical-align:middle"></label>`
+  : `<div class="sub" style="margin:4px 0 10px">✍️ <a href="#" data-act="firmadib">Cargar mi firma</a> para que salga firmado (o dejalo así y firmás a mano).</div>`;
+document.addEventListener('change', e => { if (e.target && e.target.matches && e.target.matches('[data-firmasw]')){ FIRMA.setUsar(e.target.checked); document.querySelectorAll('[data-firmasw]').forEach(c => c.checked = e.target.checked); } });
 async function pkRecifrar(nk, subir){ if (!PK) return; await DB.setMeta('pk', await pkBox(PK, nk)); await DB.setMeta('pkViejas', await Promise.all(PK.viejas.map(v => pkBox(v, nk)))); if (subir) await pkSubir(PK, nk); }
 const arPuedoMigrar = () => !Sync.eq || Sync.eq.rol === 'admin';
 const arListas = p => [...(p.programadas || []), ...(p.cirugias || [])];
@@ -601,7 +665,7 @@ const Sync = {
   async migrateLegacy(){
     let from = 0;
     for (;;){
-      const r = await this.rest('GET', `records?select=id,box&id=neq.${encodeURIComponent(PK_ID)}&order=id.asc&offset=${from}&limit=500`);
+      const r = await this.rest('GET', `records?select=id,box&id=not.in.(${encodeURIComponent(PK_ID)},${encodeURIComponent(FIRMA_ID)})&order=id.asc&offset=${from}&limit=500`);
       if (!r.ok || !r.data || !r.data.length) break;
       for (const row of r.data){
         let p; try { p = await dec(row.box, UKEY); } catch(_){ continue; }
@@ -943,7 +1007,7 @@ async function lock(msg){
   Dict.stop(); SES.borrar();
   try { await persistDrafts(); } catch(_){}
   Sync.reset();
-  KEY = null; UKEY = null; DKRAW = null; PK = null; App.patients = []; App.drafts = {}; App.current = null; App.view = 'home';
+  KEY = null; UKEY = null; DKRAW = null; PK = null; FIRMA.poner(null); App.patients = []; App.drafts = {}; App.current = null; App.view = 'home';
   closeModal(); showUnlock(msg);
 }
 
@@ -975,6 +1039,7 @@ async function startApp(){
     <button data-act="quirofano">🏥 Quirófano: cirugías programadas</button>
     <button data-act="repetidos">👥 Pacientes repetidos</button>
     <button data-act="palabras">🗣️ Palabras del dictado</button>
+    <button data-act="gcal">📅 Conectar Google Calendar</button>
     <button data-act="pacscfg">🏥 Portales de estudios (PACS)</button>
     <button data-act="help">❓ Cómo se usa</button>
     <button data-act="autolock">⏱️ Bloqueo automático</button>
@@ -988,7 +1053,7 @@ async function startApp(){
   Sync.lastReconcile = 0;
   await Sync.sync();
   App.pf = await DB.getMeta('perfil');
-  await arPreparar().catch(() => {}); if (App.view !== 'patient') go(App.view, App.current);
+  await arPreparar().catch(() => {}); await FIRMA.cargar().catch(() => {}); if (App.view !== 'patient') go(App.view, App.current);
   if (App.pendingQD) setTimeout(() => qdRecibir(), 400);
   if (Sync.eq) qdBuzon().then(r => { if (r.nuevos) toast(`🧮 Llegaron ${r.nuevos} QuickDASH de pacientes y ya están en sus fichas`, true); if (r.sueltos) toast(`🧮 Hay ${r.sueltos} QuickDASH sin paciente asignado (Quirófano → QuickDASH)`); }).catch(() => {});
   if (App.pendingInvite && Sync.eq) { App.pendingInvite = ''; toast('Este dispositivo ya está conectado a un equipo.'); }
@@ -2371,6 +2436,8 @@ function perfilModal(primeraVez, despues){
       <div class="grid2"><label class="f"><span>Teléfono / WhatsApp</span><input class="i" id="pfT" value="${esc(perfilDoc(pf).telefono)}"></label>
       <label class="f"><span>Email</span><input class="i" id="pfEm" value="${esc(perfilDoc(pf).email)}"></label></div>
       <label class="f"><span>Página web</span><input class="i" id="pfW" value="${esc(perfilDoc(pf).web)}"></label>
+      <div class="f"><span class="lbl">Firma manuscrita (opcional, para recetas, certificados y pedidos)</span>
+        <div class="row" style="gap:10px;align-items:center">${FIRMA.img ? `<img src="${FIRMA.img}" alt="" style="height:44px;background:#fff;border:1px solid #eee;border-radius:8px;padding:4px">` : '<span class="sub">Sin cargar</span>'}<button type="button" class="btn sm" data-act="firmadib">${FIRMA.img ? '✏️ Cambiar' : '✍️ Cargar firma'}</button></div></div>
       <div id="pfE" class="alert danger hidden"></div>
       <div class="actions"><button type="button" class="btn" data-act="close">${primeraVez ? 'Más tarde' : 'Cancelar'}</button><button class="btn pri" id="pfOk">Guardar firma</button></div></form>`);
     $('#pfN').focus();
@@ -2805,7 +2872,7 @@ async function certificadoModal(prev){
   };
 }
 
-const docTabs = act => `<div class="steps tabs">${[['hc', '📄 Historia'], ['rx', '💊 Receta'], ['cert', '📝 Certificado'], ['kine', '🏃 Kinesio'], ['cir', '🏥 Cirugía']].map(([k, t]) => `<span ${k === act ? 'class="on"' : `data-tab="${k}" role="button"`}>${t}</span>`).join('')}</div>`;
+const docTabs = act => (act === 'hc' ? '' : firmaSwitch()) + `<div class="steps tabs">${[['hc', '📄 Historia'], ['rx', '💊 Receta'], ['cert', '📝 Certificado'], ['kine', '🏃 Kinesio'], ['cir', '🏥 Cirugía']].map(([k, t]) => `<span ${k === act ? 'class="on"' : `data-tab="${k}" role="button"`}>${t}</span>`).join('')}</div>`;
 function wireDocTabs(){ document.querySelectorAll('#ov [data-tab]').forEach(t => t.onclick = () => ({ hc: imprimirModal, rx: () => recetaModal(), cert: () => certificadoModal(), kine: () => kineModal(), cir: () => cirPedidoModal() })[t.dataset.tab]()); }
 
 /* ---------- Pedido de fisiokinesioterapia ---------- */
@@ -2928,6 +2995,7 @@ async function docA5(pf0, titulo, lugarFecha){
   d.firma = (min = 0) => { const alto = 25; let y = Math.max(d.y + 16, min);
     if (y + alto > BOT){ if (d.y + 7 + alto > BOT){ d.nuevaPag(); y = TOP + 22; } else y = BOT - alto; }   // si no entra, baja lo justo; si tampoco, página nueva
     const cx = W - M - 30;
+    FIRMA.dibujar(doc, cx, y);
     doc.setDrawColor(60, 60, 60); doc.setLineWidth(0.3); doc.line(cx - 28, y, cx + 28, y); y += 2.8;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9.6); doc.setTextColor(25, 25, 25); doc.text(T(pf.nombre || ''), cx, y, { align: 'center', baseline: 'top' }); y += 4.6;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.2); doc.setTextColor(60, 60, 60);
@@ -3170,6 +3238,79 @@ function eventoCirugia(p, x){
     bloque(['Diagnóstico: ' + dxl, cods ? 'Práctica: ' + cods : '', x.anestesia ? 'Anestesia: ' + x.anestesia : '', x.materiales ? 'Materiales: ' + x.materiales.replace(/\n+/g, '; ') + (x.ortopedia ? ' (' + x.ortopedia + ')' : '') : (x.ortopedia ? 'Ortopedia: ' + x.ortopedia : ''), x.notas ? 'Notas: ' + x.notas : '']),
     'Agendado desde Historias Clínicas M.A.N.O'].join('\n\n');
   return { titulo, det, lugar: x.institucion || '' };
+}
+/* ---------- Horarios del quirófano: el siguiente libre del día y aviso de superposición ---------- */
+const aMin = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const deMin = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+const DUR_CIR = 90;   // minutos por defecto de cada cirugía
+// Ocupación de un día; las viejas cargadas con todo el bloque 07:30–14:00 cuentan como 1 h 30 una detrás de otra
+function ocupacionDia(fecha, excluirId){
+  const l = programadasTodas().filter(o => o.x.fecha === fecha && o.x.id !== excluirId && !o.x.cancelada);
+  let t = aMin('07:30'); return l.map(o => { let a = aMin(o.x.desde), b = aMin(o.x.hasta);
+    if (o.x.desde === '07:30' && o.x.hasta === '14:00'){ a = t; b = t + DUR_CIR; t = b; }
+    return { p: o.p, x: o.x, a, b }; }).sort((u, v) => u.a - v.a); }
+function franjaLibre(fecha, excluirId, dur = DUR_CIR){
+  let t = aMin('07:30'); for (const o of ocupacionDia(fecha, excluirId)){ if (t + dur <= o.a) break; t = Math.max(t, o.b); }
+  return [deMin(t), deMin(t + dur)]; }
+const superpuestas = (fecha, desde, hasta, excluirId) => ocupacionDia(fecha, excluirId).filter(o => aMin(desde) < o.b && o.a < aMin(hasta));
+
+/* ---------- Google Calendar directo (script propio en la cuenta de Google del médico) ---------- */
+const GCAL_SCRIPT = clave => `// Historias Clínicas M.A.N.O · conexión con Google Calendar
+const CLAVE = '${clave}';
+function doPost(e){
+  try {
+    const q = JSON.parse(e.postData.contents);
+    if (q.clave !== CLAVE) return res({ error: 'Clave incorrecta' });
+    const sin = t => String(t || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+    const cal = (q.cal && CalendarApp.getCalendarById(q.cal)) || CalendarApp.getAllCalendars().filter(c => /cirug/.test(sin(c.getName())) && /program/.test(sin(c.getName())))[0] || CalendarApp.getDefaultCalendar();
+    if (q.accion === 'probar') return res({ ok: true, calendario: cal.getName() });
+    let ev = q.id ? cal.getEventById(q.id) : null;
+    if (!ev && q.antes) ev = cal.getEvents(new Date(q.antes.inicio), new Date(q.antes.fin)).filter(x => x.getTitle().indexOf(q.buscar) === 0)[0] || null;
+    if (q.accion === 'borrar'){ if (ev) ev.deleteEvent(); return res({ ok: true, borrado: !!ev, calendario: cal.getName() }); }
+    const i = new Date(q.inicio), f = new Date(q.fin);
+    if (ev){ ev.setTime(i, f); ev.setTitle(q.titulo); ev.setDescription(q.det); ev.setLocation(q.lugar || ''); }
+    else ev = cal.createEvent(q.titulo, i, f, { description: q.det, location: q.lugar || '' });
+    return res({ ok: true, id: ev.getId(), movido: !!q.antes, calendario: cal.getName() });
+  } catch (err){ return res({ error: String(err) }); }
+}
+function res(o){ return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }`;
+const GCAL = {
+  async pf(){ return (await DB.getMeta('perfil')) || {}; },
+  async listo(){ const pf = await this.pf(); return !!(pf.gcalUrl && pf.gcalClave); },
+  async enviar(q){ const pf = await this.pf(); if (!pf.gcalUrl || !pf.gcalClave) throw new Error('Google Calendar no está conectado');
+    const r = await fetch(pf.gcalUrl, { method: 'POST', body: JSON.stringify({ ...q, clave: pf.gcalClave, cal: pf.calCirugias || '' }) });
+    let j; try { j = await r.json(); } catch(_){ throw new Error('Google no respondió bien (¿el script está publicado con acceso "Cualquier persona"?)'); }
+    if (j.error) throw new Error(j.error); return j; },
+  iso: (f, t) => `${f}T${t || '07:30'}:00-03:00`,
+  // Crea el evento o, si se reprograma, mueve el que ya estaba (aunque se haya creado a mano con el link)
+  async guardar(p, x, antes){ const e = eventoCirugia(p, x);
+    const j = await this.enviar({ accion: 'guardar', id: x.gcalId || (antes && antes.gcalId) || '', titulo: e.titulo, det: e.det, lugar: e.lugar, inicio: this.iso(x.fecha, x.desde), fin: this.iso(x.fecha, x.hasta),
+      buscar: 'Cx: ' + fullName(p), antes: antes ? { inicio: this.iso(antes.fecha, '00:00'), fin: this.iso(antes.fecha, '23:59') } : null });
+    return j; },
+  async borrar(p, x){ return this.enviar({ accion: 'borrar', id: x.gcalId || '', buscar: 'Cx: ' + fullName(p), antes: { inicio: this.iso(x.fecha, '00:00'), fin: this.iso(x.fecha, '23:59') } }); }
+};
+async function gcalModal(){
+  const pf = await GCAL.pf(); const clave = pf.gcalClave || [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 24);
+  openModal('📅 Conectar Google Calendar', `<p class="sub" style="margin-top:0">Así la app agenda, <b>mueve al reprogramar</b> y <b>borra al suspender</b> las cirugías en tu calendario <b>CIRUGÍAS PROGRAMADAS</b>, sin abrir Google Calendar. Se hace una sola vez (5 minutos), desde la compu o el iPad:</p>
+    <ol style="padding-left:20px;line-height:1.5;font-size:15px">
+      <li>Abrí <b>script.google.com</b> con tu cuenta de Google → <b>Nuevo proyecto</b>.</li>
+      <li>Borrá lo que aparece y pegá este código (botón <b>Copiar código</b>). Guardá (💾).</li>
+      <li><b>Implementar → Nueva implementación</b> → tipo <b>Aplicación web</b>. "Ejecutar como": <b>Yo</b>. "Quién tiene acceso": <b>Cualquier persona</b>. → <b>Implementar</b> y aceptá los permisos de Calendar.</li>
+      <li>Copiá la <b>URL de la aplicación web</b> (termina en <code>/exec</code>), pegala acá abajo y tocá <b>Probar y guardar</b>.</li></ol>
+    <textarea class="i" id="gcCode" readonly style="min-height:120px;font-family:monospace;font-size:12px">${esc(GCAL_SCRIPT(clave))}</textarea>
+    <div class="row" style="margin:6px 0 12px"><button type="button" class="btn sm" id="gcCopy">📋 Copiar código</button><span class="sub grow">La clave secreta va dentro del código: sólo tu app puede usar el script.</span></div>
+    <label class="f"><span>URL de la aplicación web</span><input class="i" id="gcUrl" value="${esc(pf.gcalUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+    <div id="gcRes"></div>
+    <div class="actions">${pf.gcalUrl ? '<button type="button" class="btn" id="gcOff">Desconectar</button>' : ''}<button type="button" class="btn" data-act="close">Cerrar</button><button type="button" class="btn pri" id="gcOk">Probar y guardar</button></div>`);
+  $('#gcCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#gcCode').value); toast('Código copiado', true); } catch(_){ $('#gcCode').select(); document.execCommand('copy'); toast('Código copiado', true); } };
+  const guardarPf = async nuevo => { try { await Sync.savePerfil(nuevo); } catch(_){ await DB.setMeta('perfil', nuevo); } };
+  if ($('#gcOff')) $('#gcOff').onclick = async () => { const n = { ...(await GCAL.pf()) }; delete n.gcalUrl; await guardarPf(n); closeModal(); toast('Google Calendar desconectado'); };
+  $('#gcOk').onclick = async () => { const url = $('#gcUrl').value.trim();
+    if (!/^https:\/\/script\.google\.com\/\S+\/exec$/.test(url)){ $('#gcRes').innerHTML = '<div class="alert danger">Pegá la URL completa de la aplicación web (empieza con https://script.google.com/macros/s/ y termina en /exec).</div>'; return; }
+    const viejo = await GCAL.pf(); await guardarPf({ ...viejo, gcalUrl: url, gcalClave: clave }); $('#gcOk').disabled = true; $('#gcRes').innerHTML = '<div class="sub">Probando…</div>';
+    try { const j = await GCAL.enviar({ accion: 'probar' }); $('#gcRes').innerHTML = `<div class="alert info">✅ Conectado al calendario <b>${esc(j.calendario)}</b>. Desde ahora las cirugías se agendan, mueven y borran solas.</div>`; }
+    catch(err){ await guardarPf(viejo); $('#gcRes').innerHTML = `<div class="alert danger">No se pudo conectar: ${esc(err.message)}. Revisá que el código pegado sea éste (con la clave nueva) y que el acceso sea "Cualquier persona".</div>`; }
+    $('#gcOk').disabled = false; };
 }
 function urlGoogleCal(p, x, cal){
   const e = eventoCirugia(p, x), f = x.fecha.replace(/-/g, '');
@@ -3929,16 +4070,21 @@ async function agendarCirugiaModal(base, existente){
   const ped = base || (p.pedidos || []).filter(x => x.tipoDoc === 'cirugia').slice(-1)[0] || {};
   const codigos = esIPS(ped.cobertura || p.obraSocial) ? (ped.ipsCod || []) : (ped.practicas || []);
   const dEvo = fechaCirDeEvol(p), dias = proximosDiasCir(); if (dEvo && !dias.includes(dEvo)) dias.unshift(dEvo);
-  const x = existente ? { ...existente } : { id: uid(), fecha: dEvo || dias[0], desde: '07:30', hasta: '14:00', dx: ped.dx || dxDe(p), lado: ped.lado || (sectorDeDx(ped.dx || dxDe(p)) || {}).lado || '', codigos, anestesia: ped.anestesia || '', materiales: ped.materiales || '', ortopedia: ped.ortopedia || '', institucion: ped.institucion || 'Hospital Privado Salta', notas: '', arancel: { cobra: false, monto: '', pagado: false } };
+  const gc = await GCAL.listo(), antes = existente ? { fecha: existente.fecha, desde: existente.desde, hasta: existente.hasta, gcalId: existente.gcalId } : null;
+  const x = existente ? { ...existente } : { id: uid(), fecha: dEvo || dias[0], desde: '07:30', hasta: '09:00', dx: ped.dx || dxDe(p), lado: ped.lado || (sectorDeDx(ped.dx || dxDe(p)) || {}).lado || '', codigos, anestesia: ped.anestesia || '', materiales: ped.materiales || '', ortopedia: ped.ortopedia || '', institucion: ped.institucion || 'Hospital Privado Salta', notas: '', arancel: { cobra: false, monto: '', pagado: false } };
   x.arancel = x.arancel || { cobra: false, monto: '', pagado: false };
+  if (!existente){ [x.desde, x.hasta] = franjaLibre(x.fecha, x.id); }
+  else if (x.desde === '07:30' && x.hasta === '14:00'){ [x.desde, x.hasta] = franjaLibre(x.fecha, x.id); }   // las viejas con todo el bloque
   const dia = d => { const [y, m, dd] = d.split('-').map(Number); return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(y, m - 1, dd).getDay()] + ' ' + dd + '/' + m; };
   if (existente && !dias.includes(existente.fecha)) dias.unshift(existente.fecha);
   openModal(existente ? '📅 Reprogramar cirugía' : '📅 Agendar cirugía', `<form id="agF">
-    ${existente ? '<div class="alert warn" style="font-size:14px">Si ya estaba en Google Calendar, borrá allá el evento anterior: se crea uno nuevo con la fecha nueva.</div>' : ''}
+    ${existente && !gc ? '<div class="alert warn" style="font-size:14px">Si ya estaba en Google Calendar, borrá allá el evento anterior: se crea uno nuevo con la fecha nueva. <a href="#" data-act="gcal">Conectá Google Calendar</a> y se mueve solo.</div>' : ''}
     <div class="sub" style="margin:-4px 0 10px">${esc(fullName(p))}${p.dni ? ' · DNI ' + esc(fmtDNI(p.dni)) : ''}${p.obraSocial ? ' · ' + esc(p.obraSocial) : ''}</div>
     <label class="f"><span>Día (martes y viernes)</span><div class="chips" id="agDias">${dias.map(d => `<button type="button" class="chip ${d === x.fecha ? 'on' : ''}" data-d="${d}">${dia(d)}${d === dEvo ? ' · de la evolución' : ''}</button>`).join('')}</div>
       <input class="i" type="date" id="agFecha" value="${x.fecha}" style="margin-top:8px;max-width:220px"></label>
     <div class="grid2 keep2"><label class="f"><span>Desde</span><input class="i" type="time" id="agDesde" value="${x.desde}"></label><label class="f"><span>Hasta</span><input class="i" type="time" id="agHasta" value="${x.hasta}"></label></div>
+    <div class="chips" id="agDur" style="margin:-4px 0 6px">${[[60, '1 h'], [90, '1 h 30'], [120, '2 h'], [180, '3 h']].map(([m, t]) => `<button type="button" class="chip ${aMin(x.hasta) - aMin(x.desde) === m ? 'on' : ''}" data-m="${m}">${t}</button>`).join('')}</div>
+    <div id="agOcup" style="margin-bottom:10px"></div>
     <label class="f"><span>Diagnóstico</span><input class="i" id="agDx" value="${esc(x.dx)}"></label>
     <label class="f"><span>Lado</span><div class="chips" id="agLado">${LADOS.map(([v, t]) => `<button type="button" class="chip ${v === (x.lado || '') ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div></label>
     <div class="sub" style="margin:-4px 0 10px">Cobertura: <b>${esc(p.obraSocial || 'sin cargar')}</b>${p.nroAfiliado ? ' · Nº ' + esc(p.nroAfiliado) : ''}${p.dni ? ' · DNI ' + esc(fmtDNI(p.dni)) : ''} · <a href="#" id="agDatos">editar datos</a></div>
@@ -3952,12 +4098,26 @@ async function agendarCirugiaModal(base, existente){
       <label class="f"><span>Ortopedia que lo provee</span><input class="i" id="agOrto" list="agOrtoL" value="${esc(x.ortopedia || '')}" placeholder="Ej: Ortopedia Citymed">${ortoDL('agOrtoL')}</label></div>
     <label class="f"><span>Lugar</span><input class="i" id="agLugar" value="${esc(x.institucion)}"></label>
     <label class="f"><span>Notas (opcional)</span><input class="i" id="agNotas" placeholder="Ej: primer paciente, ayuno 8 h, pedir arco en C"></label>
-    <details style="margin:6px 0 10px" ${pf.calCirugias ? '' : 'open'}><summary class="sub">Calendario de Google: ${pf.calCirugias ? '<b>CIRUGÍAS PROGRAMADAS</b> ✓' : '<b>elegir al guardar</b>'}</summary>
+    ${gc ? `<div class="alert info" style="font-size:14px">📅 Google Calendar conectado: ${existente ? 'el evento <b>se mueve</b> a la fecha nueva' : 'el evento se crea'} solo en <b>CIRUGÍAS PROGRAMADAS</b>.</div>` : ''}
+    <details style="margin:6px 0 10px" ${pf.calCirugias || gc ? '' : 'open'}><summary class="sub">Calendario de Google: ${pf.calCirugias ? '<b>CIRUGÍAS PROGRAMADAS</b> ✓' : '<b>elegir al guardar</b>'}</summary>
       <label class="f" style="margin-top:8px"><span>ID del calendario (Google Calendar → Configuración del calendario → Integrar el calendario → ID)</span><input class="i" id="agCal" value="${esc(pf.calCirugias || '')}" placeholder="xxxx@group.calendar.google.com"></label></details>
-    <div class="alert info" style="font-size:14px">Se abre Google Calendar con el evento ya completo: revisá que esté elegido el calendario <b>CIRUGÍAS PROGRAMADAS</b> y tocá <b>Guardar</b>.</div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn" id="agIcs">⬇️ .ics</button><button class="btn pri" id="agGo">📅 Agendar en Google Calendar</button></div></form>`);
-  $('#agDias').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; $('#agFecha').value = b.dataset.d; $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
-  $('#agFecha').onchange = () => $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.d === $('#agFecha').value));
+    ${gc ? '' : '<div class="alert info" style="font-size:14px">Se abre Google Calendar con el evento ya completo: revisá que esté elegido el calendario <b>CIRUGÍAS PROGRAMADAS</b> y tocá <b>Guardar</b>. <a href="#" data-act="gcal">Conectar Google Calendar</a> para que se agende y se mueva solo.</div>'}
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn" id="agIcs">⬇️ .ics</button><button class="btn pri" id="agGo">📅 ${existente ? 'Reprogramar' : 'Agendar'}${gc ? '' : ' en Google Calendar'}</button></div></form>`);
+  // Ocupación del día elegido y aviso si se superpone
+  const pintaOcup = () => { const f = $('#agFecha').value, d = $('#agDesde').value, h = $('#agHasta').value, oc = ocupacionDia(f, x.id), sp = superpuestas(f, d, h, x.id);
+    $('#agOcup').innerHTML = (oc.length ? `<div class="sub">Ese día: ${oc.map(o => `${deMin(o.a)}–${deMin(o.b)} ${esc(fullName(o.p))}`).join(' · ')}</div>` : '<div class="sub">Ese día no hay otras cirugías.</div>')
+      + (sp.length ? `<div class="alert danger" style="font-size:14px;margin-top:6px">⚠️ Se superpone con ${sp.map(o => `<b>${esc(fullName(o.p))}</b> (${deMin(o.a)}–${deMin(o.b)})`).join(', ')}. <a href="#" id="agLibre">Usar el próximo horario libre</a></div>` : '')
+      + (aMin(h) > aMin('14:00') ? '<div class="alert warn" style="font-size:14px;margin-top:6px">Termina después de las 14:00.</div>' : '');
+    if ($('#agLibre')) $('#agLibre').onclick = ev => { ev.preventDefault(); const dur = Math.max(30, aMin(h) - aMin(d)); const [a, b] = franjaLibre(f, x.id, dur); $('#agDesde').value = a; $('#agHasta').value = b; pintaOcup(); };
+    $('#agDur').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', +c.dataset.m === aMin(h) - aMin(d))); };
+  const moverAlLibre = () => { const dur = Math.max(30, aMin($('#agHasta').value) - aMin($('#agDesde').value)); const [a, b] = franjaLibre($('#agFecha').value, x.id, dur); $('#agDesde').value = a; $('#agHasta').value = b; pintaOcup(); };
+  $('#agDur').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; $('#agHasta').value = deMin(aMin($('#agDesde').value) + +b.dataset.m); pintaOcup(); };
+  let durAnt = aMin(x.hasta) - aMin(x.desde);
+  $('#agDesde').onchange = () => { $('#agHasta').value = deMin(aMin($('#agDesde').value) + durAnt); pintaOcup(); };
+  $('#agHasta').onchange = () => { durAnt = Math.max(15, aMin($('#agHasta').value) - aMin($('#agDesde').value)); pintaOcup(); };
+  pintaOcup();
+  $('#agDias').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; $('#agFecha').value = b.dataset.d; $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); moverAlLibre(); };
+  $('#agFecha').onchange = () => { $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.d === $('#agFecha').value)); moverAlLibre(); };
   $('#agLado').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; x.lado = b.dataset.v; $('#agLado').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
   $('#agCobra').onchange = () => { $('#agArDet').style.display = $('#agCobra').checked ? '' : 'none'; if ($('#agCobra').checked) $('#agMonto').focus(); };
   $('#agPago').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; x.arancel.pagado = b.dataset.v === '1'; $('#agPago').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
@@ -3969,6 +4129,15 @@ async function agendarCirugiaModal(base, existente){
     if (!p.diagnostico && x.dx) p.diagnostico = x.dx;
     await savePatient(p); return cal; };
   $('#agF').onsubmit = e => { e.preventDefault(); leer();
+    const sp = superpuestas(x.fecha, x.desde, x.hasta, x.id);
+    if (sp.length && !confirm(`Se superpone con ${sp.map(o => fullName(o.p) + ' (' + deMin(o.a) + '–' + deMin(o.b) + ')').join(', ')}. ¿Agendar igual?`)) return;
+    if (gc){ $('#agGo').disabled = true; $('#agGo').textContent = 'Guardando…';
+      registrar().then(async () => { let msg;
+        try { const j = await GCAL.guardar(p, x, antes); const y = (p.programadas || []).find(z => z.id === x.id); if (y && j.id){ y.gcalId = j.id; await savePatient(p); }
+          msg = (existente ? 'Reprogramada: ' : 'Agendada: ') + fmtDate(x.fecha) + ' ' + x.desde + (existente ? ' · movida en Google Calendar' : ' · en Google Calendar'); }
+        catch(err){ msg = 'Guardada en la app, pero Google Calendar dio error: ' + err.message; }
+        closeModal(); if (App.view === 'quirofano') renderQuirofano(); else renderPatient(); toast(msg, !/error/.test(msg)); }).catch(err => { toast(err.message); $('#agGo').disabled = false; });
+      return; }
     // Google Calendar se abre en el mismo toque, ya con la dirección completa (si se espera, Safari deja la pestaña en blanco)
     const u = urlGoogleCal(p, x, $('#agCal').value.trim()); const w = window.open(u, '_blank'); if (w) try { w.opener = null; } catch(_){}   // con "noopener" no se sabría si se abrió
     registrar().then(() => { closeModal(); if (App.view === 'quirofano') renderQuirofano(); else renderPatient(); toast('Cirugía agendada: ' + fmtDate(x.fecha), true); if (!w) location.href = u; }).catch(err => toast(err.message)); };
@@ -4156,6 +4325,7 @@ async function generarFormIPS(p, k, pf0){
   put(pf.nombre, 57, 189.8, ajusta(pf.nombre, 92, 10)); put(tel, 168, 189.8, ajusta(tel, 21, 8.5));
   put(mat, 43, 197.9, 9.5); put(pf.email, 97.5, 197.9, 9.5);
   put(k.institucion || '', 58, 216.2, 9.5);
+  FIRMA.dibujar(doc, 160, 279.5, 52, 15);   // sobre "Firma y sello del Médico"
   if (k.fund) renglones(docCap(k.fund), 22, [242, 248, 254, 260], 165);   // sólo la fundamentación escrita (IPS usa otros códigos, el NUN no va)
   return doc.output('blob');
 }
@@ -4485,7 +4655,8 @@ document.addEventListener('click', async e => {
     case 'qx-qd': { const p = byId(el.dataset.pid); qdEnviar(p, { xid: el.dataset.xid }); } break;
     case 'rq-qd': { const p = byId(el.dataset.pid); qdEnviar(p, { cid: el.dataset.cid }); } break;
     case 'qx-datos': { const p = byId(el.dataset.pid); App.current = p.id; patientForm(p, 'Datos del paciente', () => { App.view === 'quirofano' ? renderQuirofano() : renderPatient(); }); setTimeout(() => { const k = !p.dni ? 'dni' : !p.nacimiento ? 'nacimiento' : 'telefono'; const i = $('#f_' + k); if (i) i.focus(); }, 300); } break;
-    case 'qx-cancel': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); if (!x || !confirm(`¿Suspender la cirugía de ${fullName(p)} del ${fmtDate(x.fecha)}? (El evento de Google Calendar se borra desde el calendario.)`)) break; x.cancelada = Date.now(); await savePatient(p); renderQuirofano(); toast('Cirugía suspendida'); } break;
+    case 'qx-cancel': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); const gc = await GCAL.listo(); if (!x || !confirm(`¿Suspender la cirugía de ${fullName(p)} del ${fmtDate(x.fecha)}?${gc ? ' (Se borra también de Google Calendar.)' : ' (El evento de Google Calendar se borra desde el calendario.)'}`)) break; x.cancelada = Date.now(); await savePatient(p); renderQuirofano();
+      if (gc){ try { const j = await GCAL.borrar(p, x); toast('Cirugía suspendida' + (j.borrado ? ' · borrada de Google Calendar' : ''), true); } catch(err){ toast('Suspendida, pero no se pudo borrar de Google Calendar: ' + err.message); } } else toast('Cirugía suspendida'); } break;
     case 'qx-enviar': { const falt = programadasTodas(el.dataset.d).filter(({ x }) => x.fecha === el.dataset.d).filter(({ p }) => faltanParte(p).length);
       if (falt.length && !confirm(`A ${falt.length === 1 ? 'un paciente' : falt.length + ' pacientes'} le${falt.length === 1 ? '' : 's'} faltan datos que pide el quirófano:
 
@@ -4509,6 +4680,9 @@ ${falt.map(({ p }) => '• ' + fullName(p) + ': ' + faltanParte(p).join(', ')).j
     case 'qdbuzon': closeModal(); go('qd'); break;
     case 'repetidos': e.preventDefault(); closeModal(); repetidosModal(); break;
     case 'palabras': e.preventDefault(); closeModal(); palabrasModal(); break;
+    case 'gcal': e.preventDefault(); closeModal(); gcalModal(); break;
+    case 'firmadib': { e.preventDefault(); const tab = document.querySelector('#ov .tabs span.on'), volver = tab ? tab.textContent : '', desdePerfil = !!document.querySelector('#pfF');
+      firmaDibujoModal(() => { if (/Receta/.test(volver)) recetaModal(); else if (/Certificado/.test(volver)) certificadoModal(); else if (/Kinesio/.test(volver)) kineModal(); else if (/Cirug/.test(volver)) cirPedidoModal(); else if (desdePerfil) perfilModal(); }); break; }
     case 'palDel': { e.preventDefault(); PAL.lista.splice(+el.dataset.i, 1); await PAL.guardar(); palabrasModal(); break; }
     case 'qd-ver': e.preventDefault(); qdVerModal(byId(el.dataset.pid)); break;
     case 'qd-grupo': e.preventDefault(); qdGrupoModal(); break;
