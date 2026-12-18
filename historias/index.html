@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Historias Clínicas</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://nqvvirmcegpjpruawhrr.supabase.co; worker-src 'self'; manifest-src 'self'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://nqvvirmcegpjpruawhrr.supabase.co https://script.google.com https://script.googleusercontent.com; worker-src 'self'; manifest-src 'self'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#694997">
 <link rel="manifest" href="manifest.webmanifest">
@@ -975,6 +975,7 @@ async function startApp(){
     <button data-act="quirofano">🏥 Quirófano: cirugías programadas</button>
     <button data-act="repetidos">👥 Pacientes repetidos</button>
     <button data-act="palabras">🗣️ Palabras del dictado</button>
+    <button data-act="gcal">📅 Conectar Google Calendar</button>
     <button data-act="pacscfg">🏥 Portales de estudios (PACS)</button>
     <button data-act="help">❓ Cómo se usa</button>
     <button data-act="autolock">⏱️ Bloqueo automático</button>
@@ -3171,6 +3172,79 @@ function eventoCirugia(p, x){
     'Agendado desde Historias Clínicas M.A.N.O'].join('\n\n');
   return { titulo, det, lugar: x.institucion || '' };
 }
+/* ---------- Horarios del quirófano: el siguiente libre del día y aviso de superposición ---------- */
+const aMin = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const deMin = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+const DUR_CIR = 90;   // minutos por defecto de cada cirugía
+// Ocupación de un día; las viejas cargadas con todo el bloque 07:30–14:00 cuentan como 1 h 30 una detrás de otra
+function ocupacionDia(fecha, excluirId){
+  const l = programadasTodas().filter(o => o.x.fecha === fecha && o.x.id !== excluirId && !o.x.cancelada);
+  let t = aMin('07:30'); return l.map(o => { let a = aMin(o.x.desde), b = aMin(o.x.hasta);
+    if (o.x.desde === '07:30' && o.x.hasta === '14:00'){ a = t; b = t + DUR_CIR; t = b; }
+    return { p: o.p, x: o.x, a, b }; }).sort((u, v) => u.a - v.a); }
+function franjaLibre(fecha, excluirId, dur = DUR_CIR){
+  let t = aMin('07:30'); for (const o of ocupacionDia(fecha, excluirId)){ if (t + dur <= o.a) break; t = Math.max(t, o.b); }
+  return [deMin(t), deMin(t + dur)]; }
+const superpuestas = (fecha, desde, hasta, excluirId) => ocupacionDia(fecha, excluirId).filter(o => aMin(desde) < o.b && o.a < aMin(hasta));
+
+/* ---------- Google Calendar directo (script propio en la cuenta de Google del médico) ---------- */
+const GCAL_SCRIPT = clave => `// Historias Clínicas M.A.N.O · conexión con Google Calendar
+const CLAVE = '${clave}';
+function doPost(e){
+  try {
+    const q = JSON.parse(e.postData.contents);
+    if (q.clave !== CLAVE) return res({ error: 'Clave incorrecta' });
+    const sin = t => String(t || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+    const cal = (q.cal && CalendarApp.getCalendarById(q.cal)) || CalendarApp.getAllCalendars().filter(c => /cirug/.test(sin(c.getName())) && /program/.test(sin(c.getName())))[0] || CalendarApp.getDefaultCalendar();
+    if (q.accion === 'probar') return res({ ok: true, calendario: cal.getName() });
+    let ev = q.id ? cal.getEventById(q.id) : null;
+    if (!ev && q.antes) ev = cal.getEvents(new Date(q.antes.inicio), new Date(q.antes.fin)).filter(x => x.getTitle().indexOf(q.buscar) === 0)[0] || null;
+    if (q.accion === 'borrar'){ if (ev) ev.deleteEvent(); return res({ ok: true, borrado: !!ev, calendario: cal.getName() }); }
+    const i = new Date(q.inicio), f = new Date(q.fin);
+    if (ev){ ev.setTime(i, f); ev.setTitle(q.titulo); ev.setDescription(q.det); ev.setLocation(q.lugar || ''); }
+    else ev = cal.createEvent(q.titulo, i, f, { description: q.det, location: q.lugar || '' });
+    return res({ ok: true, id: ev.getId(), movido: !!q.antes, calendario: cal.getName() });
+  } catch (err){ return res({ error: String(err) }); }
+}
+function res(o){ return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }`;
+const GCAL = {
+  async pf(){ return (await DB.getMeta('perfil')) || {}; },
+  async listo(){ const pf = await this.pf(); return !!(pf.gcalUrl && pf.gcalClave); },
+  async enviar(q){ const pf = await this.pf(); if (!pf.gcalUrl || !pf.gcalClave) throw new Error('Google Calendar no está conectado');
+    const r = await fetch(pf.gcalUrl, { method: 'POST', body: JSON.stringify({ ...q, clave: pf.gcalClave, cal: pf.calCirugias || '' }) });
+    let j; try { j = await r.json(); } catch(_){ throw new Error('Google no respondió bien (¿el script está publicado con acceso "Cualquier persona"?)'); }
+    if (j.error) throw new Error(j.error); return j; },
+  iso: (f, t) => `${f}T${t || '07:30'}:00-03:00`,
+  // Crea el evento o, si se reprograma, mueve el que ya estaba (aunque se haya creado a mano con el link)
+  async guardar(p, x, antes){ const e = eventoCirugia(p, x);
+    const j = await this.enviar({ accion: 'guardar', id: x.gcalId || (antes && antes.gcalId) || '', titulo: e.titulo, det: e.det, lugar: e.lugar, inicio: this.iso(x.fecha, x.desde), fin: this.iso(x.fecha, x.hasta),
+      buscar: 'Cx: ' + fullName(p), antes: antes ? { inicio: this.iso(antes.fecha, '00:00'), fin: this.iso(antes.fecha, '23:59') } : null });
+    return j; },
+  async borrar(p, x){ return this.enviar({ accion: 'borrar', id: x.gcalId || '', buscar: 'Cx: ' + fullName(p), antes: { inicio: this.iso(x.fecha, '00:00'), fin: this.iso(x.fecha, '23:59') } }); }
+};
+async function gcalModal(){
+  const pf = await GCAL.pf(); const clave = pf.gcalClave || [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 24);
+  openModal('📅 Conectar Google Calendar', `<p class="sub" style="margin-top:0">Así la app agenda, <b>mueve al reprogramar</b> y <b>borra al suspender</b> las cirugías en tu calendario <b>CIRUGÍAS PROGRAMADAS</b>, sin abrir Google Calendar. Se hace una sola vez (5 minutos), desde la compu o el iPad:</p>
+    <ol style="padding-left:20px;line-height:1.5;font-size:15px">
+      <li>Abrí <b>script.google.com</b> con tu cuenta de Google → <b>Nuevo proyecto</b>.</li>
+      <li>Borrá lo que aparece y pegá este código (botón <b>Copiar código</b>). Guardá (💾).</li>
+      <li><b>Implementar → Nueva implementación</b> → tipo <b>Aplicación web</b>. "Ejecutar como": <b>Yo</b>. "Quién tiene acceso": <b>Cualquier persona</b>. → <b>Implementar</b> y aceptá los permisos de Calendar.</li>
+      <li>Copiá la <b>URL de la aplicación web</b> (termina en <code>/exec</code>), pegala acá abajo y tocá <b>Probar y guardar</b>.</li></ol>
+    <textarea class="i" id="gcCode" readonly style="min-height:120px;font-family:monospace;font-size:12px">${esc(GCAL_SCRIPT(clave))}</textarea>
+    <div class="row" style="margin:6px 0 12px"><button type="button" class="btn sm" id="gcCopy">📋 Copiar código</button><span class="sub grow">La clave secreta va dentro del código: sólo tu app puede usar el script.</span></div>
+    <label class="f"><span>URL de la aplicación web</span><input class="i" id="gcUrl" value="${esc(pf.gcalUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+    <div id="gcRes"></div>
+    <div class="actions">${pf.gcalUrl ? '<button type="button" class="btn" id="gcOff">Desconectar</button>' : ''}<button type="button" class="btn" data-act="close">Cerrar</button><button type="button" class="btn pri" id="gcOk">Probar y guardar</button></div>`);
+  $('#gcCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#gcCode').value); toast('Código copiado', true); } catch(_){ $('#gcCode').select(); document.execCommand('copy'); toast('Código copiado', true); } };
+  const guardarPf = async nuevo => { try { await Sync.savePerfil(nuevo); } catch(_){ await DB.setMeta('perfil', nuevo); } };
+  if ($('#gcOff')) $('#gcOff').onclick = async () => { const n = { ...(await GCAL.pf()) }; delete n.gcalUrl; await guardarPf(n); closeModal(); toast('Google Calendar desconectado'); };
+  $('#gcOk').onclick = async () => { const url = $('#gcUrl').value.trim();
+    if (!/^https:\/\/script\.google\.com\/\S+\/exec$/.test(url)){ $('#gcRes').innerHTML = '<div class="alert danger">Pegá la URL completa de la aplicación web (empieza con https://script.google.com/macros/s/ y termina en /exec).</div>'; return; }
+    const viejo = await GCAL.pf(); await guardarPf({ ...viejo, gcalUrl: url, gcalClave: clave }); $('#gcOk').disabled = true; $('#gcRes').innerHTML = '<div class="sub">Probando…</div>';
+    try { const j = await GCAL.enviar({ accion: 'probar' }); $('#gcRes').innerHTML = `<div class="alert info">✅ Conectado al calendario <b>${esc(j.calendario)}</b>. Desde ahora las cirugías se agendan, mueven y borran solas.</div>`; }
+    catch(err){ await guardarPf(viejo); $('#gcRes').innerHTML = `<div class="alert danger">No se pudo conectar: ${esc(err.message)}. Revisá que el código pegado sea éste (con la clave nueva) y que el acceso sea "Cualquier persona".</div>`; }
+    $('#gcOk').disabled = false; };
+}
 function urlGoogleCal(p, x, cal){
   const e = eventoCirugia(p, x), f = x.fecha.replace(/-/g, '');
   const q = new URLSearchParams({ action: 'TEMPLATE', text: e.titulo, dates: `${f}T${hhmm(x.desde)}/${f}T${hhmm(x.hasta)}`, ctz: 'America/Argentina/Salta', details: e.det, location: e.lugar });
@@ -3929,16 +4003,21 @@ async function agendarCirugiaModal(base, existente){
   const ped = base || (p.pedidos || []).filter(x => x.tipoDoc === 'cirugia').slice(-1)[0] || {};
   const codigos = esIPS(ped.cobertura || p.obraSocial) ? (ped.ipsCod || []) : (ped.practicas || []);
   const dEvo = fechaCirDeEvol(p), dias = proximosDiasCir(); if (dEvo && !dias.includes(dEvo)) dias.unshift(dEvo);
-  const x = existente ? { ...existente } : { id: uid(), fecha: dEvo || dias[0], desde: '07:30', hasta: '14:00', dx: ped.dx || dxDe(p), lado: ped.lado || (sectorDeDx(ped.dx || dxDe(p)) || {}).lado || '', codigos, anestesia: ped.anestesia || '', materiales: ped.materiales || '', ortopedia: ped.ortopedia || '', institucion: ped.institucion || 'Hospital Privado Salta', notas: '', arancel: { cobra: false, monto: '', pagado: false } };
+  const gc = await GCAL.listo(), antes = existente ? { fecha: existente.fecha, desde: existente.desde, hasta: existente.hasta, gcalId: existente.gcalId } : null;
+  const x = existente ? { ...existente } : { id: uid(), fecha: dEvo || dias[0], desde: '07:30', hasta: '09:00', dx: ped.dx || dxDe(p), lado: ped.lado || (sectorDeDx(ped.dx || dxDe(p)) || {}).lado || '', codigos, anestesia: ped.anestesia || '', materiales: ped.materiales || '', ortopedia: ped.ortopedia || '', institucion: ped.institucion || 'Hospital Privado Salta', notas: '', arancel: { cobra: false, monto: '', pagado: false } };
   x.arancel = x.arancel || { cobra: false, monto: '', pagado: false };
+  if (!existente){ [x.desde, x.hasta] = franjaLibre(x.fecha, x.id); }
+  else if (x.desde === '07:30' && x.hasta === '14:00'){ [x.desde, x.hasta] = franjaLibre(x.fecha, x.id); }   // las viejas con todo el bloque
   const dia = d => { const [y, m, dd] = d.split('-').map(Number); return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(y, m - 1, dd).getDay()] + ' ' + dd + '/' + m; };
   if (existente && !dias.includes(existente.fecha)) dias.unshift(existente.fecha);
   openModal(existente ? '📅 Reprogramar cirugía' : '📅 Agendar cirugía', `<form id="agF">
-    ${existente ? '<div class="alert warn" style="font-size:14px">Si ya estaba en Google Calendar, borrá allá el evento anterior: se crea uno nuevo con la fecha nueva.</div>' : ''}
+    ${existente && !gc ? '<div class="alert warn" style="font-size:14px">Si ya estaba en Google Calendar, borrá allá el evento anterior: se crea uno nuevo con la fecha nueva. <a href="#" data-act="gcal">Conectá Google Calendar</a> y se mueve solo.</div>' : ''}
     <div class="sub" style="margin:-4px 0 10px">${esc(fullName(p))}${p.dni ? ' · DNI ' + esc(fmtDNI(p.dni)) : ''}${p.obraSocial ? ' · ' + esc(p.obraSocial) : ''}</div>
     <label class="f"><span>Día (martes y viernes)</span><div class="chips" id="agDias">${dias.map(d => `<button type="button" class="chip ${d === x.fecha ? 'on' : ''}" data-d="${d}">${dia(d)}${d === dEvo ? ' · de la evolución' : ''}</button>`).join('')}</div>
       <input class="i" type="date" id="agFecha" value="${x.fecha}" style="margin-top:8px;max-width:220px"></label>
     <div class="grid2 keep2"><label class="f"><span>Desde</span><input class="i" type="time" id="agDesde" value="${x.desde}"></label><label class="f"><span>Hasta</span><input class="i" type="time" id="agHasta" value="${x.hasta}"></label></div>
+    <div class="chips" id="agDur" style="margin:-4px 0 6px">${[[60, '1 h'], [90, '1 h 30'], [120, '2 h'], [180, '3 h']].map(([m, t]) => `<button type="button" class="chip ${aMin(x.hasta) - aMin(x.desde) === m ? 'on' : ''}" data-m="${m}">${t}</button>`).join('')}</div>
+    <div id="agOcup" style="margin-bottom:10px"></div>
     <label class="f"><span>Diagnóstico</span><input class="i" id="agDx" value="${esc(x.dx)}"></label>
     <label class="f"><span>Lado</span><div class="chips" id="agLado">${LADOS.map(([v, t]) => `<button type="button" class="chip ${v === (x.lado || '') ? 'on' : ''}" data-v="${v}">${t}</button>`).join('')}</div></label>
     <div class="sub" style="margin:-4px 0 10px">Cobertura: <b>${esc(p.obraSocial || 'sin cargar')}</b>${p.nroAfiliado ? ' · Nº ' + esc(p.nroAfiliado) : ''}${p.dni ? ' · DNI ' + esc(fmtDNI(p.dni)) : ''} · <a href="#" id="agDatos">editar datos</a></div>
@@ -3952,12 +4031,26 @@ async function agendarCirugiaModal(base, existente){
       <label class="f"><span>Ortopedia que lo provee</span><input class="i" id="agOrto" list="agOrtoL" value="${esc(x.ortopedia || '')}" placeholder="Ej: Ortopedia Citymed">${ortoDL('agOrtoL')}</label></div>
     <label class="f"><span>Lugar</span><input class="i" id="agLugar" value="${esc(x.institucion)}"></label>
     <label class="f"><span>Notas (opcional)</span><input class="i" id="agNotas" placeholder="Ej: primer paciente, ayuno 8 h, pedir arco en C"></label>
-    <details style="margin:6px 0 10px" ${pf.calCirugias ? '' : 'open'}><summary class="sub">Calendario de Google: ${pf.calCirugias ? '<b>CIRUGÍAS PROGRAMADAS</b> ✓' : '<b>elegir al guardar</b>'}</summary>
+    ${gc ? `<div class="alert info" style="font-size:14px">📅 Google Calendar conectado: ${existente ? 'el evento <b>se mueve</b> a la fecha nueva' : 'el evento se crea'} solo en <b>CIRUGÍAS PROGRAMADAS</b>.</div>` : ''}
+    <details style="margin:6px 0 10px" ${pf.calCirugias || gc ? '' : 'open'}><summary class="sub">Calendario de Google: ${pf.calCirugias ? '<b>CIRUGÍAS PROGRAMADAS</b> ✓' : '<b>elegir al guardar</b>'}</summary>
       <label class="f" style="margin-top:8px"><span>ID del calendario (Google Calendar → Configuración del calendario → Integrar el calendario → ID)</span><input class="i" id="agCal" value="${esc(pf.calCirugias || '')}" placeholder="xxxx@group.calendar.google.com"></label></details>
-    <div class="alert info" style="font-size:14px">Se abre Google Calendar con el evento ya completo: revisá que esté elegido el calendario <b>CIRUGÍAS PROGRAMADAS</b> y tocá <b>Guardar</b>.</div>
-    <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn" id="agIcs">⬇️ .ics</button><button class="btn pri" id="agGo">📅 Agendar en Google Calendar</button></div></form>`);
-  $('#agDias').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; $('#agFecha').value = b.dataset.d; $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
-  $('#agFecha').onchange = () => $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.d === $('#agFecha').value));
+    ${gc ? '' : '<div class="alert info" style="font-size:14px">Se abre Google Calendar con el evento ya completo: revisá que esté elegido el calendario <b>CIRUGÍAS PROGRAMADAS</b> y tocá <b>Guardar</b>. <a href="#" data-act="gcal">Conectar Google Calendar</a> para que se agende y se mueva solo.</div>'}
+    <div class="actions"><button type="button" class="btn" data-act="close">Cancelar</button><button type="button" class="btn" id="agIcs">⬇️ .ics</button><button class="btn pri" id="agGo">📅 ${existente ? 'Reprogramar' : 'Agendar'}${gc ? '' : ' en Google Calendar'}</button></div></form>`);
+  // Ocupación del día elegido y aviso si se superpone
+  const pintaOcup = () => { const f = $('#agFecha').value, d = $('#agDesde').value, h = $('#agHasta').value, oc = ocupacionDia(f, x.id), sp = superpuestas(f, d, h, x.id);
+    $('#agOcup').innerHTML = (oc.length ? `<div class="sub">Ese día: ${oc.map(o => `${deMin(o.a)}–${deMin(o.b)} ${esc(fullName(o.p))}`).join(' · ')}</div>` : '<div class="sub">Ese día no hay otras cirugías.</div>')
+      + (sp.length ? `<div class="alert danger" style="font-size:14px;margin-top:6px">⚠️ Se superpone con ${sp.map(o => `<b>${esc(fullName(o.p))}</b> (${deMin(o.a)}–${deMin(o.b)})`).join(', ')}. <a href="#" id="agLibre">Usar el próximo horario libre</a></div>` : '')
+      + (aMin(h) > aMin('14:00') ? '<div class="alert warn" style="font-size:14px;margin-top:6px">Termina después de las 14:00.</div>' : '');
+    if ($('#agLibre')) $('#agLibre').onclick = ev => { ev.preventDefault(); const dur = Math.max(30, aMin(h) - aMin(d)); const [a, b] = franjaLibre(f, x.id, dur); $('#agDesde').value = a; $('#agHasta').value = b; pintaOcup(); };
+    $('#agDur').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', +c.dataset.m === aMin(h) - aMin(d))); };
+  const moverAlLibre = () => { const dur = Math.max(30, aMin($('#agHasta').value) - aMin($('#agDesde').value)); const [a, b] = franjaLibre($('#agFecha').value, x.id, dur); $('#agDesde').value = a; $('#agHasta').value = b; pintaOcup(); };
+  $('#agDur').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; $('#agHasta').value = deMin(aMin($('#agDesde').value) + +b.dataset.m); pintaOcup(); };
+  let durAnt = aMin(x.hasta) - aMin(x.desde);
+  $('#agDesde').onchange = () => { $('#agHasta').value = deMin(aMin($('#agDesde').value) + durAnt); pintaOcup(); };
+  $('#agHasta').onchange = () => { durAnt = Math.max(15, aMin($('#agHasta').value) - aMin($('#agDesde').value)); pintaOcup(); };
+  pintaOcup();
+  $('#agDias').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; $('#agFecha').value = b.dataset.d; $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); moverAlLibre(); };
+  $('#agFecha').onchange = () => { $('#agDias').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.d === $('#agFecha').value)); moverAlLibre(); };
   $('#agLado').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; x.lado = b.dataset.v; $('#agLado').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
   $('#agCobra').onchange = () => { $('#agArDet').style.display = $('#agCobra').checked ? '' : 'none'; if ($('#agCobra').checked) $('#agMonto').focus(); };
   $('#agPago').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; x.arancel.pagado = b.dataset.v === '1'; $('#agPago').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
@@ -3969,6 +4062,15 @@ async function agendarCirugiaModal(base, existente){
     if (!p.diagnostico && x.dx) p.diagnostico = x.dx;
     await savePatient(p); return cal; };
   $('#agF').onsubmit = e => { e.preventDefault(); leer();
+    const sp = superpuestas(x.fecha, x.desde, x.hasta, x.id);
+    if (sp.length && !confirm(`Se superpone con ${sp.map(o => fullName(o.p) + ' (' + deMin(o.a) + '–' + deMin(o.b) + ')').join(', ')}. ¿Agendar igual?`)) return;
+    if (gc){ $('#agGo').disabled = true; $('#agGo').textContent = 'Guardando…';
+      registrar().then(async () => { let msg;
+        try { const j = await GCAL.guardar(p, x, antes); const y = (p.programadas || []).find(z => z.id === x.id); if (y && j.id){ y.gcalId = j.id; await savePatient(p); }
+          msg = (existente ? 'Reprogramada: ' : 'Agendada: ') + fmtDate(x.fecha) + ' ' + x.desde + (existente ? ' · movida en Google Calendar' : ' · en Google Calendar'); }
+        catch(err){ msg = 'Guardada en la app, pero Google Calendar dio error: ' + err.message; }
+        closeModal(); if (App.view === 'quirofano') renderQuirofano(); else renderPatient(); toast(msg, !/error/.test(msg)); }).catch(err => { toast(err.message); $('#agGo').disabled = false; });
+      return; }
     // Google Calendar se abre en el mismo toque, ya con la dirección completa (si se espera, Safari deja la pestaña en blanco)
     const u = urlGoogleCal(p, x, $('#agCal').value.trim()); const w = window.open(u, '_blank'); if (w) try { w.opener = null; } catch(_){}   // con "noopener" no se sabría si se abrió
     registrar().then(() => { closeModal(); if (App.view === 'quirofano') renderQuirofano(); else renderPatient(); toast('Cirugía agendada: ' + fmtDate(x.fecha), true); if (!w) location.href = u; }).catch(err => toast(err.message)); };
@@ -4485,7 +4587,8 @@ document.addEventListener('click', async e => {
     case 'qx-qd': { const p = byId(el.dataset.pid); qdEnviar(p, { xid: el.dataset.xid }); } break;
     case 'rq-qd': { const p = byId(el.dataset.pid); qdEnviar(p, { cid: el.dataset.cid }); } break;
     case 'qx-datos': { const p = byId(el.dataset.pid); App.current = p.id; patientForm(p, 'Datos del paciente', () => { App.view === 'quirofano' ? renderQuirofano() : renderPatient(); }); setTimeout(() => { const k = !p.dni ? 'dni' : !p.nacimiento ? 'nacimiento' : 'telefono'; const i = $('#f_' + k); if (i) i.focus(); }, 300); } break;
-    case 'qx-cancel': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); if (!x || !confirm(`¿Suspender la cirugía de ${fullName(p)} del ${fmtDate(x.fecha)}? (El evento de Google Calendar se borra desde el calendario.)`)) break; x.cancelada = Date.now(); await savePatient(p); renderQuirofano(); toast('Cirugía suspendida'); } break;
+    case 'qx-cancel': { const p = byId(el.dataset.pid), x = (p.programadas || []).find(y => y.id === el.dataset.xid); const gc = await GCAL.listo(); if (!x || !confirm(`¿Suspender la cirugía de ${fullName(p)} del ${fmtDate(x.fecha)}?${gc ? ' (Se borra también de Google Calendar.)' : ' (El evento de Google Calendar se borra desde el calendario.)'}`)) break; x.cancelada = Date.now(); await savePatient(p); renderQuirofano();
+      if (gc){ try { const j = await GCAL.borrar(p, x); toast('Cirugía suspendida' + (j.borrado ? ' · borrada de Google Calendar' : ''), true); } catch(err){ toast('Suspendida, pero no se pudo borrar de Google Calendar: ' + err.message); } } else toast('Cirugía suspendida'); } break;
     case 'qx-enviar': { const falt = programadasTodas(el.dataset.d).filter(({ x }) => x.fecha === el.dataset.d).filter(({ p }) => faltanParte(p).length);
       if (falt.length && !confirm(`A ${falt.length === 1 ? 'un paciente' : falt.length + ' pacientes'} le${falt.length === 1 ? '' : 's'} faltan datos que pide el quirófano:
 
@@ -4509,6 +4612,7 @@ ${falt.map(({ p }) => '• ' + fullName(p) + ': ' + faltanParte(p).join(', ')).j
     case 'qdbuzon': closeModal(); go('qd'); break;
     case 'repetidos': e.preventDefault(); closeModal(); repetidosModal(); break;
     case 'palabras': e.preventDefault(); closeModal(); palabrasModal(); break;
+    case 'gcal': e.preventDefault(); closeModal(); gcalModal(); break;
     case 'palDel': { e.preventDefault(); PAL.lista.splice(+el.dataset.i, 1); await PAL.guardar(); palabrasModal(); break; }
     case 'qd-ver': e.preventDefault(); qdVerModal(byId(el.dataset.pid)); break;
     case 'qd-grupo': e.preventDefault(); qdGrupoModal(); break;
