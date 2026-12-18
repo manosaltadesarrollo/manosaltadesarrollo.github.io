@@ -2831,6 +2831,9 @@ function sectorDeDx(dx){
 }
 // Diagnóstico a partir del texto de una evolución: "Dx: …", "Diagnóstico: …" o la patología mencionada ("fractura de…", "dedo en gatillo…")
 const PATOLOGIAS = 'fractura(?:\\s*-?\\s*luxaci[oó]n)?|luxaci[oó]n|subluxaci[oó]n|esguince|tenosinovitis|tendinitis|tendinopat[ií]a|tendinosis|s[ií]ndrome\\s+(?:del?\\s+)?(?:t[uú]nel|canal|compartimental|de\\s+\\w+)|dedo\\s+en\\s+(?:gatillo|resorte|martillo|mazo|ojal|cuello\\s+de\\s+cisne)|pulgar\\s+en\\s+(?:gatillo|resorte)|enfermedad\\s+de\\s+\\w+|contractura\\s+de\\s+dupuytren|rizartrosis|artrosis|osteoartritis|artritis|epicondilitis|epitrocleitis|bursitis|gangli[oó]n|quistes?(?:\\s+(?:sinovial|artrosinovial|mucoso|epidermoide|tendinoso|de\\s+inclusi[oó]n))?|gangliones|tumoraciones|lesi[oó]n|rotura|ruptura|desgarro|secci[oó]n|herida|amputaci[oó]n|neuropat[ií]a|neuritis|compresi[oó]n|atrapamiento|pseudoartrosis|seudoartrosis|consolidaci[oó]n\\s+viciosa|retardo\\s+de\\s+consolidaci[oó]n|necrosis|inestabilidad|rigidez|tumor|tumoraci[oó]n|impactaci[oó]n|s[ií]ndrome\\s+de\\s+impactaci[oó]n|condromalacia|sinovitis|lipoma|condroma|encondroma|infecci[oó]n|panadizo|paroniquia|absceso|celulitis|osteomielitis|mallet\\s+finger|quervain|kienb[oö]ck|dupuytren|postoperatorio|post\\s*operatorio|posoperatorio|pos\\s*operatorio|pop|p\\.o\\.p\\.?|post?\\s*-?\\s*qx|post?\\s*-?\\s*quir[uú]rgico';
+// ¿La patología que empieza en i es un antecedente? ("antecedente de…", "historia de…", "previa", "ya operado")
+function esAntecedente(s, i){ const a = norm(s.slice(Math.max(0, i - 45), i + 2)), frase = norm(s.slice(i, i + 160).split(/[.;\n]/)[0]);
+  return /\b(antecedentes?|historia|historial|previ[oa]s?|anterior(?:es)?|ya\s+operad[oa]|operad[oa]\s+(?:previamente|antes)|hace\s+\d+\s+(?:anos?|meses))\b[^.;]*$/.test(a) || /\bya\s+(?:lo|la|le)\s+oper|\bya\s+operad/.test(frase); }
 function dxDeTexto(t){
   const s = String(t || '').replace(/\s+/g, ' ');
   // "Diagnóstico: …" / "Dx: …" y también dictado sin dos puntos ("diagnóstico tendinitis de…"); si hay varios, vale el último
@@ -2844,18 +2847,23 @@ function dxDeTexto(t){
   if (!d){ m = s.match(/\b(post?\s*-?\s*(?:qx|quir[uú]rgico)|pop|p\.o\.p|post?\s*operatorio)\b\.?\s*[:\-]?\s*(?:de(?:l)?\s+|inmediato\s+de\s+|alejado\s+de\s+)?([^.;\n]{3,110})/i);
     if (m && !/^(inmediato|alejado|sin|bien|ok|normal)\b/i.test(m[2])) d = (/qx|quir/i.test(m[1]) ? 'posquirúrgico de ' : 'postoperatorio de ') + m[2]; }
   // Lo que el médico le explica o le impresiona: "Explico lesión de TFCC y epicondilitis", "impresiona impactación…", "compatible con…"; vale la última
-  if (!d){ const reVb = new RegExp('\\b(?:le\\s+)?(?:explic\\w*|impresion\\w*|compatible\\s+con|sugestiv[oa]\\s+de|sospech\\w*(?:\\s+de)?|probable|posible|se\\s+trata\\s+de|cuadro\\s+de|(?:por|con)\\s+diagn[oó]stico\\s+de)\\s+(?:(?:que\\s+)?(?:tiene|presenta|es)\\s+)?(?:una?\\s+|el\\s+|la\\s+)?((?:' + PATOLOGIAS + ')\\b[^.;\\n]{0,110})', 'gi');
-    for (const x of s.matchAll(reVb)) d = x[1]; }
-  if (!d){ m = s.match(new RegExp('(?:^|[.;:]\\s*|\\b(?:por|con|presenta|cursa|cursando|padece|sufre|secundari[oa] a)\\s+)((?:' + PATOLOGIAS + ')\\b[^.;\\n]{0,110})', 'i')); d = m ? m[1] : ''; }
+  if (!d){ const reVb = new RegExp('\\b(?:le\\s+)?(?:explic\\w*|impresion\\w*|compatible\\s+con|sugestiv[oa]\\s+de|sospech\\w*(?:\\s+de)?|probable|posible|se\\s+trata\\s+de|cuadro\\s+de|(?:se\\s+)?(?:observa|evidencia|constata|objetiva)|(?:por|con)\\s+diagn[oó]stico\\s+de)\\s+(?:(?:que\\s+)?(?:tiene|presenta|es)\\s+)?(?:una?\\s+|el\\s+|la\\s+)?((?:' + PATOLOGIAS + ')\\b[^.;\\n]{0,110})', 'gi');
+    for (const x of s.matchAll(reVb)) if (!esAntecedente(s, x.index)) d = x[1]; }
+  // la patología mencionada; si hay varias vale la última que no sea un antecedente ("antecedente de fractura… ya lo operé")
+  if (!d){ for (const x of s.matchAll(new RegExp('(?:^|[.;:]\\s*|\\b(?:por|con|presenta|cursa|cursando|padece|sufre|secundari[oa] a|observa|evidencia|constata|muestra|objetiva)\\s+)((?:' + PATOLOGIAS + ')\\b[^.;\\n]{0,110})', 'gi')))
+    if (!esAntecedente(s, x.index)) d = x[1]; }
   if (!d) return '';
   // cortar donde empieza la conducta o el plan
-  d = d.split(/\s*(?:,\s*)?\b(?:de\s+\d+\s+(?:d[ií]as?|semanas?|meses|mes|a[nñ]os?)|hace\s+\d+|se\s+(?:indic|solicit|realiz|decid|coloc|retir|inmoviliz|deriv|program|otorg|deja|cit)\w*|indicaci[oó]n|plan|conducta|control\s+en|evoluciona|refiere|presenta\s+(?:dolor|buena|mejor)|tratamiento|tto|rx|se\s+observa|al\s+examen)\b/i)[0];
+  d = d.split(/\s*(?:,\s*)?\b(?:de\s+\d+\s+(?:d[ií]as?|semanas?|meses|mes|a[nñ]os?)|hace\s+\d+|se\s+(?:indic|solicit|realiz|decid|coloc|retir|inmoviliz|deriv|program|otorg|deja|cit)\w*|indicaci[oó]n|plan|conducta|control\s+en|evoluciona|refiere|presenta\s+(?:dolor|buena|mejor)|tratamiento|tto|rx|se\s+observa|al\s+examen|ya\s+(?:lo|la|le|se)\s+oper\w*|ahora|actualmente|solicit\w*|consulta\w*)\b/i)[0];
   d = d.replace(/^\s*post?\s*-?\s*(?:qx|quir[uú]rgico)\b\.?/i, 'posquirúrgico').replace(/^\s*(?:pop\b|p\.o\.p\.?|post?\s*operatorio\b)/i, 'postoperatorio').replace(/[\s,:\-]+$/, '').trim();
   d = d.replace(/\bquistes\s+(sinovial|artrosinovial|mucoso|tendinoso)\b/i, 'quiste $1');
   // Si el diagnóstico no dice el lado pero la evolución menciona uno solo, se agrega ("… de dorso de muñeca" → "… de dorso de muñeca derecha")
   if (d.length >= 4 && !/\b(derech|izquierd|bilateral|ambos|ambas)/i.test(d)){
     const der = /\bderech[oa]s?\b/i.test(s), izq = /\bizquierd[oa]s?\b/i.test(s);
-    if (der !== izq){ const fem = /(?:a|is|i[oó]n|dad|tud|ez|umbre)$/i.test(d.trim().split(/\s+/).pop()); d += ' ' + (der ? (fem ? 'derecha' : 'derecho') : (fem ? 'izquierda' : 'izquierdo')); } }
+    if (der !== izq){ // el lado va después de la parte del cuerpo: "fractura de húmero distal izquierdo con compromiso articular"
+      const k = d.search(/\s(?:con|y|asociad[oa]|sin|tipo|grado)\s/i), cab = k > 0 ? d.slice(0, k) : d, cola = k > 0 ? d.slice(k) : '';
+      const fem = /(?:a|is|i[oó]n|dad|tud|ez|umbre)$/i.test(cab.trim().split(/\s+/).pop());
+      d = cab + ' ' + (der ? (fem ? 'derecha' : 'derecho') : (fem ? 'izquierda' : 'izquierdo')) + cola; } }
   return d.length >= 4 ? d.slice(0, 120) : '';
 }
 // La primera vez que hay una evolución con diagnóstico, queda como principal; si cambia, se sugiere actualizarlo
