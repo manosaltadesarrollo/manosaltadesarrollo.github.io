@@ -1019,7 +1019,7 @@ async function lock(msg){
 }
 
 /* ===================== App principal ===================== */
-async function startApp(){
+async function startAppBase(){
   App.lastActivity = Date.now(); SES.guardar(); PAL.cargar();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(_){}
   $('#app').innerHTML = `
@@ -1093,7 +1093,7 @@ function syncPanel(){
     if (Sync.pending && !confirm(`Hay ${Sync.pending} cambios sin subir. Si desconectás ahora, quedan sólo en este dispositivo. ¿Desconectar igual?`)) return;
     await Sync.disconnect(); closeModal(); toast('Dispositivo desconectado. Los datos siguen en este equipo.'); };
 }
-function go(view, id){
+function goBase(view, id){
   if (App.view === 'patient' && App.current) saveDraftFromUI();
   App.view = view; App.current = id || null;
   $('#menu') && $('#menu').classList.add('hidden');
@@ -1151,12 +1151,12 @@ function turnoLi(t, p){
   return `<li data-pid="${p.id}" class="tl-${st}${pq ? ' tl-posqx' : ''}"><span class="luz ${st}" title="${({ atendido: 'Atendido', ausente: 'Ausente', espera: 'En espera' })[st]}"></span><div class="hora">${esc(t.hora || '--:--')}</div><div class="grow"><div class="name">${esc(fullName(p))} ${faltasPill(p)}</div>
     <div class="sub">${[(x => x ? '🩹 ' + x.txt : '')(posqx(p, t.fecha)), esc(t.motivo), esc(p.obraSocial), esc(t.nota)].filter(Boolean).join(' · ') || '&nbsp;'}</div></div>${estadoBtn(t, p)}</li>`;
 }
-function turnosDe(fecha){
+function turnosDeOrig(fecha){
   const out = [];
   for (const p of App.patients) for (const t of (p.turnos||[])) if (t.fecha === fecha) out.push([t, p]);
   return out.sort((a,b) => (a[0].hora||'99').localeCompare(b[0].hora||'99'));
 }
-function renderResults(){
+function renderResultsOrig(){
   const q = ($('#q')||{}).value || '';
   const box = $('#results');
   if (!q.trim()){
@@ -1181,7 +1181,7 @@ function renderResults(){
 }
 
 /* ---------- Ficha del paciente ---------- */
-function renderPatient(){
+function renderPatientBase(){
   const p = byId(App.current); if (!p) return go('home');
   if (!p.diagnostico){ const dd = dxDetectado(p); if (dd){ p.diagnostico = dd.d; p.dxAuto = true; savePatient(p).catch(() => {}); } }
   const evos = [...(p.evoluciones||[])].reverse();
@@ -1241,7 +1241,7 @@ async function saveEvo(){
   if (evoGuardando) return;   // doble toque mientras se guarda
   const p = byId(App.current); const ta = $('#evoText');
   Dict.stop();
-  const txt = ta.value.trim(); if (!txt) return toast('La evolución está vacía.');
+  const txt = rdComponer(ta.value); if (!txt) return toast('La evolución está vacía.');
   // la misma evolución ya guardada (mismo texto en las últimas 12 horas): no se repite
   const ult = (p.evoluciones || []).slice(-1)[0];
   if (ult && norm(ult.texto || '').replace(/\s+/g, ' ').trim() === norm(txt).replace(/\s+/g, ' ').trim() && Date.now() - (ult.fecha || 0) < 12 * 3600e3){
@@ -1255,7 +1255,7 @@ async function saveEvoReal(p, ta, txt){
   if (!pf){ setTimeout(() => perfilModal(false, () => saveEvo()), 0); return; }
   const pr = (App.evoPract[p.id] || []).slice();
   p.evoluciones.push({ id: uid(), fecha: Date.now(), texto: txt, autor: firmaActual(pf), ...(pr.length ? { practicas: pr } : {}) });
-  delete App.drafts[p.id]; delete App.evoPract[p.id]; p.borrador = ''; ta.value = '';
+  delete App.drafts[p.id]; delete App.evoPract[p.id]; p.borrador = ''; ta.value = ''; rdLimpiar(p.id);
   const dx = dxDeTexto(txt); let aviso = 'Evolución guardada';
   if (dx && norm(dx) !== norm(p.diagnostico || '')){ if (p.diagnostico) p.dxAnterior = p.diagnostico; else delete p.dxAnterior; p.diagnostico = dx; p.dxAuto = true; delete p.dxSugerido; aviso = 'Evolución guardada · 🩺 diagnóstico anotado'; }
   await savePatient(p); toast(aviso, true); renderPatient();
@@ -1327,7 +1327,7 @@ function turnoForm(p, t = {}){
     p.turnos = p.turnos || []; p.turnos.push({ id: uid(), fecha: $('#t_fecha').value, hora: $('#t_hora').value, motivo: $('#t_motivo').value.trim(), estado: 'espera' });
     await savePatient(p); closeModal(); renderPatient(); toast('Turno guardado'); };
 }
-function renderTurnos(){
+function renderTurnosOrig(){
   const f = App.turnosDate; const list = turnosDe(f);
   const shift = n => { const [y,m,d] = f.split('-').map(Number); return isoDate(new Date(y, m-1, d+n)); };
   $('#main').innerHTML = `
@@ -3226,7 +3226,7 @@ function cirugiasCardHTML(p){
 /* ---------- Agenda de cirugías programadas (Google Calendar) ---------- */
 const CIR_DIAS = [2, 5];   // martes y viernes
 const FERIADOS_FIJOS = ['01-01', '03-24', '04-02', '05-01', '05-25', '06-20', '07-09', '12-08', '12-25'];   // feriados nacionales de fecha fija
-const proximosDiasCir = (n = 6) => { const out = [], d = new Date(); d.setHours(0, 0, 0, 0); while (out.length < n){ d.setDate(d.getDate() + 1); if (CIR_DIAS.includes(d.getDay()) && !FERIADOS_FIJOS.includes(isoDate(d).slice(5))) out.push(isoDate(d)); } return out; };
+const proximosDiasCir = (n = 6) => { const out = [], d = new Date(); d.setHours(0, 0, 0, 0); while (out.length < n){ d.setDate(d.getDate() + 1); if (esDiaQx(isoDate(d))) out.push(isoDate(d)); } return out; };
 const hhmm = t => (t || '').replace(':', '') + '00';
 function ortopediasUsadas(){ const m = new Map();
   for (const p of App.patients) for (const o of [...(p.programadas || []), ...(p.cirugias || []), ...(p.pedidos || [])]) if (o.ortopedia && o.ortopedia.trim()){ const t = o.ortopedia.trim(), k = norm(t), prev = m.get(k), lindo = x => x !== x.toLowerCase() && x !== x.toUpperCase();
@@ -3584,7 +3584,7 @@ function qdElegirPaciente(d){
 }
 // Parte para quirófano / secretaria: lo que piden siempre es diagnóstico, DNI, fecha de nacimiento y teléfono
 const faltanParte = p => [!p.dni && 'DNI', !p.nacimiento && 'fecha de nacimiento', !p.telefono && 'teléfono'].filter(Boolean);
-function listaQuirofanoTexto(d){
+function listaQuirofanoTextoOrig(d){
   const l = programadasTodas(d).filter(({ x }) => x.fecha === d);
   return [`🏥 Quirófano ${diaSemana(d)} ${fmtDate(d)}${l[0] && l[0].x.institucion ? ' · ' + l[0].x.institucion : ''}`, '',
     ...l.map(({ p, x }, i) => [`${i + 1}. *${fullName(p)}*`,
@@ -3608,7 +3608,7 @@ function qxItemHTML({ p, x }, pasado, cal){
     ${x.registrada ? `<div class="row" style="gap:6px;justify-content:flex-end"><span class="arpill ok" style="cursor:default">✅ En el registro</span></div>` : !pasado && x.fecha <= isoDate(new Date()) ? `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn sm pri" data-act="qx-reg" data-pid="${p.id}" data-xid="${x.id}" title="Pasar al registro de cirugías (podés revisar y completar)">✅ Registrar</button>${x.fecha < isoDate(new Date()) ? `<button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="No se operó">✕</button>` : ''}</div>` : ''}
     ${pasado || x.registrada || x.fecha < isoDate(new Date()) ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm" href="${esc(urlGoogleCal(p, x, cal))}" target="_blank" rel="noopener" title="Agregar / abrir en Google Calendar">📅</a><button class="btn sm" data-act="qx-repro" data-pid="${p.id}" data-xid="${x.id}">✏️ Reprogramar</button><button class="btn sm" data-act="qx-cancel" data-pid="${p.id}" data-xid="${x.id}" title="Suspender">✕</button></div>`}</li>`;
 }
-const qxTabs = act => `<div class="steps tabs qxtabs">${[['prog', '🏥 Programadas', 'quirofano'], ['reg', '📋 Registro quirúrgico', 'registro'], ['est', '📈 Estadística', 'estad'], ['qd', '🧮 QuickDASH', 'qdbuzon']].map(([k, t, a]) => `<span ${k === act ? 'class="on"' : `data-act="${a}" role="button"`}>${t}</span>`).join('')}</div>`;
+const qxTabs = act => `<div class="steps tabs qxtabs">${[['prog', '🏥 Programadas', 'quirofano'], ['reg', '📋 Registro quirúrgico', 'registro'], ['est', '📈 Estadística', 'estad'], ['qd', '🧮 QuickDASH', 'qdbuzon'], ['fojas', '📝 Fojas quirúrgicas', 'rd-fojas'], ['dias', '📅 Días de quirófano', 'rd-qxdias']].map(([k, t, a]) => `<span ${k === act ? 'class="on"' : `data-act="${a}" role="button"`}>${t}</span>`).join('')}</div>`;
 /* ===================== Registro Quirúrgico (formato "Registro Quirúrgico M.A.No") =====================
    Cada cirugía vive en p.cirugias del paciente de la historia clínica; acá se completa con los datos
    para seguimiento y trabajos científicos (diagnóstico por región, tratamientos, radiología, escalas, controles). */
@@ -4049,7 +4049,7 @@ function rqElegirPaciente(){
   $('#rqPq').oninput = pinta; pinta(); $('#rqPq').focus();
 }
 
-async function renderQuirofano(){
+async function renderQuirofanoBase(){
   const hoy = isoDate(new Date()), pf = (await DB.getMeta('perfil')) || {};
   const prox = programadasTodas(hoy), dias = [...new Set(prox.map(({ x }) => x.fecha))];
   const hace30 = isoDate(new Date(Date.now() - 30 * 864e5)), pas = programadasTodas(hace30).filter(({ x }) => x.fecha < hoy).reverse();
@@ -4104,6 +4104,7 @@ async function agendarCirugiaModal(base, existente){
     <div class="grid2"><label class="f"><span>Material / implantes (osteosíntesis, etc.)</span><textarea class="i" id="agMat" style="min-height:44px" placeholder="Ej: placa volar 2,4 mm + tornillos">${esc(x.materiales || '')}</textarea></label>
       <label class="f"><span>Ortopedia que lo provee</span><input class="i" id="agOrto" list="agOrtoL" value="${esc(x.ortopedia || '')}" placeholder="Ej: Ortopedia Citymed">${ortoDL('agOrtoL')}</label></div>
     <label class="f"><span>Lugar</span><input class="i" id="agLugar" value="${esc(x.institucion)}"></label>
+    ${rdAgExtraHTML(x)}
     <label class="f"><span>Notas (opcional)</span><input class="i" id="agNotas" placeholder="Ej: primer paciente, ayuno 8 h, pedir arco en C"></label>
     ${gc ? `<div class="alert info" style="font-size:14px">📅 Google Calendar conectado: ${existente ? 'el evento <b>se mueve</b> a la fecha nueva' : 'el evento se crea'} solo en <b>CIRUGÍAS PROGRAMADAS</b>.</div>` : ''}
     <details style="margin:6px 0 10px" ${pf.calCirugias || gc ? '' : 'open'}><summary class="sub">Calendario de Google: ${pf.calCirugias ? '<b>CIRUGÍAS PROGRAMADAS</b> ✓' : '<b>elegir al guardar</b>'}</summary>
@@ -4129,7 +4130,7 @@ async function agendarCirugiaModal(base, existente){
   $('#agCobra').onchange = () => { $('#agArDet').style.display = $('#agCobra').checked ? '' : 'none'; if ($('#agCobra').checked) $('#agMonto').focus(); };
   $('#agPago').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; x.arancel.pagado = b.dataset.v === '1'; $('#agPago').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
   $('#agDatos').onclick = ev => { ev.preventDefault(); leer(); patientForm(p, 'Datos del paciente', () => agendarCirugiaModal(base, { ...x })); };
-  const leer = () => Object.assign(x, { arancel: { ...x.arancel, cobra: $('#agCobra').checked, monto: $('#agMonto').value, pagado: !!x.arancel.pagado, fechaPago: x.arancel.pagado ? (x.arancel.fechaPago || Date.now()) : null }, fecha: $('#agFecha').value || x.fecha, desde: $('#agDesde').value || '07:30', hasta: $('#agHasta').value || '14:00', dx: $('#agDx').value.trim(), materiales: $('#agMat').value.trim(), ortopedia: ortoNorm($('#agOrto').value), institucion: $('#agLugar').value.trim(), notas: $('#agNotas').value.trim() });
+  const leer = () => Object.assign(x, rdLeerExtra(x), { arancel: { ...x.arancel, cobra: $('#agCobra').checked, monto: $('#agMonto').value, pagado: !!x.arancel.pagado, fechaPago: x.arancel.pagado ? (x.arancel.fechaPago || Date.now()) : null }, fecha: $('#agFecha').value || x.fecha, desde: $('#agDesde').value || '07:30', hasta: $('#agHasta').value || '14:00', dx: $('#agDx').value.trim(), materiales: $('#agMat').value.trim(), ortopedia: ortoNorm($('#agOrto').value), institucion: $('#agLugar').value.trim(), notas: $('#agNotas').value.trim() });
   const registrar = async () => { leer(); const cal = $('#agCal').value.trim();
     if (cal !== (pf.calCirugias || '')){ const nuevo = { ...pf, calCirugias: cal }; try { await Sync.savePerfil(nuevo); } catch(_){ await DB.setMeta('perfil', nuevo); } }
     delete x.cancelada; p.programadas = (p.programadas || []).filter(y => y.id !== x.id); p.programadas.push({ ...x, autor: x.autor || firmaActual(pf), creado: x.creado || Date.now(), modificado: Date.now() });
@@ -4152,7 +4153,7 @@ async function agendarCirugiaModal(base, existente){
 }
 const cirDeProgramada = (x, pf) => ({ fecha: x.fecha, lado: x.lado || '', dx: x.dx || '', practicas: JSON.parse(JSON.stringify(x.codigos || [])),
   cirujano: (x.autor && x.autor.n) || pf.nombre || '', ayudante: '', anestesia: x.anestesia || ANESTESIAS[1] || '', lugar: x.institucion || '', implantes: (x.materiales || '').replace(/\n+/g, '; '),
-  ortopedia: x.ortopedia || '', protocolo: x.notas || '', programadaId: x.id, ...(x.arancel && x.arancel.cobra ? { arancel: { ...x.arancel }, _arOk: true } : {}), ...(x.arPriv ? { arPriv: { ...x.arPriv } } : {}), ...(x._arLegacy ? { _arLegacy: { ...x._arLegacy } } : {}) });
+  ortopedia: x.ortopedia || '', protocolo: rdFojaTexto(x) || x.notas || '', programadaId: x.id, ...(x.arancel && x.arancel.cobra ? { arancel: { ...x.arancel }, _arOk: true } : {}), ...(x.arPriv ? { arPriv: { ...x.arPriv } } : {}), ...(x._arLegacy ? { _arLegacy: { ...x._arLegacy } } : {}) });
 const evoDeCirugia = c => [`Cirugía${c.lado ? ' (' + ladoTxt(c.lado) + ')' : ''}: ${(c.practicas || []).map(i => i.c + (i.d ? ' ' + nunCorto(i.d, 90) : '')).join('; ') || 'sin código'}`.replace(/[.…]?$/, m => m === '…' ? '…' : '.'),
   c.dx ? `Diagnóstico: ${c.dx}`.replace(/\.?$/, '.') : '', `Cirujano: ${c.cirujano}${c.ayudante ? '. Ayudante: ' + c.ayudante : ''}. Anestesia: ${c.anestesia}${c.lugar ? '. ' + c.lugar : ''}.`,
   c.implantes ? `Implantes: ${c.implantes}${c.ortopedia ? ' (' + c.ortopedia + ')' : ''}.` : '', c.protocolo].filter(Boolean).join('\n');
@@ -4762,6 +4763,507 @@ window.addEventListener('hashchange', () => { const qm = location.hash.match(/qd
 window.addEventListener('online', () => KEY && Sync.sync());
 window.addEventListener('offline', () => KEY && Sync.setStatus('offline'));
 setInterval(() => { if (KEY) Sync.sync(); }, 30000);
+
+const RD_FOJAS_DEF = [{"nombre": "Artroscopía de codo", "archivo": "Artroscopia de codo", "texto": "Paciente en decúbito ventral bajo anestesia general, campos qcos, manguito hemostatico, se realiza marcación de referencias de partes nobles. Se ingresa por portales anteromedial proximal, y Lateral Proximal, se ingresa con cámara por Medial, se observa sinovitis de cápsula anteriores y lateral se instrumental por lateral , se realiz acapsulotomia y capsulectomia proximal y lateral , se evidencia entesitis de ECR, se realiza Sinovectomia, se realiza electro cauterio con termo coagulación se inserción de ECR, se realiza Sinovectomia se sinovvitiis articular, se retira agua, se infiltra con corticoides en foto print de epicondileos. Se cierra portales. Se coloca férula BP."}, {"nombre": "Bursectomía de hombro · Con retiro de placa de clavícula", "archivo": "Bursectomia de hombro", "texto": "Paciente en decúbito dorsal con cabecera sobreeelevada, bajo anestesia gral asepsia y antisepsia campos qcos, se losange de cicatriz previa de clavícula derecha, se extrae tornillos y placa de cirugía previa, se ingresa luego por portales posterior y lateral estándar de hombro, se realiza bursectomia con shaver, se observa lesione de supraespinoso en unión miotendinosa por fricción de material de osteosintesis, se observa indemnidad de tendón de supraespinoso a nivel de footprint, se infiltra con corticoide, se retira y se cierra iniciones a cero. Se coloca cabestrillo."}, {"nombre": "Bursectomía de hombro · Bursectomía y acromioplastia artroscópica", "archivo": "Bursectomia de hombro", "texto": "Paciente decúbito dorsal bajo anestesia por bloqueo, cabecera sobreelevada Campos quirúrgicos, se ingresa por portal posterior artroscópico con cámara de 4 mm, se observa tendon de bíceps con inflamación pero sin inestabilidad indemnidad de footprint de supraespinoso, se ingresa espacio subacromial se instrumenta por portal antero externo se observa abundante bursa hipertróficas se realiza bursectomía con Shaver de 4 mm, se logra limpieza, se realiza acromio plastia con reseccoión parcial de cara articular en espolón visible, se lava , se cierran portales  y se infiltra."}, {"nombre": "De Quervain", "archivo": "DE QUERVAIN", "texto": "Paciente en de cubito dorsal bajo anestesia por bloqueo asepsia y antisepsia, campos qcos, manguito hemostático, abordaje sobre borde radial de radio distal siguiendo líneas de la piel, disección por planos respetando nervio sensitivo radial, se realiza apertura de primer compartimiento de muñeca el cual se presenta engrosado y con tabique que divide al mismo en dos compartimientos. Se libera y se realiza apertura del retinaculo en toda su longitud, se lava  se realiza tenolisis,  sinovectomia de extensor corto y abductor largo, se lava, se cierra por planos a cero y se coloca férula de yeso ."}, {"nombre": "Doble descompresión", "archivo": "DOBLE DECOMPRESION", "texto": "PACIENTE EN DECÚBITO DORSAL BAJO ANESTESIA POR BLOQUEO ASEPSIA Y ANTISEPSIA, CAMPOS QCOS , MANGUITO HEMOSTATICO, ABORDAJE PALMAR SIGUIENDO BORDE RADIAL DE 4 DEDO SOBRE TALÓN DE MANO, DISECCIÓN POR PLANOS SE LOCALIZA LIGAMENTO ANULAR DE CARPO , SE RELAIZA SECCIÓN DEL MISMO EN TODA SU LONGITUD, SE REALIZA TISNOVECTOMIA DE FLEXORES Y TENOLISIS, SE LAVA SE CIERRA A CERO, SE REALIZA ABORDAJE EN CARA PALMAR DE ANTEBRAZO PROXIMAL, SE LIBER A PROXIMAL LACERTUS FIBREOSO , SE REALIZA TENOTOMIA DE TABIQUE MUSCULAR DE PRONADOR REDONDO , SE LOCALIZA ARCADA DE FLEXOR SUPERFICIAL SE REALIZA SU RESECCION, SE LAVA SE CIERRA POR PLANOS A CERO Y SE COLOCA VALVA DE YESO."}, {"nombre": "Dedo en resorte · Un dedo", "archivo": "Dedo en resorte", "texto": "Paciente decúbito dorsal bajo anestesia, local y sedación, asepsia y antisepsia campos quirúrgicos se coloca manguito hemostático, se realiza abordaje longitudinal siguiendo eje de tercer dedo, se diseca, presentando nervios y arterias colaterales. Se localiza polea a uno se realiza apertura completa de polea a uno y se observa tendón flexor con abundantes sinovial, hipertrófica, sinovectomía y tenolisis. Se lava se realiza maniobras pasivas de tracción de tendon flexor para chequear movilidad articular. Se observa movilidad adecuada. Se cierra a cero y se coloca vendaje acolchado."}, {"nombre": "Dedo en resorte · 4.º dedo y pulgar", "archivo": "Dedo en resorte", "texto": "Paciente decúbito dorsal bajo anestesia, local y sedación, asepsia y antisepsia campos quirúrgicos se coloca manguito hemostático, se realiza abordaje longitudinal siguiendo eje de 4to dedo de mano derecha, se diseca, respetando nervios y arterias colaterales. Se localiza polea a uno se realiza apertura completa de polea a uno y se observa tendón flexor con abundantes sinovial, hipertrófica, sinovectomía y tenolisis. Se lava se realiza maniobras pasivas de tracción de tendon flexor para chequear movilidad articular. se observa movilidad adecuada. Se realiza campo en mano der, manguito hemostatico abordaje sobre pliegue de flexión mtc-f de pulgar izquierdo, se aísla nervio colateral, se localiza polea A1, se libera y secciona en toda su longitud, Sinovectomia y tenolisis, maniobras pasivas de movilidad y liberación de flexor largo de pulgar, se observa movilidad adecuada. Se cierra a cero y se coloca vendaje acolchado."}, {"nombre": "Fractura de 5.º MTC", "archivo": "Fx de 5 MTC", "texto": "Paciente en decubito dorsal bajo anestesia por bloqueo asepsia y antisepsia , campos qcos, manguito hemostatico, abordaje proximal de 5 mtc en L, disección por planos, se localiza ramas sensitivas cutáneas y se aíslan, se localiza y se realiza tenolisis de extensor de 5 dedo y ECU, se localiza base de 5 mtc, se realiza ventana ósea dorso cubital mediante osteotomia, se introduce clavija endomedular anterograda, se realiza reducción de fractura metafisaria distal, se observa reducción y colocación aceptables bajo RXTV, se deja clavija pecutanea, se lava herida , se cierra a cero y se coloca férula de yeso."}, {"nombre": "Fractura de clavícula", "archivo": "Fx de clavícula", "texto": "Paciente decúbito dorsal con cabecera, sobreelevada, anestesia por bloqueo regional y sedoanalgesia, se realizan campos quirúrgicos, se realiza abordaje longitudinal sobre clavícula izquierda, disección por planos, respetando nervios sensitivos, se localiza fractura diafisaria con tercer fragmento y músculo cutáneo del cuello interpuesto cómo se limpia foco de fractura, se reduce, se monta placa pre contorneada de titanio, se colocan tornillos, a proximal y distal. Se observa reducción aceptable bajo visión directa y RX TV, se asocia tercer fragmento con lazada de sutura Fiber, osteosíntesis estable con maniobras pasivas, se lava con abundante solución fisiológica, se cierra por planos y se realiza sutura, intradérmica se coloca cabestrillo."}, {"nombre": "Fractura de dedo y de radio", "archivo": "Fx de dedo y Fx de radio", "texto": "Paciente en decubito dorsal bajo anestesia por bloqueo asepsia y antisepsia campos qcos manguito hemostatico, abordaje dorsal sobre 1 falange de indice izq, se realiza tenolisis y tenotomia longitudinal de extensor, se localiza trazo de fractura con conminucion metafisaria severa, se monta placa de 1.5 mm de diámetro con blopqueo angular variable, se colocan tornillos a proximal y distal, se controla con RXTV, se decime aumentar clavijas interfragmentarias, se Observa reducción y colocación aceptables bajo RXTV, se lava se cierra a cero, se Monta torre de tracción de muñeca, se ingresa por portales 3-4 y 6R, se Observa fractura hundimiento de radio distal de fosa escafoidea, se ingresa con escoplo y se corrige hundimiento, se coloca Tornillo canulado de 3.5 para mantener reducción desde estiloides previo abordaje sobre estiloides radial, se ingres por portales medio carpiano MCR y MCU , se visualiza inestabilidad escafo-lunar geisller tipo 1, se realiza capsuloplastia dorsal con sutura de arpon suministrado,  se lava se cierra a cero y se coloca valva de yeso."}, {"nombre": "Lesión de FCT", "archivo": "LESIÓN DE FCT", "texto": "PACIENTE EN DECÚBITO DORSAL BAJO ANESTESIA POR BLOQUEO ASEPSIA Y ANTISEPSIA CAMPOS QCOS , MANGUITO HEMOSTATICO, SE COLOCA TORRE DE TRACCIÓN AL CENIT, SE INGRESA POR PORTALES 3-4 Y 6R , SE VISUALIZA FCT CON LESIÓN PROFUNDA  E INESTABILIDAD RCD, SE REALIZA SINOVECTOMIA DORSAL SE OBSERVA HOOK TEST POSITIVO,  SE LAVA SE REALIZA ABORDAJE LONGITUDINAL SOBRE EJE DE CUBITO, SE RELAIZA REINSERCIÓN CON SUTURA FIBER CON TÉCNICA ALL AROUND STYLOID Y CERCLAJE EN 8 TRANSOSEO, SE AFLOJA TRACCIÓN Y SE COLCOA ANTEBRAZO EN NEUTRO, SE FIJA SUTURA SE OSBERA ESTABILIDAD. RCD ADECUADA , SE CIERRA PORTALES Y ABORDAJES A CERO. SE COLCOA FÉRULA DE YESO."}, {"nombre": "Lesión de manguito rotador", "archivo": "Lesión de manguito rotador", "texto": "Paciente en decubito dorsal bajo anestesia por bloqueo, asepsia y antisepsia campos qcos, posición silla de playa. Se realiza portales posterior anterior y lateral, se explora articulación glenohumeral, se observa abundante capsulitis anteroinferior con retracción severa adhesiva, se realiza capsulectomia anterior  se logra movilidad pasiva en rotación externa completa, se observa tendinitis severa de bíceps en corredera, se realiza tenotoomia de bíceps, se observa lesion antero lateral de foot-print de supra espinoso se ingresa a espacios subacromial , se realiza bursecotmia y acromioplastia con shaver de partes blandas y burr, se realiza mini-open de incisión lateral, se localiza lesion de supraespinoso , se cruenta lecho, se colocan dos arpones de 5 mm y se logra cerrar gap, se colocan 3 arpón Peek para hacer doble hilera. Hueso de osteopenico. Se lava, se cierra deltoides con sutura de arpón suministrados, se cierra a cero y se infiltra con corticoides, se coloca cabestrillo."}, {"nombre": "Radio distal con lesión de FCT · Placa volar y sutura de FCT", "archivo": "Radio distal con lesión FCT", "texto": "Paciente en decúbito dorsal bajo anestesia por bloqueo, asepsia y antisepsia, campos quirúrgicos, manguito hemostático se realiza abordaje palmar en zig-zag, disección por planos, se localiza Fx de radio distal con conminución metafisaria, se monta placa de 3 orificios, se coloca tornillos a proximal , se monta tracción al cenit, se ingresa por portales 3-4 y 6R, se observa superficie articular sin escalón articular, se observa lesión de FCT central Palmer tipo 2, se observa sinovitis dorsal de FCT y ECU, se realiza tenoscopia de ECU y se identifica lesión dorsal de FCT se sutura a cápsula dorsal con sutura fiber suministrada, se observa estabilidad adecuada de FCT, se lava incisiones se retira tracción y se cierran incisiones. Se coloca férula de Yeso AB-P."}, {"nombre": "Radio distal con lesión de FCT · Osteotomía", "archivo": "Radio distal con lesión FCT", "texto": "Paciente en decúbito dorsal bajo anestesia por bloqueo, asepsia y antisepsia, campos quirúrgicos, manguito hemostático se realiza abordaje palmar en zig-zag, disección por planos, se localiza Fx de radio distal con conminución metafisaria y consolidación en proceso, se realiza limpieza de foco de fractura, se realiza osteotomía a nivel de trazo de fractura previo, se logra movilizar nuevamente fragmento fracturario, se reduce bajo RXTV se monta placa de 3 orificios, se coloca tornillos a proximal , se monta tracción al cenit, se ingresa por portales 3-4 y 6R, se observa superficie articular sin escalón articular, se colocan tornillos distales bajo visión directa articular, se explora FCT , se observa maniobra de gancho negativa y trampolín positiva, se observa sinovitis dorsal de FCT y ECU, se realiza tenoscopia de ECU y se identifica lesión dorsal de FCT se sutura a cápsula dorsal con sutura fiber suministrada, se observa estabilidad adecuada de FCT, se lava incisiones se retira tracción y se cierran incisiones. Se coloca férula de Yeso AB-P."}, {"nombre": "Radio distal con lesión de FCT · Reinserción foveal de FCT", "archivo": "Radio distal con lesión FCT", "texto": "Paciente en decúbito dorsal bajo anestesia por bloqueo, asepsia y antisepsia, campos quirúrgicos, manguito hemostático se realiza abordaje palmar en zig-zag, disección por planos, se localiza Fx de radio distal con conminución metafisaria y dorsal , se moviliza y reduce fragmentos fracturarios, control con RXTV se monta placa proanatomic de 3 orificios, se coloca tornillos a proximal , se monta tracción al cenit, se ingresa por portales 3-4 y 6R, se observa superficie articular con escalón articular, se reducen, se colocan tornillos distales bajo visión directa articular, se explora FCT , Se evidencia Desinsercion completa foveal de FCT, se realiza abordaje sobre borde cubital distal, se realiza reinserción con sutura transosea y arpón subknotless de 2.5 mm, se logra estabilidad adecuada, se lava incisiones se retira tracción y se cierran incisiones. Se coloca férula de Yeso AB-P."}, {"nombre": "Túnel carpiano + dedo en resorte", "archivo": "Túnel carpiano + dedo en resorte", "texto": "Paciente en decúbito dorsal bajo anestesia por bloqueo asepsia y antisepsia campos qcos, manguito hemostatico abordaje palmar siguiendo eje de 4 dedo mano , se diseca por planos se localiza ligamento anular se secciona en toda su longitud, se observa severa compresión crónica de nervio mediano, se realiza epineurecotmia, se realiza sinovectomía de flexores en túnel Carpiano,  realiza abordaje palmar siguiendo eje de 2 y 3 dedo sobre art mtc-f se diseca por planos se localiza polea a 1 se observa abundante sinovial hipertrofica, se realiza sinovectomía y tenolisis,  se libera y secciona polea A1 en toda su longitud se realizan maniobras de movilidad pasiva adecuada se logra movilidad sin resaltos, se lavan heridas se cierra a cero y se coloca valva de yeso."}];
+/* =====================================================================
+   REDISEÑO al estilo "Mi Consultorio" 
+   - Panel del día: turnos de hoy, sala de espera (Llegó → Llamar), sobreturnos
+   - Consulta con reloj: Finalizar atención, Volver a la sala, Dar próximo turno, Ausente
+   - Evolución con plantillas y campos Evolución / Indicaciones
+   - Agenda con horarios de consultorio, horarios libres, semana, reprogramar, cancelar, bloquear días
+   - Historia clínica en solapas y notas internas
+   - Quirófano: confirmada / por confirmar, fojas quirúrgicas y días de quirófano
+   ===================================================================== */
+document.head.insertAdjacentHTML('beforeend', `<style>
+.rd-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.rd-cont{display:flex;gap:8px;flex-wrap:wrap}
+.rd-cnt{min-width:88px;text-align:center;border-radius:12px;padding:6px 10px;background:var(--pri2);color:var(--pri)}
+.rd-cnt b{display:block;font-size:24px;line-height:1.1}
+.rd-cnt span{font-size:13px;font-weight:600}
+.rd-cnt.ok{background:var(--ok2);color:var(--ok)}.rd-cnt.warn{background:var(--warn2);color:var(--warn)}
+.rd-grid{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+.rd-grid>.rd-main{flex:999 1 420px;min-width:0}.rd-grid>.rd-side{flex:1 1 280px;min-width:0}
+.rd-pill{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;white-space:nowrap}
+.rd-pendiente{background:var(--pri2);color:var(--pri)}.rd-sala{background:var(--warn2);color:var(--warn)}.rd-consulta,.rd-atendido{background:var(--ok2);color:var(--ok)}.rd-ausente,.rd-cancelado{background:var(--danger2);color:var(--danger)}
+.rd-salacard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.rd-salacard .row{margin-top:8px;gap:6px}
+.rd-bar{position:sticky;top:58px;z-index:9;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--ok2);color:var(--ok);border:1px solid var(--ok);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-weight:700}
+.rd-bar.sala{background:var(--warn2);color:var(--warn);border-color:var(--warn)}
+.rd-bar .grow{min-width:160px}
+.rd-reloj{font-variant-numeric:tabular-nums;font-size:20px}
+.rd-tabs{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:14px}
+.rd-tabs button{border:0;background:none;border-radius:9px;padding:9px 12px;font-weight:600;cursor:pointer;color:var(--ink);min-height:40px}
+.rd-tabs button.on{background:var(--pri);color:var(--pri-ink)}
+.rd-plants{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center}
+.rd-lbl{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:8px 0 4px}
+.rd-libre{color:var(--ok)}
+.rd-slot{cursor:default}
+.rd-week{display:grid;grid-template-columns:repeat(7,minmax(118px,1fr));gap:8px;overflow-x:auto}
+.rd-day{border:1px solid var(--line);border-radius:12px;padding:8px;cursor:pointer;background:var(--card);text-align:left;font:inherit;color:inherit;min-height:110px;display:flex;flex-direction:column;gap:4px}
+.rd-day.hoy{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri2)}
+.rd-blk{border-radius:8px;padding:4px 6px;font-size:13px}
+.rd-blk.c{background:var(--pri2);color:var(--pri)}.rd-blk.q{background:var(--acc2);color:var(--acc)}.rd-blk.x{background:var(--line);color:var(--muted)}
+.rd-foja{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:12px;line-height:1.5}
+.rd-confbtn{border:0;cursor:pointer}
+.rd-nota{border-left:3px solid var(--pri);padding:4px 0 4px 10px;margin:8px 0}
+.rd-nota.imp{border-color:var(--danger)}
+</style>`);
+
+
+/* ---------- Configuración guardada en este dispositivo ---------- */
+const RD_PLANT_DEF = [
+  { n: 'Control sin novedades', m: 'Control', e: 'Evoluciona favorablemente. Sin dolor. Movilidad completa.', i: 'Control en 4 semanas.' },
+  { n: 'Control posquirúrgico', m: 'Control posquirúrgico', e: 'Herida en buen estado, sin signos de infección.', i: '' },
+  { n: 'Infiltración', m: 'Infiltración', e: 'Se realiza infiltración previa asepsia y antisepsia.', i: 'Reposo relativo 48 h.' },
+  { n: 'Primera consulta', m: 'Primera consulta', e: 'Antecedentes: \nExamen físico: \nEstudios: ', i: '' }
+];
+const CFG = { horarios: null, bloqueos: [], plantillas: [], fojas: [], qxExtra: [] };
+async function cfgCargar(){
+  CFG.horarios = (await DB.getMeta('horarios')) || { dur: 15, dias: { 1: [['08:30', '11:00']], 2: [['14:30', '17:30']], 3: [['17:00', '19:30']], 4: [['14:30', '17:30']] } };
+  CFG.bloqueos = (await DB.getMeta('bloqueos')) || [];
+  CFG.plantillas = (await DB.getMeta('plantillasEvo')) || RD_PLANT_DEF;
+  CFG.fojas = (await DB.getMeta('fojas')) || RD_FOJAS_DEF;
+  CFG.qxExtra = (await DB.getMeta('qxExtra')) || [];
+}
+const cfgGuardar = (k, meta) => DB.setMeta(meta, CFG[k]);
+const rdDow = f => { const [y, m, d] = f.split('-').map(Number); return new Date(y, m - 1, d).getDay(); };
+const rdAdd = (f, n) => { const [y, m, d] = f.split('-').map(Number); return isoDate(new Date(y, m - 1, d + n)); };
+const rdHoy = () => isoDate(new Date());
+const rdHora = ts => { const d = new Date(ts); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const DIAS_LARGO = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+function bloqueoDe(f){ return CFG.bloqueos.find(b => b.desde <= f && f <= (b.hasta || b.desde)) || (FERIADOS_FIJOS.includes(f.slice(5)) ? { motivo: 'Feriado', fijo: true } : null); }
+function slotsDia(f){
+  if (bloqueoDe(f)) return [];
+  const out = [], dur = +CFG.horarios.dur || 15;
+  for (const [a, b] of (CFG.horarios.dias[rdDow(f)] || [])) for (let t = aMin(a); t + dur <= aMin(b); t += dur) out.push(deMin(t));
+  return out;
+}
+function libresDia(f, excluir){
+  const ocup = new Set(turnosDe(f).filter(([t]) => !t.sobreturno && t !== excluir && t.estado !== 'ausente').map(([t]) => t.hora));
+  const hoy = rdHoy(), ahora = deMin(new Date().getHours() * 60 + new Date().getMinutes());
+  return slotsDia(f).filter(h => !ocup.has(h) && (f > hoy || (f === hoy && h > ahora)));
+}
+function proximoLibre(desde){ for (let i = 0; i < 120; i++){ const f = rdAdd(desde, i), l = libresDia(f); if (l.length) return [f, l[0]]; } return [null, null]; }
+const esDiaQx = f => !bloqueoDe(f) && (CIR_DIAS.includes(rdDow(f)) || CFG.qxExtra.includes(f));
+
+/* ---------- Turnos: estados del día ---------- */
+function turnosDe(fecha){
+  const out = [];
+  for (const p of App.patients) for (const t of (p.turnos || [])) if (t.fecha === fecha && !t.cancelado) out.push([t, p]);
+  return out.sort((a, b) => (a[0].hora || '99').localeCompare(b[0].hora || '99'));
+}
+function fase(t, p){
+  if (t.cancelado) return 'cancelado';
+  if (t.consulta && !t.fin) return 'consulta';
+  if (t.fin) return 'atendido';
+  const st = estadoTurno(t, p);
+  if (st === 'atendido' || st === 'ausente') return st;
+  if (t.llegada) return 'sala';
+  return 'pendiente';
+}
+const FASE_TXT = { pendiente: 'Por llegar', sala: 'En la sala', consulta: 'En consulta', atendido: 'Atendido', ausente: 'Ausente', cancelado: 'Cancelado' };
+const fasePill = f => `<span class="rd-pill rd-${f}">${FASE_TXT[f]}</span>`;
+const minEspera = t => Math.max(0, Math.round((Date.now() - t.llegada) / 60000));
+function consultaAbierta(){
+  for (const p of App.patients) for (const t of (p.turnos || [])) if (t.consulta && !t.fin && !t.cancelado && t.fecha === rdHoy()) return { p, t };
+  return null;
+}
+function turnoHoyDe(p){ return (p.turnos || []).filter(t => t.fecha === rdHoy() && !t.cancelado).sort((a, b) => (b.consulta || 0) - (a.consulta || 0) || (b.llegada || 0) - (a.llegada || 0))[0]; }
+const findTurno = (pid, tid) => { const p = byId(pid); return [p, p && (p.turnos || []).find(t => t.id === tid)]; };
+function refrescar(){ if (App.view === 'patient') renderPatient(); else if (App.view === 'turnos') renderTurnos(); else if (App.view === 'home') renderHome(); }
+
+/* ---------- Panel del día (nuevo inicio) ---------- */
+function rdAccionTurno(t, p){
+  const f = fase(t, p);
+  if (f === 'pendiente') return `<button class="btn sm pri" data-act="rd-llego" data-pid="${p.id}" data-tid="${t.id}">Llegó</button>`;
+  if (f === 'sala') return `<button class="btn sm pri" data-act="rd-llamar" data-pid="${p.id}" data-tid="${t.id}">Llamar</button>`;
+  if (f === 'consulta') return `<button class="btn sm pri" data-act="openp" data-pid="${p.id}">Volver a la consulta</button>`;
+  return '';
+}
+function rdTurnoLi(t, p, conFecha){
+  const f = fase(t, p), pq = posqx(p, t.fecha);
+  return `<li data-pid="${p.id}"><div class="hora">${esc(t.sobreturno ? (t.hora ? '~' + t.hora : 'ST') : (t.hora || '--:--'))}</div>
+    <div class="grow"><div class="name">${esc(fullName(p))} ${faltasPill(p)}${t.sobreturno ? ' <span class="pill warn">Sobreturno</span>' : ''}</div>
+    <div class="sub">${[conFecha ? diaSemana(t.fecha) + ' ' + fmtDate(t.fecha) : '', pq ? '🩹 ' + pq.txt : '', esc(t.motivo), esc(p.obraSocial), f === 'sala' ? 'llegó ' + rdHora(t.llegada) + ' · espera ' + minEspera(t) + ' min' : ''].filter(Boolean).join(' · ') || '&nbsp;'}</div></div>
+    ${fasePill(f)} ${rdAccionTurno(t, p)}<button class="btn sm" data-act="rd-turno" data-pid="${p.id}" data-tid="${t.id}" title="Opciones del turno" aria-label="Opciones del turno">⋯</button></li>`;
+}
+function renderResults(){
+  const q = ($('#q') || {}).value || '';
+  const box = $('#results');
+  if (q.trim()){
+    const r = search(q);
+    box.innerHTML = `<div class="card"><h2>${r.length} resultado${r.length === 1 ? '' : 's'}</h2>
+      ${r.length ? `<ul class="list">${r.slice(0, 60).map(p => patientLi(p)).join('')}</ul>` : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">No se encontró “${esc(q)}”.<br><button class="btn sm pri" data-act="newp" style="margin-top:8px">＋ Crear paciente nuevo</button></div>`}</div>`;
+    return;
+  }
+  const hoy = rdHoy(), lista = turnosDe(hoy);
+  const normales = lista.filter(([t]) => !t.sobreturno), sobre = lista.filter(([t]) => t.sobreturno);
+  const n = k => lista.filter(([t, p]) => fase(t, p) === k).length;
+  const sala = lista.filter(([t, p]) => fase(t, p) === 'sala').sort((a, b) => a[0].llegada - b[0].llegada);
+  const ca = consultaAbierta();
+  const libres = libresDia(hoy), blq = bloqueoDe(hoy);
+  const prox = programadasTodas(hoy), dq = prox[0] && prox[0].x.fecha;
+  const qx = dq ? prox.filter(({ x }) => x.fecha === dq) : [];
+  const rec = [...App.patients].sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0)).slice(0, 10);
+  box.innerHTML = `
+  <div class="card rd-head"><div class="grow" style="min-width:220px"><div class="sub" style="font-weight:700;text-transform:uppercase;letter-spacing:.05em">Panel del día</div>
+      <div style="font-size:22px;font-weight:800">${DIAS_LARGO[rdDow(hoy)].replace(/^./, c => c.toUpperCase())} ${fmtDate(hoy)}</div>
+      <div class="sub">${blq ? '⛔ ' + esc(blq.motivo || 'Día bloqueado') : (CFG.horarios.dias[rdDow(hoy)] || []).map(([a, b]) => 'Consultorio ' + a + ' a ' + b).join(' · ') || 'Sin consultorio hoy'}${libres.length ? ' · ' + libres.length + ' horarios libres' : ''}</div></div>
+    <div class="rd-cont"><div class="rd-cnt ok"><b>${n('atendido')}</b><span>Atendidos</span></div><div class="rd-cnt warn"><b>${n('sala')}</b><span>En la sala</span></div><div class="rd-cnt"><b>${n('pendiente')}</b><span>Restantes</span></div></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;width:100%"><button class="btn sm pri" data-act="rd-nuevoturno">＋ Turno</button><button class="btn sm" data-act="rd-sobreturno">＋ Sobreturno</button><button class="btn sm" data-act="lista">📋 Cargar lista del día</button><button class="btn sm" data-act="wa">💬 WhatsApp</button></div></div>
+  ${ca ? `<div class="rd-bar"><span class="grow">En consulta: ${esc(fullName(ca.p))} · desde ${rdHora(ca.t.consulta)}</span><button class="btn sm pri" data-act="openp" data-pid="${ca.p.id}">Volver a la consulta</button></div>` : ''}
+  <div class="rd-grid"><div class="rd-main">
+    <div class="card"><h2>Turnos de hoy (${normales.length})</h2>
+      ${normales.length ? `<ul class="list">${normales.map(([t, p]) => rdTurnoLi(t, p)).join('')}</ul>` : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">No hay turnos cargados para hoy.<br><button class="btn sm" data-act="lista" style="margin-top:8px">📋 Cargar lista del día</button></div>`}
+      <div class="sub" style="margin-top:8px">Tocá <b>Llegó</b> cuando el paciente está en la sala y <b>Llamar</b> para empezar la consulta. En ⋯ están Reprogramar, Cancelar y Ausente.</div></div>
+    <div class="card"><details><summary><b>Pacientes recientes (${App.patients.length} en total)</b></summary>
+      ${rec.length ? `<ul class="list" style="margin-top:8px">${rec.map(p => patientLi(p)).join('')}</ul>` : '<div class="empty">Todavía no hay pacientes.</div>'}</details></div>
+  </div><div class="rd-side">
+    <div class="card"><h2>Sala de espera (${sala.length})</h2>
+      ${sala.length ? sala.map(([t, p]) => `<div class="rd-salacard"><div class="name">${esc(fullName(p))}</div><div class="sub">${[esc(p.obraSocial), 'llegó ' + rdHora(t.llegada), 'espera ' + minEspera(t) + ' min', t.sobreturno ? 'sobreturno' : ''].filter(Boolean).join(' · ')}</div>
+        <div class="row"><button class="btn sm pri" data-act="rd-llamar" data-pid="${p.id}" data-tid="${t.id}">Llamar</button><button class="btn sm" data-act="openp" data-pid="${p.id}">Ver ficha</button><button class="btn sm" data-act="rd-repro" data-pid="${p.id}" data-tid="${t.id}">Reprogramar</button></div></div>`).join('') : '<div class="sub">No hay nadie esperando.</div>'}</div>
+    <div class="card"><h2>Sobreturnos (${sobre.length})</h2>${sobre.length ? `<ul class="list">${sobre.map(([t, p]) => rdTurnoLi(t, p)).join('')}</ul>` : '<div class="sub">Sin sobreturnos hoy.</div>'}</div>
+    ${dq ? `<div class="card" style="background:var(--acc2)"><div class="row" style="margin-bottom:6px"><h2 class="grow" style="margin:0">🏥 Próximo quirófano · ${diaSemana(dq)} ${fmtDate(dq)}</h2><button class="btn sm" data-act="quirofano">Ver todo</button></div>
+      <ul class="list">${qx.map(({ p, x }) => `<li data-pid="${p.id}"><div class="grow"><div class="name">${esc(fullName(p))}</div><div class="sub">${esc(x.desde)} · ${esc(docCap(x.dx || ''))}</div></div><span class="rd-pill ${x.confirmada ? 'rd-atendido' : 'rd-sala'}">${x.confirmada ? 'Confirmada' : 'Por confirmar'}</span></li>`).join('')}</ul></div>` : ''}
+  </div></div>
+`;
+}
+
+/* ---------- Elegir paciente (para turnos y sobreturnos) ---------- */
+function pickPaciente(titulo, cb){
+  openModal(titulo, `<input class="i" id="ppQ" type="search" placeholder="Apellido, nombre o DNI…" autocomplete="off"><ul class="list" id="ppL" style="margin-top:8px"></ul>
+    <div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn" id="ppNuevo">＋ Paciente nuevo</button></div>`);
+  const pinta = () => { const q = $('#ppQ').value.trim(); const l = q ? search(q).slice(0, 20) : [...App.patients].sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0)).slice(0, 8);
+    $('#ppL').innerHTML = l.map(p => `<li data-pp="${p.id}"><div class="avatar">${esc(initials(p))}</div><div class="grow"><div class="name">${esc(fullName(p))}</div><div class="sub">${[p.dni ? 'DNI ' + esc(fmtDNI(p.dni)) : '', esc(p.obraSocial)].filter(Boolean).join(' · ')}</div></div></li>`).join('') || '<div class="sub">Sin resultados.</div>';
+    $('#ppL').querySelectorAll('[data-pp]').forEach(li => li.onclick = e => { e.stopPropagation(); cb(byId(li.dataset.pp)); }); };
+  $('#ppQ').oninput = pinta; pinta(); $('#ppQ').focus();
+  $('#ppNuevo').onclick = () => { const q = $('#ppQ').value.trim(); patientForm(newPatient(q ? { apellido: titleCase(q) } : {}), 'Nuevo paciente', p => cb(p)); };
+}
+/* Dar un turno: día y horario libre */
+function darTurnoModal(p, f0, h0, t){
+  let f = f0 || rdHoy();
+  if (!f0){ const [pf, ph] = proximoLibre(rdHoy()); if (pf){ f = pf; h0 = ph; } }
+  const titulo = t ? `Reprogramar · ${esc(fullName(p))}` : `Turno · ${esc(fullName(p))}`;
+  openModal(titulo, `<div class="row" style="gap:6px"><button class="btn sm" id="dtAnt" aria-label="Día anterior">◀</button><input class="i grow" type="date" id="dtF" value="${f}"><button class="btn sm" id="dtSig" aria-label="Día siguiente">▶</button><button class="btn sm" id="dtProx">Próximo libre</button></div>
+    <div id="dtSlots" style="margin:10px 0"></div>
+    <label class="f"><span>Motivo</span><input class="i" id="dtMot" value="${esc((t && t.motivo) || '')}"></label>
+    <div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="dtOk" disabled>${t ? 'Reprogramar' : 'Dar turno'}</button></div>`);
+  let sel = h0 || '';
+  const pinta = () => { f = $('#dtF').value || f; const b = bloqueoDe(f), l = libresDia(f, t);
+    $('#dtSlots').innerHTML = b ? `<div class="alert warn">⛔ ${esc(b.motivo || 'Día bloqueado')}</div>` : l.length ? `<div class="sub" style="margin-bottom:6px">${diaSemana(f)} ${fmtDate(f)} · horarios libres</div><div class="chips">${l.map(h => `<button type="button" class="chip ${h === sel ? 'on' : ''}" data-h="${h}">${h}</button>`).join('')}</div>`
+      : `<div class="sub">${slotsDia(f).length ? 'No quedan horarios libres ese día.' : 'Ese día no tenés consultorio.'}</div>`;
+    if (!l.includes(sel)) sel = ''; $('#dtOk').disabled = !sel;
+    $('#dtSlots').querySelectorAll('[data-h]').forEach(c => c.onclick = () => { sel = c.dataset.h; pinta(); }); };
+  $('#dtF').onchange = () => { sel = ''; pinta(); };
+  $('#dtAnt').onclick = () => { $('#dtF').value = rdAdd($('#dtF').value, -1); sel = ''; pinta(); };
+  $('#dtSig').onclick = () => { $('#dtF').value = rdAdd($('#dtF').value, 1); sel = ''; pinta(); };
+  $('#dtProx').onclick = () => { const [pf, ph] = proximoLibre($('#dtF').value); if (!pf) return toast('No hay horarios libres en los próximos meses'); $('#dtF').value = pf; sel = ph; pinta(); };
+  pinta();
+  $('#dtOk').onclick = async () => {
+    if (!sel) return;
+    if (t){ Object.assign(t, { fecha: f, hora: sel, motivo: $('#dtMot').value.trim() }); delete t.llegada; delete t.consulta; delete t.sobreturno; t.reprogramado = Date.now(); }
+    else { p.turnos = p.turnos || []; p.turnos.push({ id: uid(), fecha: f, hora: sel, motivo: $('#dtMot').value.trim(), estado: 'espera' }); }
+    await savePatient(p); closeModal(); toast(`${t ? 'Turno movido' : 'Turno dado'}: ${diaSemana(f)} ${fmtDate(f)} ${sel}`, true); refrescar();
+  };
+}
+function sobreturnoModal(p){
+  openModal(`Sobreturno · ${esc(fullName(p))}`, `<div class="grid2 keep2"><label class="f"><span>Día</span><input class="i" type="date" id="stF" value="${rdHoy()}"></label>
+    <label class="f"><span>Hora aproximada (opcional)</span><input class="i" type="time" id="stH"></label></div>
+    <label class="f"><span>Motivo (opcional)</span><input class="i" id="stM"></label>
+    <div class="sub">El sobreturno no ocupa un horario: queda en la lista de sobreturnos del día.</div>
+    <div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="stOk">Dar sobreturno</button></div>`);
+  $('#stOk').onclick = async () => { p.turnos = p.turnos || []; p.turnos.push({ id: uid(), fecha: $('#stF').value || rdHoy(), hora: $('#stH').value, motivo: $('#stM').value.trim(), estado: 'espera', sobreturno: true });
+    await savePatient(p); closeModal(); toast('Sobreturno dado', true); refrescar(); };
+}
+function cancelarModal(p, t){
+  openModal('Cancelar turno', `<p style="margin-top:0">${esc(fullName(p))} · ${diaSemana(t.fecha)} ${fmtDate(t.fecha)} ${esc(t.hora || '')}</p>
+    <div class="rd-lbl">¿Quién cancela?</div><div class="chips" id="cnQ"><button type="button" class="chip on" data-v="paciente">El paciente</button><button type="button" class="chip" data-v="médico">El médico</button></div>
+    <label class="f" style="margin-top:10px"><span>Detalle (opcional)</span><input class="i" id="cnD"></label>
+    <div class="actions"><button class="btn" data-act="close">Volver</button><button class="btn danger" id="cnOk">Cancelar turno</button></div>`);
+  let por = 'paciente';
+  $('#cnQ').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; por = b.dataset.v; $('#cnQ').querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); };
+  $('#cnOk').onclick = async () => { t.cancelado = { por, det: $('#cnD').value.trim(), ts: Date.now() }; await savePatient(p); closeModal(); toast('Turno cancelado. El horario quedó libre.'); refrescar(); };
+}
+function turnoDetalle(p, t){
+  const f = fase(t, p);
+  openModal(`Turno · ${esc(fullName(p))}`, `<p style="margin-top:0">${diaSemana(t.fecha)} ${fmtDate(t.fecha)} ${esc(t.hora || '')}${t.sobreturno ? ' · sobreturno' : ''}<br><span class="sub">${esc(t.motivo || 'Sin motivo')} · ${esc(p.obraSocial || '')}</span></p>
+    <p>${fasePill(f)}${t.llegada ? ' <span class="sub">llegó ' + rdHora(t.llegada) + '</span>' : ''}${t.cancelado ? ' <span class="sub">por el ' + esc(t.cancelado.por) + '</span>' : ''}</p>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      ${f === 'pendiente' ? `<button class="btn pri" data-act="rd-llego" data-pid="${p.id}" data-tid="${t.id}">Llegó</button>` : ''}
+      ${f === 'sala' ? `<button class="btn pri" data-act="rd-llamar" data-pid="${p.id}" data-tid="${t.id}">Llamar</button>` : ''}
+      <button class="btn" data-act="openp" data-pid="${p.id}">Historia clínica</button>
+      ${['pendiente', 'sala'].includes(f) ? `<button class="btn" data-act="rd-repro" data-pid="${p.id}" data-tid="${t.id}">Reprogramar (mueve este turno)</button>
+        <button class="btn" data-act="rd-ausente" data-pid="${p.id}" data-tid="${t.id}">Marcar ausente</button>
+        <button class="btn danger" data-act="rd-cancelar" data-pid="${p.id}" data-tid="${t.id}">Cancelar turno</button>` : ''}
+      ${f === 'ausente' ? `<button class="btn" data-act="rd-reabrir" data-pid="${p.id}" data-tid="${t.id}">No era ausente: volver a por llegar</button>` : ''}
+    </div><div class="actions"><button class="btn" data-act="close">Cerrar</button></div>`);
+}
+
+/* ---------- Agenda: día y semana ---------- */
+function renderTurnos(){
+  const f = App.turnosDate || rdHoy(), vista = App.agVista || 'dia';
+  const b = bloqueoDe(f);
+  let cuerpo = '';
+  if (vista === 'semana'){
+    const lun = rdAdd(f, -((rdDow(f) + 6) % 7));
+    cuerpo = `<div class="card"><div class="rd-week">${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = rdAdd(lun, i), bq = bloqueoDe(d), l = turnosDe(d), sl = slotsDia(d), lib = libresDia(d).length, qx = programadasTodas(d).filter(({ x }) => x.fecha === d).length;
+      return `<button type="button" class="rd-day ${d === rdHoy() ? 'hoy' : ''}" data-act="rd-verdia" data-d="${d}"><b>${diaSemana(d)} ${fmtDate(d).slice(0, 5)}</b>
+        ${bq ? `<span class="rd-blk x">⛔ ${esc(bq.motivo || 'Bloqueado')}</span>` : ''}
+        ${!bq && esDiaQx(d) ? `<span class="rd-blk q">Quirófano${qx ? ' · ' + qx + ' cx' : ''}</span>` : ''}
+        ${sl.length ? `<span class="rd-blk c">Consultorio · ${l.length} turno${l.length === 1 ? '' : 's'} · ${lib} libre${lib === 1 ? '' : 's'}</span>` : (!bq && l.length ? `<span class="rd-blk c">${l.length} turno${l.length === 1 ? '' : 's'}</span>` : '')}</button>`; }).join('')}</div>
+      <div class="sub" style="margin-top:8px">Tocá un día para verlo completo.</div></div>`;
+  } else {
+    const l = turnosDe(f), slots = slotsDia(f), porHora = new Map();
+    for (const [t, p] of l) if (!t.sobreturno && t.estado !== 'ausente' || (!t.sobreturno && fase(t, p) === 'ausente')) { const k = t.hora || ''; if (!porHora.has(k)) porHora.set(k, []); porHora.get(k).push([t, p]); }
+    const horas = [...new Set([...slots, ...[...porHora.keys()].filter(Boolean)])].sort();
+    const pasado = h => f < rdHoy() || (f === rdHoy() && h <= deMin(new Date().getHours() * 60 + new Date().getMinutes()));
+    const filas = horas.map(h => { const ts = porHora.get(h) || [];
+      if (ts.length) return ts.map(([t, p]) => rdTurnoLi(t, p)).join('');
+      return `<li class="rd-slot"><div class="hora">${h}</div><div class="grow rd-libre">${pasado(h) ? '<span class="sub">Libre</span>' : 'Libre'}</div>${pasado(h) ? '' : `<button class="btn sm" data-act="rd-reservar" data-d="${f}" data-h="${h}">Reservar</button>`}</li>`; }).join('');
+    const sinHora = porHora.get('') || [], sobre = l.filter(([t]) => t.sobreturno);
+    cuerpo = `${b ? `<div class="alert warn row"><span class="grow">⛔ ${esc(b.motivo || 'Día bloqueado')}${b.fijo ? ' (feriado nacional)' : ''}</span>${b.fijo ? '' : `<button class="btn sm" data-act="rd-desbloq" data-i="${CFG.bloqueos.indexOf(b)}">Quitar bloqueo</button>`}</div>` : ''}
+      ${esDiaQx(f) ? `<div class="alert info row"><span class="grow">🏥 Día de quirófano${programadasTodas(f).filter(({ x }) => x.fecha === f).length ? ' · ' + programadasTodas(f).filter(({ x }) => x.fecha === f).length + ' cirugías' : ''}</span><button class="btn sm" data-act="quirofano">Ver quirófano</button></div>` : ''}
+      <div class="card"><h2>${diaSemana(f)} ${fmtDate(f)} · ${l.length} turno${l.length === 1 ? '' : 's'}${slots.length ? ' · ' + libresDia(f).length + ' libres' : ''}${conteoTurnos(l)}</h2>
+        ${horas.length || sinHora.length ? `<ul class="list">${filas}${sinHora.map(([t, p]) => rdTurnoLi(t, p)).join('')}</ul>` : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">${b ? 'Día bloqueado.' : 'Sin consultorio este día.'}</div>`}</div>
+      ${sobre.length ? `<div class="card"><h2>Sobreturnos (${sobre.length})</h2><ul class="list">${sobre.map(([t, p]) => rdTurnoLi(t, p)).join('')}</ul></div>` : ''}`;
+  }
+  const paso = vista === 'semana' ? 7 : 1;
+  $('#main').innerHTML = `
+  <div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="home">← Panel del día</button><span class="grow"></span>
+    <div class="rd-tabs" style="margin:0"><button class="${vista === 'dia' ? 'on' : ''}" data-act="rd-vista" data-v="dia">Día</button><button class="${vista === 'semana' ? 'on' : ''}" data-act="rd-vista" data-v="semana">Semana</button></div></div>
+  <div class="card"><div class="row" style="gap:6px"><button class="btn sm" data-act="tday" data-d="${rdAdd(f, -paso)}" aria-label="Anterior">◀</button>
+    <input class="i grow" type="date" id="tDate" value="${f}" style="text-align:center"><button class="btn sm" data-act="tday" data-d="${rdAdd(f, paso)}" aria-label="Siguiente">▶</button>
+    <button class="btn sm" data-act="tday" data-d="${rdHoy()}">Hoy</button></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" data-act="rd-nuevoturno">＋ Nuevo turno</button><button class="btn sm" data-act="rd-sobreturno">＋ Sobreturno</button><button class="btn sm" data-act="rd-proxlibre">Próximo libre</button>
+    <button class="btn sm" data-act="rd-bloquear">⛔ Bloquear días</button><button class="btn sm" data-act="rd-horarios">🕘 Horarios</button><button class="btn sm" data-act="rd-imprimir">🖨️ Imprimir día</button><button class="btn sm" data-act="lista">📋 Cargar lista</button></div></div>
+  ${cuerpo}`;
+  $('#tDate').onchange = e => { App.turnosDate = e.target.value || rdHoy(); renderTurnos(); };
+}
+function bloquearModal(){
+  openModal('⛔ Bloquear días', `<p class="sub" style="margin-top:0">Para vacaciones, congresos o licencias. Esos días no aparecen horarios libres.</p>
+    <div class="grid2 keep2"><label class="f"><span>Desde</span><input class="i" type="date" id="bqD" value="${App.turnosDate || rdHoy()}"></label><label class="f"><span>Hasta</span><input class="i" type="date" id="bqH" value="${App.turnosDate || rdHoy()}"></label></div>
+    <label class="f"><span>Motivo</span><input class="i" id="bqM" placeholder="Ej: congreso, vacaciones"></label>
+    ${CFG.bloqueos.length ? `<div class="rd-lbl">Bloqueos cargados</div><ul class="list">${CFG.bloqueos.map((b, i) => `<li style="cursor:default"><div class="grow">${fmtDate(b.desde)}${b.hasta && b.hasta !== b.desde ? ' al ' + fmtDate(b.hasta) : ''} · ${esc(b.motivo || '')}</div><button class="btn sm" data-act="rd-desbloq" data-i="${i}">Quitar</button></li>`).join('')}</ul>` : ''}
+    <div class="actions"><button class="btn" data-act="close">Cerrar</button><button class="btn pri" id="bqOk">Bloquear</button></div>`);
+  $('#bqOk').onclick = async () => { const d = $('#bqD').value, h = $('#bqH').value || d; if (!d) return; if (h < d) return toast('La fecha final es anterior a la inicial');
+    const choca = []; for (let x = d; x <= h; x = rdAdd(x, 1)) turnosDe(x).forEach(([t, p]) => choca.push(fullName(p) + ' ' + fmtDate(x)));
+    if (choca.length && !confirm(`Esos días hay ${choca.length} turno(s): ${choca.slice(0, 5).join(', ')}${choca.length > 5 ? '…' : ''}. Los turnos no se borran. ¿Bloquear igual?`)) return;
+    CFG.bloqueos.push({ desde: d, hasta: h, motivo: $('#bqM').value.trim() || 'Bloqueado' }); await cfgGuardar('bloqueos', 'bloqueos'); closeModal(); toast('Bloqueo creado', true); refrescarTodo(); };
+}
+function horariosModal(){
+  const H = CFG.horarios;
+  openModal('🕘 Horarios de consultorio', `<p class="sub" style="margin-top:0">Con estos horarios la agenda arma los turnos libres. Dejá vacío el día que no atendés.</p>
+    ${[1, 2, 3, 4, 5, 6].map(d => { const r = (H.dias[d] || [])[0] || ['', '']; return `<div class="row" style="gap:8px;margin-bottom:6px"><b style="width:90px">${DIAS_LARGO[d].replace(/^./, c => c.toUpperCase())}</b><input class="i" type="time" data-hd="${d}" data-k="0" value="${r[0]}" style="width:auto"> a <input class="i" type="time" data-hd="${d}" data-k="1" value="${r[1]}" style="width:auto"></div>`; }).join('')}
+    <label class="f" style="margin-top:8px"><span>Duración de cada turno</span><select class="i" id="hoDur">${[10, 15, 20, 30].map(m => `<option value="${m}" ${+H.dur === m ? 'selected' : ''}>${m} minutos</option>`).join('')}</select></label>
+    <div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="hoOk">Guardar</button></div>`);
+  $('#hoOk').onclick = async () => { const dias = {};
+    for (let d = 1; d <= 6; d++){ const a = $(`[data-hd="${d}"][data-k="0"]`).value, b = $(`[data-hd="${d}"][data-k="1"]`).value; if (a && b && a < b) dias[d] = [[a, b]]; }
+    CFG.horarios = { dur: +$('#hoDur').value, dias }; await cfgGuardar('horarios', 'horarios'); closeModal(); toast('Horarios guardados', true); refrescarTodo(); };
+}
+function imprimirDia(){
+  const f = App.turnosDate || rdHoy(), l = turnosDe(f);
+  $('#print').innerHTML = `<h1>Turnos ${diaSemana(f)} ${fmtDate(f)}</h1>${l.length ? `<table style="width:100%;border-collapse:collapse">${l.map(([t, p]) => `<tr><td style="padding:4px;border-bottom:1px solid #ccc;width:70px">${esc(t.hora || 'ST')}</td><td style="padding:4px;border-bottom:1px solid #ccc">${esc(fullName(p))}${t.sobreturno ? ' (sobreturno)' : ''}</td><td style="padding:4px;border-bottom:1px solid #ccc">${esc(p.obraSocial || '')}</td><td style="padding:4px;border-bottom:1px solid #ccc">${esc(p.telefono || '')}</td><td style="padding:4px;border-bottom:1px solid #ccc">${esc(t.motivo || '')}</td></tr>`).join('')}</table>` : '<p>Sin turnos.</p>'}`;
+  window.print();
+}
+function refrescarTodo(){ if (App.view === 'turnos') renderTurnos(); else if (App.view === 'qxdias') renderQxDias(); else refrescar(); }
+
+/* ---------- Consulta: barra, plantillas, motivo e indicaciones, solapas ---------- */
+App.rdInd = {}; App.hcTab = 'consulta';
+function rdComponer(evo){
+  const ind = (($('#rdInd') || {}).value || '').trim(), e = String(evo || '').trim();
+  return [e, ind ? 'Indicaciones: ' + ind : ''].filter(Boolean).join('\n');
+}
+function rdLimpiar(pid){ delete App.rdInd[pid]; }
+function renderPatient(){
+  renderPatientBase();
+  const p = byId(App.current); if (!p) return;
+  const main = $('#main'); const cards = [...main.children].filter(c => c.classList.contains('card'));
+  const head = cards[0];
+  const tipo = c => c === head ? 'head' : c.querySelector('[data-act=saveevo]') ? 'nueva' : c.querySelector('.evo') || /^Evoluciones/.test((c.querySelector('h2') || {}).textContent || '') ? 'evol'
+    : /Cirugías/.test((c.querySelector('h2') || {}).textContent || '') ? 'cir' : c.querySelector('[data-act=adj-foto]') ? 'est' : /Documentos/.test((c.querySelector('h2') || {}).textContent || '') ? 'doc' : /^Turnos/.test((c.querySelector('h2') || {}).textContent || '') ? 'tur' : 'otro';
+  const tabs = [['consulta', 'Consulta'], ['evol', `Evoluciones (${(p.evoluciones || []).length})`], ['cir', `Cirugías (${(p.cirugias || []).length + (p.programadas || []).filter(x => !x.registrada && !x.cancelada).length})`], ['est', `Estudios (${(p.adjuntos || []).filter(a => !a.borrado && !a.doc).length})`], ['doc', 'Documentos'], ['tur', `Turnos (${(p.turnos || []).filter(t => !t.cancelado).length})`]];
+  const tab = App.hcTab || 'consulta';
+  const vis = { consulta: ['nueva', 'notas', 'evol'], evol: ['evol'], cir: ['cir'], est: ['est'], doc: ['doc'], tur: ['tur'] }[tab] || ['nueva'];
+  // Notas internas del equipo
+  const notas = (p.notasInternas || []).filter(n => !n.borrada);
+  head.insertAdjacentHTML('afterend', `<div class="rd-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" class="${k === tab ? 'on' : ''}" data-act="rd-hctab" data-t="${k}">${t}</button>`).join('')}</div>`);
+  const notasHTML = `<div class="card" data-rd="notas"><div class="row" style="margin-bottom:4px"><h2 class="grow" style="margin:0">Notas internas del equipo (${notas.length})</h2><button class="btn sm" data-act="rd-nota">＋ Nueva nota</button></div>
+    <div class="sub">Avisos para tu equipo sobre el paciente. No forman parte de la evolución.</div>
+    ${notas.map(n => `<div class="rd-nota ${n.imp ? 'imp' : ''}"><div class="sub"><b>${fmtDT(n.fecha)}</b>${n.autor && n.autor.n ? ' · ' + esc(n.autor.n) : ''}${n.imp ? ' · <b style="color:var(--danger)">Importante</b>' : ''}</div>${esc(n.texto)}</div>`).join('')}</div>`;
+  for (const c of cards){ const k = tipo(c); if (k === 'head') continue; if (k === 'evol' && tab === 'consulta') c.insertAdjacentHTML('beforebegin', notasHTML); if (!vis.includes(k) && k !== 'otro') c.classList.add('hidden'); if (k === 'otro' && tab !== 'consulta') c.classList.add('hidden'); }
+  if (tab === 'doc' && !cards.some(c => tipo(c) === 'doc')) main.insertAdjacentHTML('beforeend', '<div class="card empty">Todavía no hay documentos emitidos. Se generan desde Receta, Certificado o Kinesio.</div>');
+  if (tab === 'evol'){ const ev = cards.find(c => tipo(c) === 'evol'); if (ev){ ev.insertAdjacentHTML('afterbegin', '<input class="i" id="rdBuscaEvo" type="search" placeholder="Buscar en las evoluciones…" style="margin-bottom:10px">');
+    $('#rdBuscaEvo').oninput = e => { const q = norm(e.target.value); ev.querySelectorAll('.evo').forEach(x => x.classList.toggle('hidden', !!q && !norm(x.textContent).includes(q))); }; } }
+  // Barra de consulta
+  const t = turnoHoyDe(p), f = t && fase(t, p);
+  if (t && f === 'consulta') main.insertAdjacentHTML('afterbegin', `<div class="rd-bar"><span class="grow">EN CONSULTA · <span class="rd-reloj" id="rdReloj" data-ini="${t.consulta}">00:00</span><span class="sub" style="color:inherit;font-weight:600"> · turno ${esc(t.hora || '')}${t.llegada ? ' · esperó ' + Math.max(0, Math.round((t.consulta - t.llegada) / 60000)) + ' min' : ''}</span></span>
+    <button class="btn sm pri" data-act="rd-finalizar" data-pid="${p.id}" data-tid="${t.id}">✓ Finalizar atención</button><button class="btn sm" data-act="rd-proxturno" data-pid="${p.id}">Dar próximo turno</button><button class="btn sm" data-act="rd-volver" data-pid="${p.id}" data-tid="${t.id}">Volver a la sala</button><button class="btn sm" data-act="rd-ausente" data-pid="${p.id}" data-tid="${t.id}">Ausente</button></div>`);
+  else if (t && f === 'sala') main.insertAdjacentHTML('afterbegin', `<div class="rd-bar sala"><span class="grow">En la sala desde ${rdHora(t.llegada)} · espera ${minEspera(t)} min</span><button class="btn sm pri" data-act="rd-llamar" data-pid="${p.id}" data-tid="${t.id}">Llamar</button></div>`);
+  else if (t && f === 'pendiente') main.insertAdjacentHTML('afterbegin', `<div class="rd-bar sala"><span class="grow">Turno de hoy ${esc(t.hora || '')} · todavía no llegó</span><button class="btn sm" data-act="rd-llego" data-pid="${p.id}" data-tid="${t.id}">Llegó</button><button class="btn sm pri" data-act="rd-llamar" data-pid="${p.id}" data-tid="${t.id}">Llamar</button></div>`);
+  rdTick();
+  // Editor de evolución: plantillas, motivo e indicaciones
+  const ta = $('#evoText'); if (!ta) return;
+  const row = ta.closest('.row');
+  row.insertAdjacentHTML('beforebegin', `<div class="rd-plants"><span class="sub">Plantillas:</span>${CFG.plantillas.map((x, i) => `<button type="button" class="chip" data-act="rd-plant" data-i="${i}">${esc(x.n)}</button>`).join('')}<button type="button" class="chip" data-act="rd-plantillas">Mis plantillas…</button></div>
+    <span class="rd-lbl">Evolución</span>`);
+  row.insertAdjacentHTML('afterend', `<span class="rd-lbl">Indicaciones para el paciente</span><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="rdInd" style="min-height:64px" placeholder="Indicaciones…">${esc(App.rdInd[p.id] || '')}</textarea><div class="interim" id="interim-rdInd"></div></div><button class="mic" data-act="mic" data-target="rdInd" title="Dictar indicaciones" aria-label="Dictar indicaciones">${MIC_SVG}</button></div>`);
+  $('#rdInd').oninput = e => { App.rdInd[p.id] = e.target.value; };
+}
+function rdTick(){ const el = $('#rdReloj'); if (!el) return; const s = Math.max(0, Math.floor((Date.now() - +el.dataset.ini) / 1000)); el.textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60); }
+setInterval(rdTick, 1000);
+function plantillasModal(){
+  const fila = (x, i) => `<div class="card" style="padding:10px" data-pl="${i}"><label class="f"><span>Nombre</span><input class="i" data-k="n" value="${esc(x.n)}"></label>
+    <label class="f"><span>Evolución</span><textarea class="i" data-k="e" style="min-height:70px">${esc(x.e || '')}</textarea></label><label class="f"><span>Indicaciones</span><input class="i" data-k="i" value="${esc(x.i || '')}"></label><button type="button" class="btn sm danger" data-quitar="${i}">Quitar</button></div>`;
+  openModal('📝 Mis plantillas de evolución', `<div id="plL">${CFG.plantillas.map(fila).join('')}</div><button class="btn sm" id="plAdd">＋ Nueva plantilla</button>
+    <div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="plOk">Guardar</button></div>`);
+  const L = () => [...document.querySelectorAll('#plL [data-pl]')].map(c => ({ n: c.querySelector('[data-k=n]').value.trim(), e: c.querySelector('[data-k=e]').value, i: c.querySelector('[data-k=i]').value.trim() }));
+  $('#plL').onclick = e => { const b = e.target.closest('[data-quitar]'); if (b) b.closest('[data-pl]').remove(); };
+  $('#plAdd').onclick = () => { $('#plL').insertAdjacentHTML('beforeend', fila({ n: '', e: '', i: '' }, Date.now())); };
+  $('#plOk').onclick = async () => { CFG.plantillas = L().filter(x => x.n); await cfgGuardar('plantillas', 'plantillasEvo'); closeModal(); toast('Plantillas guardadas', true); if (App.view === 'patient') renderPatient(); };
+}
+function notaModal(p){
+  openModal('Nueva nota interna', `<textarea class="i" id="niT" style="min-height:100px" placeholder="Aviso para el equipo sobre este paciente…"></textarea>
+    <label class="pillopt" style="margin-top:8px"><input type="checkbox" id="niImp"> Importante</label>
+    <div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="niOk">Guardar nota</button></div>`);
+  $('#niT').focus();
+  $('#niOk').onclick = async () => { const tx = $('#niT').value.trim(); if (!tx) return; const pf = (await DB.getMeta('perfil')) || {};
+    p.notasInternas = p.notasInternas || []; p.notasInternas.push({ id: uid(), fecha: Date.now(), texto: tx, imp: $('#niImp').checked, autor: firmaActual(pf) }); await savePatient(p); closeModal(); toast('Nota guardada', true); renderPatient(); };
+}
+
+/* ---------- Quirófano: confirmada, fojas, días ---------- */
+function rdAgExtraHTML(x){
+  const pre = App.rdFojaPre || x.foja || ''; App.rdFojaPre = '';
+  return `<label class="f"><span>Foja quirúrgica (plantilla)</span><select class="i" id="rdFoja"><option value="">Sin plantilla</option>${CFG.fojas.map(f => `<option ${f.nombre === pre ? 'selected' : ''}>${esc(f.nombre)}</option>`).join('')}</select></label>
+    <label class="pillopt" style="margin-bottom:10px"><input type="checkbox" id="rdConf" ${x.confirmada ? 'checked' : ''}> <b>Confirmada</b> <span class="sub">(si no, queda por confirmar)</span></label>`;
+}
+function rdLeerExtra(x){
+  const fo = $('#rdFoja') ? $('#rdFoja').value : (x.foja || '');
+  const out = { foja: fo, confirmada: $('#rdConf') ? $('#rdConf').checked : !!x.confirmada };
+  if (fo && fo !== x.foja){ const f = CFG.fojas.find(y => y.nombre === fo); out.fojaTexto = f ? f.texto : ''; }
+  if (!fo) out.fojaTexto = '';
+  return out;
+}
+const rdFojaTexto = x => x.fojaTexto || '';
+function listaQuirofanoTexto(d){
+  const l = programadasTodas(d).filter(({ x }) => x.fecha === d && !x.cancelada);
+  return [`Buen día, paso los pacientes del ${DIAS_LARGO[rdDow(d)]} ${fmtDate(d)}${l[0] && l[0].x.institucion ? ' · ' + l[0].x.institucion : ''}`, '',
+    ...l.map(({ p, x }, i) => [`${i + 1}. *${fullName(p)}*${x.desde ? ' · ' + x.desde : ''}`,
+      `   Diagnóstico: ${dxConLado(x) || '—'}`,
+      `   DNI: ${p.dni ? fmtDNI(p.dni) : '—'}`,
+      `   Fecha de nacimiento: ${p.nacimiento ? fmtDate(p.nacimiento) + ' (' + edad(p.nacimiento) + ')' : '—'}`,
+      `   Teléfono: ${p.telefono || p.telefono2 || '—'}`,
+      p.obraSocial ? `   Cobertura: ${p.obraSocial}${p.nroAfiliado ? ' Nº ' + p.nroAfiliado : ''}` : '',
+      (x.codigos || []).length ? `   Práctica: ${x.codigos.map(c => c.c).join(' + ')}` : '',
+      x.materiales ? `   Material: ${x.materiales.replace(/\n+/g, '; ')}${x.ortopedia ? ' · ' + x.ortopedia : ''}` : (x.ortopedia ? `   Ortopedia: ${x.ortopedia}` : ''),
+      x.notas ? `   ${x.notas}` : ''].filter(Boolean).join('\n') + '\n')].join('\n').trim();
+}
+async function renderQuirofano(){
+  await renderQuirofanoBase();
+  document.querySelectorAll('#main [data-act=qx-repro]').forEach(b => { const p = byId(b.dataset.pid), x = p && (p.programadas || []).find(y => y.id === b.dataset.xid); if (!x) return;
+    const li = b.closest('li'), g = li && li.querySelector('.grow'); if (!g) return;
+    g.insertAdjacentHTML('afterbegin', `<div style="float:right;margin-left:8px"><button class="rd-pill rd-confbtn ${x.confirmada ? 'rd-atendido' : 'rd-sala'}" data-act="rd-qx-conf" data-pid="${p.id}" data-xid="${x.id}" title="Tocá para cambiar">${x.confirmada ? '✓ Confirmada' : 'Por confirmar'}</button></div>`);
+    if (x.foja) g.insertAdjacentHTML('beforeend', `<div class="sub">📝 Foja: ${esc(x.foja)}</div>`); });
+  const prog = document.querySelector('#main .qxtabs'); if (prog) prog.insertAdjacentHTML('afterend', `<div class="row" style="gap:6px;margin:-4px 0 12px;flex-wrap:wrap"><button class="btn sm pri" data-act="rd-qx-agendar">＋ Agendar cirugía</button></div>`);
+}
+function renderFojas(){
+  const sel = Math.min(App.fojaSel || 0, Math.max(0, CFG.fojas.length - 1)), f = CFG.fojas[sel];
+  $('#main').innerHTML = `<div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="home">← Volver</button></div>${qxTabs('fojas')}
+  <div class="rd-grid"><div class="rd-side"><div class="card"><div class="row" style="margin-bottom:6px"><h2 class="grow" style="margin:0">Mis fojas (${CFG.fojas.length})</h2><button class="btn sm" data-act="rd-foja-nueva">＋ Nueva</button></div>
+    <ul class="list">${CFG.fojas.map((x, i) => `<li data-act="rd-foja-sel" data-i="${i}" style="${i === sel ? 'background:var(--pri2)' : ''}"><div class="grow"><div class="name">${esc(x.nombre)}</div></div></li>`).join('')}</ul></div></div>
+  <div class="rd-main">${f ? `<div class="card"><h2>${esc(f.nombre)}</h2>${f.archivo ? `<div class="sub" style="margin:-4px 0 8px">De tu archivo «${esc(f.archivo)}»</div>` : ''}<div class="rd-foja">${esc(f.texto)}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm pri" data-act="rd-foja-usar" data-i="${sel}">Usar en una cirugía</button><button class="btn sm" data-act="rd-foja-edit" data-i="${sel}">✏️ Editar</button><button class="btn sm" data-act="rd-foja-copiar" data-i="${sel}">📋 Copiar texto</button><button class="btn sm danger" data-act="rd-foja-borrar" data-i="${sel}">Borrar</button></div>
+    <div class="sub" style="margin-top:8px">Al agendar una cirugía con esta foja, el texto pasa a la evolución y al registro quirúrgico cuando la cirugía se registra. Ahí ajustás lo que cambie.</div></div>` : '<div class="card empty">Todavía no hay fojas.</div>'}</div></div>`;
+}
+function fojaModal(i){
+  const f = i == null ? { nombre: '', texto: '' } : CFG.fojas[i];
+  openModal(i == null ? 'Nueva foja quirúrgica' : 'Editar foja', `<label class="f"><span>Nombre</span><input class="i" id="fjN" value="${esc(f.nombre)}"></label>
+    <label class="f"><span>Descripción de la cirugía</span><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="fjT" style="min-height:220px">${esc(f.texto)}</textarea><div class="interim" id="interim-fjT"></div></div><button type="button" class="mic" data-act="mic" data-target="fjT" aria-label="Dictar">${MIC_SVG}</button></div></label>
+    <div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="fjOk">Guardar</button></div>`);
+  $('#fjOk').onclick = async () => { Dict.stop(); const n = $('#fjN').value.trim(), t = $('#fjT').value.trim(); if (!n || !t) return toast('Falta el nombre o el texto');
+    if (i == null){ CFG.fojas.push({ nombre: n, texto: t }); App.fojaSel = CFG.fojas.length - 1; } else Object.assign(CFG.fojas[i], { nombre: n, texto: t });
+    await cfgGuardar('fojas', 'fojas'); closeModal(); toast('Foja guardada', true); renderFojas(); };
+}
+function renderQxDias(){
+  const hoy = rdHoy(), dias = []; for (let i = 0; i < 70 && dias.length < 20; i++){ const d = rdAdd(hoy, i); if (CIR_DIAS.includes(rdDow(d)) || CFG.qxExtra.includes(d)) dias.push(d); }
+  $('#main').innerHTML = `<div class="row" style="margin-bottom:10px"><button class="btn sm" data-act="home">← Volver</button></div>${qxTabs('dias')}
+  <div class="card"><div class="row" style="margin-bottom:8px;flex-wrap:wrap;gap:6px"><h2 class="grow" style="margin:0">Días de quirófano</h2><button class="btn sm pri" data-act="rd-qx-extra">＋ Día extra</button><button class="btn sm" data-act="rd-bloquear">⛔ Bloquear días</button></div>
+  <div class="sub" style="margin-bottom:8px">Martes y viernes de 7:30 a 14:00. Cada cirugía se agenda en su horario dentro del bloque del día.</div>
+  <ul class="list">${dias.map(d => { const b = bloqueoDe(d), l = programadasTodas(d).filter(({ x }) => x.fecha === d && !x.cancelada), oc = ocupacionDia(d), fin = oc.length ? deMin(Math.max(...oc.map(o => o.b))) : '';
+    return `<li style="cursor:default"><div class="grow"><div class="name">${diaSemana(d)} ${fmtDate(d)}${CFG.qxExtra.includes(d) ? ' <span class="pill">extra</span>' : ''}</div>
+      <div class="sub">${b ? '⛔ ' + esc(b.motivo || 'Bloqueado') : l.length ? `${l.length} cirugía${l.length === 1 ? '' : 's'} · ocupado hasta ${fin} · ${l.filter(({ x }) => x.confirmada).length} confirmada${l.filter(({ x }) => x.confirmada).length === 1 ? '' : 's'}` : 'Libre de 7:30 a 14:00'}</div></div>
+      ${CFG.qxExtra.includes(d) ? `<button class="btn sm" data-act="rd-qx-extra-quitar" data-d="${d}">Quitar extra</button>` : ''}</li>`; }).join('')}</ul></div>`;
+}
+
+/* ---------- Navegación y botones nuevos ---------- */
+function go(view, id){
+  if (view === 'fojas' || view === 'qxdias'){
+    if (App.view === 'patient' && App.current) saveDraftFromUI();
+    App.view = view; App.current = null; $('#menu') && $('#menu').classList.add('hidden');
+    view === 'fojas' ? renderFojas() : renderQxDias(); window.scrollTo(0, 0); return;
+  }
+  if (view === 'patient' && id !== App.current) App.hcTab = 'consulta';
+  goBase(view, id);
+}
+async function startApp(){
+  await cfgCargar();
+  await startAppBase();
+  $('#menu').insertAdjacentHTML('afterbegin', `<button data-act="rd-horarios">🕘 Horarios de consultorio</button><button data-act="rd-bloquear">⛔ Bloquear días</button><button data-act="rd-plantillas">📝 Plantillas de evolución</button><button data-act="rd-fojas">📝 Fojas quirúrgicas</button>`);
+}
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act^="rd-"]'); if (!el) return;
+  e.preventDefault(); e.stopPropagation();
+  const a = el.dataset.act, d = el.dataset;
+  $('#menu') && $('#menu').classList.add('hidden');
+  const [p, t] = d.pid && d.tid ? findTurno(d.pid, d.tid) : [d.pid ? byId(d.pid) : null, null];
+  switch (a){
+    case 'rd-llego': if (!t) break; t.llegada = Date.now(); delete t.manual; if (t.estado === 'ausente') t.estado = 'espera'; await savePatient(p); closeModal(); toast(fullName(p) + ' registrado en la sala', true); refrescar(); break;
+    case 'rd-llamar': { if (!t) break; const ca = consultaAbierta();
+      if (ca && ca.t !== t && !confirm(`Hay una consulta en curso con ${fullName(ca.p)}. ¿Llamar igual? La otra consulta queda abierta.`)) break;
+      if (!t.llegada) t.llegada = Date.now(); t.consulta = Date.now(); await savePatient(p); closeModal(); App.hcTab = 'consulta'; go('patient', p.id); toast('Paciente llamado: empieza la consulta'); break; }
+    case 'rd-finalizar': { if (!t) break; const desde = t.consulta - 60000, hay = (p.evoluciones || []).some(ev => ev.fecha >= desde);
+      const borr = (($('#evoText') || {}).value || '').trim();
+      if (borr && !confirm('Hay texto en la evolución sin guardar. ¿Finalizar igual? El texto queda como borrador.')) break;
+      if (!hay && !confirm('Todavía no guardaste ninguna evolución en esta consulta. ¿Finalizar igual?')) break;
+      t.fin = Date.now(); t.estado = 'atendido'; t.manual = true; await savePatient(p); toast('Consulta finalizada', true); go('home'); break; }
+    case 'rd-volver': { if (!t) break; if ((p.evoluciones || []).some(ev => ev.fecha >= t.consulta)){ toast('Ya guardaste una evolución en esta consulta: finalizala.'); break; }
+      delete t.consulta; await savePatient(p); toast('Paciente devuelto a la sala'); go('home'); break; }
+    case 'rd-ausente': if (!t) break; if (!confirm(`¿Marcar a ${fullName(p)} como ausente?`)) break; t.estado = 'ausente'; t.manual = true; delete t.llegada; delete t.consulta; await savePatient(p); closeModal(); toast('Marcado ausente'); if (App.view === 'patient') go('home'); else refrescar(); break;
+    case 'rd-reabrir': if (!t) break; t.estado = 'espera'; delete t.manual; await savePatient(p); closeModal(); refrescar(); break;
+    case 'rd-turno': if (t) turnoDetalle(p, t); break;
+    case 'rd-repro': if (t){ closeModal(); darTurnoModal(p, t.fecha, null, t); } break;
+    case 'rd-cancelar': if (t){ closeModal(); cancelarModal(p, t); } break;
+    case 'rd-proxturno': if (p) darTurnoModal(p); break;
+    case 'rd-nuevoturno': pickPaciente('＋ Nuevo turno', q => darTurnoModal(q, App.view === 'turnos' ? App.turnosDate : null)); break;
+    case 'rd-sobreturno': pickPaciente('＋ Sobreturno', q => sobreturnoModal(q)); break;
+    case 'rd-reservar': pickPaciente(`Reservar ${diaSemana(d.d)} ${fmtDate(d.d)} ${d.h}`, q => darTurnoModal(q, d.d, d.h)); break;
+    case 'rd-proxlibre': { const [f, h] = proximoLibre(App.turnosDate || rdHoy()); if (!f) { toast('No hay horarios libres en los próximos meses'); break; } App.turnosDate = f; App.agVista = 'dia'; renderTurnos(); toast(`Próximo libre: ${diaSemana(f)} ${fmtDate(f)} ${h}`); break; }
+    case 'rd-vista': App.agVista = d.v; renderTurnos(); break;
+    case 'rd-verdia': App.turnosDate = d.d; App.agVista = 'dia'; renderTurnos(); break;
+    case 'rd-bloquear': bloquearModal(); break;
+    case 'rd-desbloq': CFG.bloqueos.splice(+d.i, 1); await cfgGuardar('bloqueos', 'bloqueos'); closeModal(); toast('Bloqueo quitado'); refrescarTodo(); break;
+    case 'rd-horarios': horariosModal(); break;
+    case 'rd-imprimir': imprimirDia(); break;
+    case 'rd-hctab': saveDraftFromUI(); App.hcTab = d.t; renderPatient(); break;
+    case 'rd-plant': { const x = CFG.plantillas[+d.i]; if (!x) break; const ta = $('#evoText');
+      if (ta.value.trim() && !confirm('Reemplazar lo que escribiste por la plantilla?')) break;
+      ta.value = x.e || ''; $('#rdInd').value = x.i || ''; ['evoText', 'rdInd'].forEach(id => $('#' + id).dispatchEvent(new Event('input'))); ta.focus(); break; }
+    case 'rd-plantillas': plantillasModal(); break;
+    case 'rd-nota': if (App.current) notaModal(byId(App.current)); break;
+    case 'rd-qx-conf': { const x = p && (p.programadas || []).find(y => y.id === d.xid); if (!x) break; x.confirmada = !x.confirmada; x.modificado = Date.now(); await savePatient(p); renderQuirofano(); toast(x.confirmada ? 'Confirmada' : 'Por confirmar'); break; }
+    case 'rd-qx-agendar': pickPaciente('Agendar cirugía', q => { closeModal(); App.view = 'quirofano'; App.current = q.id; agendarCirugiaModal(); }); break;
+    case 'rd-fojas': closeModal(); go('fojas'); break;
+    case 'rd-qxdias': closeModal(); go('qxdias'); break;
+    case 'rd-foja-sel': App.fojaSel = +d.i; renderFojas(); break;
+    case 'rd-foja-nueva': fojaModal(null); break;
+    case 'rd-foja-edit': fojaModal(+d.i); break;
+    case 'rd-foja-borrar': if (!confirm('¿Borrar esta foja?')) break; CFG.fojas.splice(+d.i, 1); App.fojaSel = 0; await cfgGuardar('fojas', 'fojas'); renderFojas(); break;
+    case 'rd-foja-copiar': try { await navigator.clipboard.writeText(CFG.fojas[+d.i].texto); toast('Texto copiado', true); } catch(_){ toast('No se pudo copiar'); } break;
+    case 'rd-foja-usar': { const f = CFG.fojas[+d.i]; pickPaciente('¿Para qué paciente?', q => { closeModal(); App.view = 'quirofano'; App.current = q.id; App.rdFojaPre = f.nombre; agendarCirugiaModal(); }); break; }
+    case 'rd-qx-extra': openModal('＋ Día de quirófano extra', `<label class="f"><span>Fecha</span><input class="i" type="date" id="qeF" value="${rdHoy()}"></label><div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="qeOk">Agregar</button></div>`);
+      $('#qeOk').onclick = async () => { const f = $('#qeF').value; if (!f) return; if (!CFG.qxExtra.includes(f)) CFG.qxExtra.push(f); await cfgGuardar('qxExtra', 'qxExtra'); closeModal(); renderQxDias(); toast('Día agregado', true); }; break;
+    case 'rd-qx-extra-quitar': CFG.qxExtra = CFG.qxExtra.filter(x => x !== d.d); await cfgGuardar('qxExtra', 'qxExtra'); renderQxDias(); break;
+  }
+}, true);
 
 boot();
 // Funciona sin internet una vez instalada (sólo en la versión publicada)
