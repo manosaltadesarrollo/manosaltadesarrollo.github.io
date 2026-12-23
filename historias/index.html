@@ -2409,7 +2409,7 @@ const posqxPill = (p, cuando) => { const x = posqx(p, cuando); return x ? `<span
 /* ===================== Estado de turnos (En espera / Atendido) ===================== */
 // Un turno pasa a "Atendido" solo cuando el paciente tiene una evolución ese día (o si se marca a mano).
 const evolDelDia = (p, f) => (p.evoluciones || []).some(e => isoDate(new Date(e.fecha)) === f);
-function estadoTurno(t, p){ if (t.manual) return ['atendido', 'ausente'].includes(t.estado) ? t.estado : 'espera'; if (t.estado === 'ausente' && !evolDelDia(p, t.fecha)) return 'ausente'; return (t.estado === 'atendido' || evolDelDia(p, t.fecha)) ? 'atendido' : 'espera'; }
+function estadoTurnoOrig(t, p){ if (t.manual) return ['atendido', 'ausente'].includes(t.estado) ? t.estado : 'espera'; if (t.estado === 'ausente' && !evolDelDia(p, t.fecha)) return 'ausente'; return (t.estado === 'atendido' || evolDelDia(p, t.fecha)) ? 'atendido' : 'espera'; }
 const EST_TXT = { atendido: '✓ Atendido', espera: '● En espera', ausente: '✕ Ausente' }, EST_CLS = { atendido: 'ok', espera: 'warn', ausente: 'danger' };
 function estadoBtn(t, p){ const st = estadoTurno(t, p);
   return `<button class="pill estado ${EST_CLS[st]}" data-act="tog-estado" data-pid="${p.id}" data-tid="${t.id}" title="Tocar para cambiar: en espera → atendido → ausente">${EST_TXT[st]}</button>`; }
@@ -4847,6 +4847,19 @@ function proximoLibre(desde){ for (let i = 0; i < 120; i++){ const f = rdAdd(des
 const esDiaQx = f => !bloqueoDe(f) && (CIR_DIAS.includes(rdDow(f)) || CFG.qxExtra.includes(f));
 
 /* ---------- Turnos: estados del día ---------- */
+// Un turno sin llegada pasa solo a Ausente unas horas después de su hora (por defecto 6).
+// No se escribe nada en la ficha: se calcula al mostrar, y "Deshacer" lo deja fijo como por llegar.
+const RD_AUSENTE_DESDE = '2026-12-01'; // los turnos viejos no se tocan, para no sumar faltas al historial
+const rdHorasAusente = () => { const h = +((CFG.horarios || {}).ausenteH); return h > 0 ? h : 6; };
+function rdVencido(t){
+  if (!t || !t.fecha || t.fecha < RD_AUSENTE_DESDE || t.llegada || t.consulta || t.fin || t.cancelado) return false;
+  const ini = new Date(t.fecha + 'T' + (/^\d\d:\d\d$/.test(t.hora || '') ? t.hora : '23:59') + ':00').getTime();
+  return !isNaN(ini) && Date.now() > ini + rdHorasAusente() * 3600000;
+}
+function estadoTurno(t, p){
+  const st = estadoTurnoOrig(t, p);
+  return st === 'espera' && !t.manual && rdVencido(t) ? 'ausente' : st;
+}
 function turnosDe(fecha){
   const out = [];
   for (const p of App.patients) for (const t of (p.turnos || [])) if (t.fecha === fecha && !t.cancelado) out.push([t, p]);
@@ -4875,7 +4888,8 @@ function refrescar(){ if (App.view === 'patient') renderPatient(); else if (App.
 /* ---------- Panel del día (nuevo inicio) ---------- */
 function rdAccionTurno(t, p){
   const f = fase(t, p);
-  if (f === 'pendiente') return `<button class="btn sm pri" data-act="rd-llego" data-pid="${p.id}" data-tid="${t.id}">Llegó</button>`;
+  if (f === 'pendiente') return `<button class="btn sm pri" data-act="rd-llego" data-pid="${p.id}" data-tid="${t.id}">Llegó</button><button class="btn sm" data-act="rd-ausente" data-pid="${p.id}" data-tid="${t.id}">Ausente</button>`;
+  if (f === 'ausente') return `<button class="btn sm" data-act="rd-reabrir" data-pid="${p.id}" data-tid="${t.id}" title="No era ausente: vuelve a por llegar">Deshacer</button>`;
   if (f === 'sala') return `<button class="btn sm pri" data-act="rd-llamar" data-pid="${p.id}" data-tid="${t.id}">Llamar</button>`;
   if (f === 'consulta') return `<button class="btn sm pri" data-act="openp" data-pid="${p.id}">Volver a la consulta</button>`;
   return '';
@@ -4915,7 +4929,7 @@ function renderResults(){
   <div class="rd-grid"><div class="rd-main">
     <div class="card"><h2>Turnos de hoy (${normales.length})</h2>
       ${normales.length ? `<ul class="list">${normales.map(([t, p]) => rdTurnoLi(t, p)).join('')}</ul>` : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">No hay turnos cargados para hoy.<br><button class="btn sm" data-act="lista" style="margin-top:8px">📋 Cargar lista del día</button></div>`}
-      <div class="sub" style="margin-top:8px">Tocá <b>Llegó</b> cuando el paciente está en la sala y <b>Llamar</b> para empezar la consulta. En ⋯ están Reprogramar, Cancelar y Ausente.</div></div>
+      <div class="sub" style="margin-top:8px">Tocá <b>Llegó</b> cuando el paciente está en la sala y <b>Llamar</b> para empezar la consulta. Si no vino, tocá <b>Ausente</b>; si no lo marcás, pasa solo a Ausente a las ${rdHorasAusente()} horas del turno.</div></div>
     <div class="card"><details><summary><b>Pacientes recientes (${App.patients.length} en total)</b></summary>
       ${rec.length ? `<ul class="list" style="margin-top:8px">${rec.map(p => patientLi(p)).join('')}</ul>` : '<div class="empty">Todavía no hay pacientes.</div>'}</details></div>
   </div><div class="rd-side">
@@ -5055,10 +5069,11 @@ function horariosModal(){
   openModal('🕘 Horarios de consultorio', `<p class="sub" style="margin-top:0">Con estos horarios la agenda arma los turnos libres. Dejá vacío el día que no atendés.</p>
     ${[1, 2, 3, 4, 5, 6].map(d => { const r = (H.dias[d] || [])[0] || ['', '']; return `<div class="row" style="gap:8px;margin-bottom:6px"><b style="width:90px">${DIAS_LARGO[d].replace(/^./, c => c.toUpperCase())}</b><input class="i" type="time" data-hd="${d}" data-k="0" value="${r[0]}" style="width:auto"> a <input class="i" type="time" data-hd="${d}" data-k="1" value="${r[1]}" style="width:auto"></div>`; }).join('')}
     <label class="f" style="margin-top:8px"><span>Duración de cada turno</span><select class="i" id="hoDur">${[10, 15, 20, 30].map(m => `<option value="${m}" ${+H.dur === m ? 'selected' : ''}>${m} minutos</option>`).join('')}</select></label>
+    <label class="f"><span>Si el paciente no llegó, pasar a Ausente a las</span><select class="i" id="hoAus">${[2, 6, 12, 24].map(h => `<option value="${h}" ${rdHorasAusente() === h ? 'selected' : ''}>${h} horas del turno</option>`).join('')}</select></label>
     <div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="hoOk">Guardar</button></div>`);
   $('#hoOk').onclick = async () => { const dias = {};
     for (let d = 1; d <= 6; d++){ const a = $(`[data-hd="${d}"][data-k="0"]`).value, b = $(`[data-hd="${d}"][data-k="1"]`).value; if (a && b && a < b) dias[d] = [[a, b]]; }
-    CFG.horarios = { dur: +$('#hoDur').value, dias }; await cfgGuardar('horarios', 'horarios'); closeModal(); toast('Horarios guardados', true); refrescarTodo(); };
+    CFG.horarios = { dur: +$('#hoDur').value, dias, ausenteH: +$('#hoAus').value }; await cfgGuardar('horarios', 'horarios'); closeModal(); toast('Horarios guardados', true); refrescarTodo(); };
 }
 function imprimirDia(){
   const f = App.turnosDate || rdHoy(), l = turnosDe(f);
@@ -5227,8 +5242,8 @@ document.addEventListener('click', async e => {
       t.fin = Date.now(); t.estado = 'atendido'; t.manual = true; await savePatient(p); toast('Consulta finalizada', true); go('home'); break; }
     case 'rd-volver': { if (!t) break; if ((p.evoluciones || []).some(ev => ev.fecha >= t.consulta)){ toast('Ya guardaste una evolución en esta consulta: finalizala.'); break; }
       delete t.consulta; await savePatient(p); toast('Paciente devuelto a la sala'); go('home'); break; }
-    case 'rd-ausente': if (!t) break; if (!confirm(`¿Marcar a ${fullName(p)} como ausente?`)) break; t.estado = 'ausente'; t.manual = true; delete t.llegada; delete t.consulta; await savePatient(p); closeModal(); toast('Marcado ausente'); if (App.view === 'patient') go('home'); else refrescar(); break;
-    case 'rd-reabrir': if (!t) break; t.estado = 'espera'; delete t.manual; await savePatient(p); closeModal(); refrescar(); break;
+    case 'rd-ausente': if (!t) break; t.estado = 'ausente'; t.manual = true; delete t.llegada; delete t.consulta; await savePatient(p); closeModal(); toast(fullName(p) + ': ausente. Si fue un error, tocá Deshacer.'); if (App.view === 'patient') go('home'); else refrescar(); break;
+    case 'rd-reabrir': if (!t) break; t.estado = 'espera'; t.manual = true; await savePatient(p); toast('Vuelve a por llegar'); closeModal(); refrescar(); break;
     case 'rd-turno': if (t) turnoDetalle(p, t); break;
     case 'rd-repro': if (t){ closeModal(); darTurnoModal(p, t.fecha, null, t); } break;
     case 'rd-cancelar': if (t){ closeModal(); cancelarModal(p, t); } break;
