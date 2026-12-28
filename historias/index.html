@@ -2226,8 +2226,12 @@ async function shareFile(blob, a){
 /* ===================== Portales PACS (acceso directo) =====================
    Abre el portal de imágenes del hospital con el DNI del paciente ya copiado para pegarlo en el buscador.
    La app no guarda usuarios ni contraseñas de esos portales. */
-const PACS_DEFAULT = [{ nombre: 'Hospital Privado Salta', url: 'https://pacs.hospitalprivadosalta.ar/portal/' }];
-async function pacsList(){ return (await DB.getMeta('pacsList')) || PACS_DEFAULT; }
+// La dirección de la pantalla de ingreso: abriendo sólo /portal/ el portal acepta la clave pero no mantiene la sesión
+const PACS_URL_HPS = 'https://pacs.hospitalprivadosalta.ar/portal/WebLogin.aspx?ReturnUrl=%2fportal';
+const PACS_DEFAULT = [{ nombre: 'Hospital Privado Salta', url: PACS_URL_HPS }];
+async function pacsList(){ const l = await DB.getMeta('pacsList'); if (!l) return PACS_DEFAULT;
+  // la dirección vieja del Hospital Privado guardada antes se reemplaza por la que funciona
+  return l.map(x => /^https?:\/\/pacs\.hospitalprivadosalta\.ar\/portal\/?$/i.test((x.url || '').trim()) ? { ...x, url: PACS_URL_HPS } : x); }
 async function openPacs(){
   const p = byId(App.current); const list = await pacsList();
   if (!list.length) return pacsConfig();
