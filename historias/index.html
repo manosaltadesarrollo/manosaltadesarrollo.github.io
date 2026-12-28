@@ -2328,6 +2328,42 @@ function parseLista(raw){
       && !/\|/.test(l) && !/^\d{1,2}:\d{2}$/.test(l) && !/^(?:\d{1,2}[:.]\d{2}\s+)?[\p{L}'´`.\- ]+,\s*[\p{L}'´`.\- ]+$/u.test(l)).join(' · ').slice(0, 140);
     if (r.apellido || r.dni) out.push(r);
   });
+  if (!out.length) return parseMiConsultorio(text, fecha);
+  return { fecha, items: out };
+}
+// Agenda de "Mi Consultorio" (app de turnos de la clínica): hora · especialidad · Nombre Apellido · "DNI 123 · OBRA SOCIAL · plan" · estado
+const RE_ESPEC = /^(traumatolog\p{L}*|ortoped\p{L}*|consultas?|cirug\p{L}*|control(?:es)?|kinesiolog\p{L}*|cl[ií]nica|pediatr\p{L}*|cardiolog\p{L}*|dermatolog\p{L}*|ginecolog\p{L}*|neurolog\p{L}*|primera\s+vez|ulterior|pr[aá]ctica)(?![\p{L}])/iu;
+const RE_ESTADO = /^(reservado|confirmado|en\s+espera|en\s+sala|atendid[oa]|ausente|cancelad[oa]|presente|llegó|lleg[oó])\b/i;
+function parseMiConsultorio(text, fecha){
+  const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  if (!fecha){ const m = norm(text).match(/\b(?:lun|mar|mie|jue|vie|sab|dom)\w*\.?,?\s+(\d{1,2})\s+(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)\w*/);
+    if (m){ const mo = m[2] === 'set' ? 8 : MES3.indexOf(m[2]), hoy = new Date(); let best = null;
+      for (const y of [hoy.getFullYear() - 1, hoy.getFullYear(), hoy.getFullYear() + 1]){ const d = new Date(y, mo, +m[1]); if (!best || Math.abs(d - hoy) < Math.abs(best - hoy)) best = d; }
+      fecha = isoDate(best); } }
+  const L = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).filter(Boolean);
+  const reDni = /^(.*?)\bD\.?N\.?I\.?\s*:?\s*([\d.]{6,11})\s*(.*)$/i, out = [];
+  const reHora = /^(\d{1,2})[:.](\d{2})\b\s*(.*)$/;
+  L.forEach((l, i) => { const m = l.match(reDni); if (!m) return;
+    // nombre: en la misma línea antes del DNI, o en las líneas de arriba (salteando hora y especialidad)
+    let nom = m[1].replace(/[·•|\-]\s*$/, '').trim(), hora = '';
+    const limpiar = x => { let t = x; const h = t.match(reHora); if (h){ hora = hora || `${pad(+h[1])}:${h[2]}`; t = h[3]; } t = t.replace(RE_ESPEC, '').replace(/^[\s·•|\-]+/, '').trim(); return t; };
+    nom = limpiar(nom);
+    for (let j = i - 1; j >= Math.max(0, i - 4); j--){ const raw = L[j];
+      if (reDni.test(raw) || RE_ESTADO.test(raw)) break;
+      const h = raw.match(/^(\d{1,2})[:.](\d{2})\s*$/); if (h){ hora = hora || `${pad(+h[1])}:${h[2]}`; break; }
+      const t = limpiar(raw); if (!nom && t && t.split(' ').length >= 2 && /^[\p{L}'´`.\- ]+$/u.test(t)) nom = t;
+      if (hora) break; }
+    if (!nom) return;
+    const resto = m[3].replace(/^[\s·•|\-]+/, ''), partes = resto.split(/\s*[·•|]\s*|\s+[-:]\s+/).map(x => x.trim()).filter(Boolean);
+    let est = ''; for (let j = i + 1; j <= Math.min(L.length - 1, i + 2); j++){ const e = L[j].match(RE_ESTADO); if (e){ est = norm(e[1]); break; } if (reDni.test(L[j]) || reHora.test(L[j])) break; }
+    if (/^cancelad/.test(est)) return;
+    // "Nombre(s) Apellido(s)": con 4 palabras o más, las dos últimas son el apellido
+    const w = nombrePropio(nom).split(' '), nAp = w.length >= 4 ? 2 : 1;
+    const os = partes[0] || '', plan = partes.slice(1).join(' ');
+    out.push({ hora, apellido: w.slice(-nAp).join(' '), nombre: w.slice(0, -nAp).join(' '), idExterno: '', dni: digits(m[2]), edad: '', sexo: '',
+      obraSocial: /^particular$/i.test(os) ? 'Particular' : os, plan, nroAfiliado: '', tel: '', cel: '',
+      estado: /^ausente/.test(est) ? 'ausente' : /^atendid/.test(est) ? 'atendido' : 'pendiente', nota: '', ordenNombre: true });
+  });
   return { fecha, items: out };
 }
 function matchExisting(r){
@@ -2340,7 +2376,9 @@ function openLista(text = ''){
     <ol class="sub howto">
       <li><b>Desde la página de turnos (Pegasus):</b> mantené apretado sobre la página → <b>Seleccionar todo</b> → <b>Copiar</b>.</li>
       <li><b>O desde una captura:</b> abrila en Fotos, mantené apretado sobre el texto → <b>Seleccionar todo</b> → <b>Copiar</b>.</li>
-      <li>Volvé acá y pegá en el recuadro (mantener apretado → <b>Pegar</b>).</li></ol>
+      <li>Volvé acá y pegá en el recuadro (mantener apretado → <b>Pegar</b>).</li>
+      <li><b>O directamente:</b> tocá <b>📷 Leer capturas</b> y elegí una o varias capturas de la agenda (Pegasus o Mi Consultorio).</li></ol>
+    <div class="row" style="margin-bottom:8px;gap:8px"><label class="btn sm" style="cursor:pointer">📷 Leer capturas<input type="file" id="lsFotos" accept="image/*" multiple hidden></label><span class="sub grow" id="lsOcr"></span></div>
     <textarea class="i" id="lsText" style="min-height:140px" placeholder="Pegá acá el listado de turnos…">${esc(text)}</textarea>
     <div id="lsHint" class="sub" style="min-height:1.4em;margin-top:6px"></div>
     <div class="actions sticky"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="lsGo">Continuar →</button></div>`);
@@ -2351,6 +2389,11 @@ function openLista(text = ''){
     showLista(res, t); };
   ta.addEventListener('paste', () => setTimeout(go, 50));
   $('#lsGo').onclick = go;
+  $('#lsFotos').onchange = async () => { const fs = [...$('#lsFotos').files]; if (!fs.length) return;
+    $('#lsOcr').textContent = 'Leyendo la captura… (la primera vez tarda un poco)';
+    try { const t = await OCR.leer(fs, m => { if ($('#lsOcr') && m.progress != null) $('#lsOcr').textContent = `Leyendo ${m.n > 1 ? (m.i + 1) + ' de ' + m.n + ' · ' : ''}${Math.round(m.progress * 100)}%`; });
+      if (!$('#lsText')) return; ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + t.trim(); $('#lsOcr').textContent = ''; go(); }
+    catch(err){ $('#lsOcr').textContent = 'No se pudo leer: ' + err.message; } };
 }
 function showLista(res, text){
   const rows = res.items.map(r => ({ r, ex: matchExisting(r), on: true }));
@@ -2362,7 +2405,7 @@ function showLista(res, text){
       <div class="sub grow">Se encontraron <b>${rows.length}</b> pacientes: <b>${rows.filter(x => !x.ex).length}</b> nuevos y <b>${rows.filter(x => x.ex).length}</b> ya registrados (a esos sólo se les agrega el turno y se completan los datos que falten).</div></div>
     <div class="lstab"><table><thead><tr><th><input type="checkbox" id="lsAll" checked></th><th>Hora</th><th>Paciente</th><th>DNI</th><th>Cobertura</th><th></th></tr></thead><tbody>
       ${rows.map((x, i) => `<tr><td><input type="checkbox" data-i="${i}" checked></td><td class="hora">${esc(x.r.hora || '—')}</td>
-        <td><b>${esc(x.r.apellido)}, ${esc(x.r.nombre)}</b>${x.r.nota ? `<div class="sub">${esc(x.r.nota)}</div>` : ''}</td>
+        <td><b>${esc(x.ex ? x.ex.apellido : x.r.apellido)}, ${esc(x.ex ? x.ex.nombre : x.r.nombre)}</b>${x.r.nota ? `<div class="sub">${esc(x.r.nota)}</div>` : ''}</td>
         <td>${esc(fmtDNI(x.r.dni))}</td><td>${esc([x.r.obraSocial, x.r.plan].filter(Boolean).join(' '))}</td>
         <td>${x.ex ? '<span class="pill">ya existe</span>' : '<span class="pill ok">nuevo</span>'}</td></tr>`).join('')}
     </tbody></table></div>
@@ -4798,6 +4841,24 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .rd-lbl{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:8px 0 4px}
 .rd-libre{color:var(--ok)}
 .rd-slot{cursor:default}
+/* Turnos en tarjetas (hora a la izquierda, color por estado) */
+ul.list li.rd-tc{border:0;border-left:5px solid var(--pri);background:var(--pri2);border-radius:12px;margin:6px 0;padding:10px 12px;gap:10px;align-items:flex-start;flex-wrap:wrap}
+ul.list li.rd-tc .hora{font-size:17px;min-width:54px;padding-top:2px}
+ul.list li.rd-tc .name{font-size:16.5px;font-weight:700}
+ul.list li.rd-tc .rd-tcos{font-size:14px;color:var(--muted);margin-top:2px}
+ul.list li.rd-tc .rd-tcact{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}
+ul.list li.rd-tc.rd-f-sala{border-left-color:var(--warn);background:var(--warn2)}
+ul.list li.rd-tc.rd-f-consulta,ul.list li.rd-tc.rd-f-atendido{border-left-color:var(--ok);background:var(--ok2)}
+ul.list li.rd-tc.rd-f-ausente,ul.list li.rd-tc.rd-f-cancelado{border-left-color:var(--danger);background:var(--danger2)}
+ul.list li.rd-tc.rd-f-ausente .name{text-decoration:line-through;opacity:.8}
+ul.list li.rd-tc.tl-posqx{border-left-color:#e0177a;background:#ffe0ef;box-shadow:inset 0 0 0 1px #f7a8cc}
+@media (prefers-color-scheme:dark){ul.list li.rd-tc.tl-posqx{background:#4a1230;box-shadow:inset 0 0 0 1px #8a2a5c}}
+ul.list li.rd-slot{border-left:5px solid transparent;border-radius:12px;margin:4px 0;padding:8px 12px}
+.rd-franja{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.rd-franja button{border:0;background:none;padding:8px 14px;font-weight:600;cursor:pointer;color:var(--ink);min-height:40px}
+.rd-franja button+button{border-left:1px solid var(--line)}
+.rd-franja button.on{background:var(--pri);color:var(--pri-ink)}
+@media (max-width:640px){.rd-franja{width:100%}.rd-franja button{flex:1;padding:8px 6px}ul.list li.rd-tc .grow{flex:1 1 calc(100% - 70px)}ul.list li.rd-tc .rd-tcact{width:100%;justify-content:flex-end}}
 .rd-week{display:grid;grid-template-columns:repeat(7,minmax(118px,1fr));gap:8px;overflow-x:auto}
 .rd-day{border:1px solid var(--line);border-radius:12px;padding:8px;cursor:pointer;background:var(--card);text-align:left;font:inherit;color:inherit;min-height:110px;display:flex;flex-direction:column;gap:4px}
 .rd-day.hoy{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri2)}
@@ -4894,12 +4955,19 @@ function rdAccionTurno(t, p){
   if (f === 'consulta') return `<button class="btn sm pri" data-act="openp" data-pid="${p.id}">Volver a la consulta</button>`;
   return '';
 }
+// Filtro Todos / Mañana / Tarde (mañana: antes de las 13:00); los turnos sin hora se ven siempre
+const rdFranjaDe = h => !h ? '' : h < '13:00' ? 'man' : 'tar';
+const rdEnFranja = h => { const fr = App.rdFranja || 'todos'; return fr === 'todos' || !h || rdFranjaDe(h) === fr; };
+const rdFranjaBtns = () => `<div class="rd-franja" role="group" aria-label="Turnos de la mañana o la tarde">${[['todos', '🕘 Todos'], ['man', '☀️ Mañana'], ['tar', '🌙 Tarde']].map(([v, t]) => `<button type="button" class="${(App.rdFranja || 'todos') === v ? 'on' : ''}" data-act="rd-franja" data-v="${v}">${t}</button>`).join('')}</div>`;
 function rdTurnoLi(t, p, conFecha){
   const f = fase(t, p), pq = posqx(p, t.fecha);
-  return `<li data-pid="${p.id}"><div class="hora">${esc(t.sobreturno ? (t.hora ? '~' + t.hora : 'ST') : (t.hora || '--:--'))}</div>
+  const os = [p.dni ? 'DNI ' + fmtDNI(p.dni) : '', p.obraSocial ? p.obraSocial + (p.nroAfiliado ? ' · ' + p.nroAfiliado : '') : 'Sin obra social cargada'].filter(Boolean).join(' · ');
+  return `<li data-pid="${p.id}" class="rd-tc rd-f-${f}${pq ? ' tl-posqx' : ''}"><div class="hora">${esc(t.sobreturno ? (t.hora ? '~' + t.hora : 'ST') : (t.hora || '--:--'))}</div>
     <div class="grow"><div class="name">${esc(fullName(p))} ${faltasPill(p)}${t.sobreturno ? ' <span class="pill warn">Sobreturno</span>' : ''}</div>
-    <div class="sub">${[conFecha ? diaSemana(t.fecha) + ' ' + fmtDate(t.fecha) : '', pq ? '🩹 ' + pq.txt : '', esc(t.motivo), esc(p.obraSocial), f === 'sala' ? 'llegó ' + rdHora(t.llegada) + ' · espera ' + minEspera(t) + ' min' : ''].filter(Boolean).join(' · ') || '&nbsp;'}</div></div>
-    ${fasePill(f)} ${rdAccionTurno(t, p)}<button class="btn sm" data-act="rd-turno" data-pid="${p.id}" data-tid="${t.id}" title="Opciones del turno" aria-label="Opciones del turno">⋯</button></li>`;
+    <div class="rd-tcos">${esc(os)}</div>
+    <div class="sub">${[conFecha ? diaSemana(t.fecha) + ' ' + fmtDate(t.fecha) : '', pq ? '🩹 ' + pq.txt : '', esc(t.motivo), f === 'sala' ? 'llegó ' + rdHora(t.llegada) + ' · espera ' + minEspera(t) + ' min' : ''].filter(Boolean).join(' · ')}</div>
+    <div style="margin-top:6px">${fasePill(f)}</div></div>
+    <div class="rd-tcact">${rdAccionTurno(t, p)}<button class="btn sm" data-act="rd-turno" data-pid="${p.id}" data-tid="${t.id}" title="Opciones del turno" aria-label="Opciones del turno">⋯</button></div></li>`;
 }
 function renderResults(){
   const q = ($('#q') || {}).value || '';
@@ -4927,8 +4995,8 @@ function renderResults(){
     <div class="row" style="gap:6px;flex-wrap:wrap;width:100%"><button class="btn sm pri" data-act="rd-nuevoturno">＋ Turno</button><button class="btn sm" data-act="rd-sobreturno">＋ Sobreturno</button><button class="btn sm" data-act="lista">📋 Cargar lista del día</button><button class="btn sm" data-act="wa">💬 WhatsApp</button></div></div>
   ${ca ? `<div class="rd-bar"><span class="grow">En consulta: ${esc(fullName(ca.p))} · desde ${rdHora(ca.t.consulta)}</span><button class="btn sm pri" data-act="openp" data-pid="${ca.p.id}">Volver a la consulta</button></div>` : ''}
   <div class="rd-grid"><div class="rd-main">
-    <div class="card"><h2>Turnos de hoy (${normales.length})</h2>
-      ${normales.length ? `<ul class="list">${normales.map(([t, p]) => rdTurnoLi(t, p)).join('')}</ul>` : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">No hay turnos cargados para hoy.<br><button class="btn sm" data-act="lista" style="margin-top:8px">📋 Cargar lista del día</button></div>`}
+    <div class="card"><div class="row" style="margin-bottom:8px;gap:8px;flex-wrap:wrap"><h2 class="grow" style="margin:0;min-width:160px">Turnos de hoy (${normales.length})</h2>${normales.length ? rdFranjaBtns() : ''}</div>
+      ${normales.length ? (normales.filter(([t]) => rdEnFranja(t.hora)).length ? `<ul class="list">${normales.filter(([t]) => rdEnFranja(t.hora)).map(([t, p]) => rdTurnoLi(t, p)).join('')}</ul>` : `<div class="sub">No hay turnos ${App.rdFranja === 'man' ? 'a la mañana' : 'a la tarde'}.</div>`) : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">No hay turnos cargados para hoy.<br><button class="btn sm" data-act="lista" style="margin-top:8px">📋 Cargar lista del día</button></div>`}
       <div class="sub" style="margin-top:8px">Tocá <b>Llegó</b> cuando el paciente está en la sala y <b>Llamar</b> para empezar la consulta. Si no vino, tocá <b>Ausente</b>; si no lo marcás, pasa solo a Ausente a las ${rdHorasAusente()} horas del turno.</div></div>
     <div class="card"><details><summary><b>Pacientes recientes (${App.patients.length} en total)</b></summary>
       ${rec.length ? `<ul class="list" style="margin-top:8px">${rec.map(p => patientLi(p)).join('')}</ul>` : '<div class="empty">Todavía no hay pacientes.</div>'}</details></div>
@@ -5029,7 +5097,7 @@ function renderTurnos(){
   } else {
     const l = turnosDe(f), slots = slotsDia(f), porHora = new Map();
     for (const [t, p] of l) if (!t.sobreturno && t.estado !== 'ausente' || (!t.sobreturno && fase(t, p) === 'ausente')) { const k = t.hora || ''; if (!porHora.has(k)) porHora.set(k, []); porHora.get(k).push([t, p]); }
-    const horas = [...new Set([...slots, ...[...porHora.keys()].filter(Boolean)])].sort();
+    const horas = [...new Set([...slots, ...[...porHora.keys()].filter(Boolean)])].sort().filter(rdEnFranja);
     const pasado = h => f < rdHoy() || (f === rdHoy() && h <= deMin(new Date().getHours() * 60 + new Date().getMinutes()));
     const filas = horas.map(h => { const ts = porHora.get(h) || [];
       if (ts.length) return ts.map(([t, p]) => rdTurnoLi(t, p)).join('');
@@ -5037,7 +5105,7 @@ function renderTurnos(){
     const sinHora = porHora.get('') || [], sobre = l.filter(([t]) => t.sobreturno);
     cuerpo = `${b ? `<div class="alert warn row"><span class="grow">⛔ ${esc(b.motivo || 'Día bloqueado')}${b.fijo ? ' (feriado nacional)' : ''}</span>${b.fijo ? '' : `<button class="btn sm" data-act="rd-desbloq" data-i="${CFG.bloqueos.indexOf(b)}">Quitar bloqueo</button>`}</div>` : ''}
       ${esDiaQx(f) ? `<div class="alert info row"><span class="grow">🏥 Día de quirófano${programadasTodas(f).filter(({ x }) => x.fecha === f).length ? ' · ' + programadasTodas(f).filter(({ x }) => x.fecha === f).length + ' cirugías' : ''}</span><button class="btn sm" data-act="quirofano">Ver quirófano</button></div>` : ''}
-      <div class="card"><h2>${diaSemana(f)} ${fmtDate(f)} · ${l.length} turno${l.length === 1 ? '' : 's'}${slots.length ? ' · ' + libresDia(f).length + ' libres' : ''}${conteoTurnos(l)}</h2>
+      <div class="card"><div class="row" style="margin-bottom:8px;gap:8px;flex-wrap:wrap"><h2 class="grow" style="margin:0">${diaSemana(f)} ${fmtDate(f)} · ${l.length} turno${l.length === 1 ? '' : 's'}${slots.length ? ' · ' + libresDia(f).length + ' libres' : ''}${conteoTurnos(l)}</h2>${rdFranjaBtns()}</div>
         ${horas.length || sinHora.length ? `<ul class="list">${filas}${sinHora.map(([t, p]) => rdTurnoLi(t, p)).join('')}</ul>` : `<div class="empty"><img src="${LOGOS.isotipoGris}" alt="">${b ? 'Día bloqueado.' : 'Sin consultorio este día.'}</div>`}</div>
       ${sobre.length ? `<div class="card"><h2>Sobreturnos (${sobre.length})</h2><ul class="list">${sobre.map(([t, p]) => rdTurnoLi(t, p)).join('')}</ul></div>` : ''}`;
   }
@@ -5220,6 +5288,7 @@ function go(view, id){
   goBase(view, id);
 }
 async function startApp(){
+  try { App.rdFranja = localStorage.getItem('rdFranja') || 'todos'; } catch(_){}
   await cfgCargar();
   await startAppBase();
   $('#menu').insertAdjacentHTML('afterbegin', `<button data-act="rd-horarios">🕘 Horarios de consultorio</button><button data-act="rd-bloquear">⛔ Bloquear días</button><button data-act="rd-plantillas">📝 Plantillas de evolución</button><button data-act="rd-fojas">📝 Fojas quirúrgicas</button>`);
@@ -5253,6 +5322,7 @@ document.addEventListener('click', async e => {
     case 'rd-reservar': pickPaciente(`Reservar ${diaSemana(d.d)} ${fmtDate(d.d)} ${d.h}`, q => darTurnoModal(q, d.d, d.h)); break;
     case 'rd-proxlibre': { const [f, h] = proximoLibre(App.turnosDate || rdHoy()); if (!f) { toast('No hay horarios libres en los próximos meses'); break; } App.turnosDate = f; App.agVista = 'dia'; renderTurnos(); toast(`Próximo libre: ${diaSemana(f)} ${fmtDate(f)} ${h}`); break; }
     case 'rd-vista': App.agVista = d.v; renderTurnos(); break;
+    case 'rd-franja': App.rdFranja = d.v; try { localStorage.setItem('rdFranja', d.v); } catch(_){} refrescar(); break;
     case 'rd-verdia': App.turnosDate = d.d; App.agVista = 'dia'; renderTurnos(); break;
     case 'rd-bloquear': bloquearModal(); break;
     case 'rd-desbloq': CFG.bloqueos.splice(+d.i, 1); await cfgGuardar('bloqueos', 'bloqueos'); closeModal(); toast('Bloqueo quitado'); refrescarTodo(); break;
