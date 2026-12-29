@@ -2349,11 +2349,16 @@ function fechaDeLista(text){
     return isoDate(best); };
   const mesDe = x => x === 'set' ? 8 : MES3.indexOf(x);
   const MS = '(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z]*\\.?(?:\\s+(?:de\\s+|del\\s+)?(\\d{4}))?';
-  let m = t.match(new RegExp('\\b(?:lun|mar|mie|jue|vie|sab|dom)[a-z]*\\.?,?\\s*(\\d{1,2})\\s*(?:de\\s+)?' + MS));
-  if (m) return cerca(m[1], mesDe(m[2]), m[3]);
+  let m = t.match(/\b(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo),?\s+(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de\s+|del\s+)?(\d{4}))?/);
+  if (m) return cerca(m[1], mesDe(m[2].slice(0, 3)), m[3]);
+  // la barra de estado del iPad ("07:16 Mar 29 dic") es la fecha de HOY, no la de la agenda: se usa sólo si no hay otra
+  const lineas = t.split('\n'), reAbr = new RegExp('\\b(?:lun|mar|mie|jue|vie|sab|dom)[a-z]*\\.?,?\\s*(\\d{1,2})\\s*(?:de\\s+)?' + MS);
+  let barra = null;
+  for (const l of lineas){ const x = l.match(reAbr); if (!x) continue; if (/^\s*\d{1,2}:\d{2}\s/.test(l) && !barra){ barra = x; continue; } return cerca(x[1], mesDe(x[2]), x[3]); }
   m = t.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/); if (m) return cerca(m[1], +m[2] - 1, m[3]);
   m = t.match(new RegExp('(?:^|\\n|[^\\d:])(\\d{1,2})\\s+(?:de\\s+)?' + MS)); if (m) return cerca(m[1], mesDe(m[2]), m[3]);
   m = t.match(/\b(?:lun|mar|mie|jue|vie|sab|dom)[a-z]*\.?,?\s*(\d{1,2})\/(\d{1,2})\b/); if (m) return cerca(m[1], +m[2] - 1);
+  if (barra) return cerca(barra[1], mesDe(barra[2]), barra[3]);
   return '';
 }
 function parseMiConsultorio(text, fecha){
@@ -2364,16 +2369,25 @@ function parseMiConsultorio(text, fecha){
   L.forEach((l, i) => { const m = l.match(reDni); if (!m) return;
     // nombre: en la misma línea antes del DNI, o en las líneas de arriba (salteando hora y especialidad)
     let nom = m[1].replace(/[·•|\-]\s*$/, '').trim(), hora = '';
-    const limpiar = x => { let t = x; const h = t.match(reHora); if (h){ hora = hora || `${pad(+h[1])}:${h[2]}`; t = h[3]; } t = t.replace(RE_ESPEC, '').replace(/^[\s·•|\-]+/, '').trim(); return t; };
+    const limpiar = x => { let t = x.replace(/^(?:[\d.,;:'"\s]+(?=\p{L}))/u, m2 => /^\s*\d{1,2}[:.]\d{2}\b/.test(m2) ? m2 : ''); const h = t.match(reHora); if (h){ hora = hora || `${pad(+h[1])}:${h[2]}`; t = h[3]; } t = t.replace(RE_ESPEC, '').replace(/^[\s·•|\-]+/, '').trim(); return t; };
     nom = limpiar(nom);
     for (let j = i - 1; j >= Math.max(0, i - 4); j--){ const raw = L[j];
       if (reDni.test(raw) || RE_ESTADO.test(raw)) break;
-      const h = raw.match(/^(\d{1,2})[:.](\d{2})\s*$/); if (h){ hora = hora || `${pad(+h[1])}:${h[2]}`; break; }
+      const h = raw.match(/(?:^|\s)(\d{1,2})[:.](\d{2})\s*$/); if (h && !/otorg/i.test(raw)){ hora = hora || `${pad(+h[1])}:${h[2]}`; break; }
       const t = limpiar(raw); if (!nom && t && t.split(' ').length >= 2 && /^[\p{L}'´`.\- ]+$/u.test(t)) nom = t;
       if (hora) break; }
     if (!nom) return;
-    const resto = m[3].replace(/^[\s·•|\-]+/, ''), partes = resto.split(/\s*[·•|]\s*|\s+[-:]\s+/).map(x => x.trim()).filter(Boolean);
-    let est = ''; for (let j = i + 1; j <= Math.min(L.length - 1, i + 2); j++){ const e = L[j].match(RE_ESTADO); if (e){ est = norm(e[1]); break; } if (reDni.test(L[j]) || reHora.test(L[j])) break; }
+    let resto = m[3].replace(/^[\s·•|\-]+/, ''), est = '';
+    const eMisma = resto.match(/(?:^|\s|[·•|])\s*(reservado|confirmado|en\s+espera|en\s+sala|atendid[oa]|ausente|cancelad[oa]|presente)\b.*$/i);
+    if (eMisma){ est = norm(eMisma[1]); resto = resto.slice(0, eMisma.index).replace(/[\s·•|\-]+$/, ''); }
+    const sinNums = x => x.replace(/^[\d.,;:'"\s]+(?=\p{L})/u, '');
+    const abajo = [L[i + 1], L[i + 2]].filter(x => x && !reDni.test(x)).find(x => RE_ESPEC.test(sinNums(x)) || /otorg/i.test(x))
+      || (L[i + 1] && !reDni.test(L[i + 1]) && !RE_ESTADO.test(L[i + 1]) && !/\d{1,2}[:.]\d{2}\s*$/.test(L[i + 1]) && /\p{L}{2}/u.test(L[i + 1]) ? L[i + 1] : '');
+    if (!resto && abajo){
+      // la obra social viene en la línea de abajo: se saca la especialidad del principio y lo que sigue a "Otorgó"
+      resto = sinNums(abajo).replace(RE_ESPEC, '').replace(/^[\s·•|\-]+/, '').split(/\s*\b(?:otorg\S*|turno\s+otorgado)\b/i)[0].trim(); }
+    const partes = resto.split(/\s*[·•|]\s*|\s+[-:]\s+/).map(x => x.trim()).filter(Boolean);
+    if (!est) for (let j = i + 1; j <= Math.min(L.length - 1, i + 2); j++){ const e = L[j].match(RE_ESTADO); if (e){ est = norm(e[1]); break; } if (reDni.test(L[j]) || reHora.test(L[j])) break; }
     if (/^cancelad/.test(est)) return;
     // "Nombre(s) Apellido(s)": con 4 palabras o más, las dos últimas son el apellido
     const w = nombrePropio(nom).split(' '), nAp = w.length >= 4 ? 2 : 1;
