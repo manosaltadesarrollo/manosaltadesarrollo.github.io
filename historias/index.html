@@ -2338,12 +2338,26 @@ function parseLista(raw){
 // Agenda de "Mi Consultorio" (app de turnos de la clínica): hora · especialidad · Nombre Apellido · "DNI 123 · OBRA SOCIAL · plan" · estado
 const RE_ESPEC = /^(traumatolog\p{L}*|ortoped\p{L}*|consultas?|cirug\p{L}*|control(?:es)?|kinesiolog\p{L}*|cl[ií]nica|pediatr\p{L}*|cardiolog\p{L}*|dermatolog\p{L}*|ginecolog\p{L}*|neurolog\p{L}*|primera\s+vez|ulterior|pr[aá]ctica)(?![\p{L}])/iu;
 const RE_ESTADO = /^(reservado|confirmado|en\s+espera|en\s+sala|atendid[oa]|ausente|cancelad[oa]|presente|llegó|lleg[oó])\b/i;
-function parseMiConsultorio(text, fecha){
+// Fecha de una agenda copiada o leída de una captura: "Mié 30 dic", "miércoles 30 de diciembre", "30/12/2026", "30/12"
+function fechaDeLista(text){
   const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-  if (!fecha){ const m = norm(text).match(/\b(?:lun|mar|mie|jue|vie|sab|dom)\w*\.?,?\s+(\d{1,2})\s+(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)\w*/);
-    if (m){ const mo = m[2] === 'set' ? 8 : MES3.indexOf(m[2]), hoy = new Date(); let best = null;
-      for (const y of [hoy.getFullYear() - 1, hoy.getFullYear(), hoy.getFullYear() + 1]){ const d = new Date(y, mo, +m[1]); if (!best || Math.abs(d - hoy) < Math.abs(best - hoy)) best = d; }
-      fecha = isoDate(best); } }
+  const t = norm(text).replace(/(\d)[o](?=\d|\b)/g, '$10').replace(/\b[o](\d)/g, '0$1');   // OCR: "3O" → "30"
+  const cerca = (dia, mo, anio) => { dia = +dia; if (!(dia >= 1 && dia <= 31) || !(mo >= 0 && mo <= 11)) return '';
+    if (anio){ anio = +anio; if (anio < 100) anio += 2000; return isoDate(new Date(anio, mo, dia)); }
+    const hoy = new Date(); let best = null;
+    for (const y of [hoy.getFullYear() - 1, hoy.getFullYear(), hoy.getFullYear() + 1]){ const d = new Date(y, mo, dia); if (!best || Math.abs(d - hoy) < Math.abs(best - hoy)) best = d; }
+    return isoDate(best); };
+  const mesDe = x => x === 'set' ? 8 : MES3.indexOf(x);
+  const MS = '(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z]*\\.?(?:\\s+(?:de\\s+|del\\s+)?(\\d{4}))?';
+  let m = t.match(new RegExp('\\b(?:lun|mar|mie|jue|vie|sab|dom)[a-z]*\\.?,?\\s*(\\d{1,2})\\s*(?:de\\s+)?' + MS));
+  if (m) return cerca(m[1], mesDe(m[2]), m[3]);
+  m = t.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/); if (m) return cerca(m[1], +m[2] - 1, m[3]);
+  m = t.match(new RegExp('(?:^|\\n|[^\\d:])(\\d{1,2})\\s+(?:de\\s+)?' + MS)); if (m) return cerca(m[1], mesDe(m[2]), m[3]);
+  m = t.match(/\b(?:lun|mar|mie|jue|vie|sab|dom)[a-z]*\.?,?\s*(\d{1,2})\/(\d{1,2})\b/); if (m) return cerca(m[1], +m[2] - 1);
+  return '';
+}
+function parseMiConsultorio(text, fecha){
+  if (!fecha) fecha = fechaDeLista(text);
   const L = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).filter(Boolean);
   const reDni = /^(.*?)\bD\.?N\.?I\.?\s*:?\s*([\d.]{6,11})\s*(.*)$/i, out = [];
   const reHora = /^(\d{1,2})[:.](\d{2})\b\s*(.*)$/;
@@ -2401,11 +2415,13 @@ function openLista(text = ''){
 }
 function showLista(res, text){
   const rows = res.items.map(r => ({ r, ex: matchExisting(r), on: true }));
-  const fecha = res.fecha || isoDate(new Date());
+  const fechaVista = App.view === 'turnos' && App.turnosDate ? App.turnosDate : isoDate(new Date());
+  const fecha = res.fecha || fechaDeLista(text) || fechaVista;
+  const fechaAviso = res.fecha || fechaDeLista(text) ? '📅 Fecha tomada de la lista' : '⚠️ No encontré la fecha en la lista: revisala';
   const modal = $('#ov .modal'); modal.classList.add('wide');
   modal.innerHTML = `<h3>📋 Cargar lista del día</h3>
     <div class="steps"><span>1 · Pegar lista</span><span class="on">2 · Revisar y guardar</span></div>
-    <div class="row" style="margin-bottom:10px"><label class="f" style="margin:0;flex:0 1 220px"><span>Fecha de los turnos</span><input class="i" type="date" id="lsFecha" value="${fecha}"></label>
+    <div class="row" style="margin-bottom:10px"><label class="f" style="margin:0;flex:0 1 220px"><span>Fecha de los turnos</span><input class="i" type="date" id="lsFecha" value="${fecha}"></label><span class="sub" style="align-self:flex-end;margin-bottom:8px">${fechaAviso} · <b id="lsFechaTxt">${['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][new Date(fecha + 'T12:00').getDay()]} ${fmtDate(fecha)}</b></span>
       <div class="sub grow">Se encontraron <b>${rows.length}</b> pacientes: <b>${rows.filter(x => !x.ex).length}</b> nuevos y <b>${rows.filter(x => x.ex).length}</b> ya registrados (a esos sólo se les agrega el turno y se completan los datos que falten).</div></div>
     <div class="lstab"><table><thead><tr><th><input type="checkbox" id="lsAll" checked></th><th>Hora</th><th>Paciente</th><th>DNI</th><th>Cobertura</th><th></th></tr></thead><tbody>
       ${rows.map((x, i) => `<tr><td><input type="checkbox" data-i="${i}" checked></td><td class="hora">${esc(x.r.hora || '—')}</td>
@@ -2419,6 +2435,7 @@ function showLista(res, text){
   modal.querySelectorAll('tbody input[type=checkbox]').forEach(cb => cb.onchange = () => { rows[+cb.dataset.i].on = cb.checked; count(); });
   $('#lsAll').onchange = e => { modal.querySelectorAll('tbody input[type=checkbox]').forEach(cb => { cb.checked = e.target.checked; rows[+cb.dataset.i].on = e.target.checked; }); count(); };
   $('#lsBack').onclick = () => openLista(text);
+  $('#lsFecha').onchange = () => { const v = $('#lsFecha').value; if (v) $('#lsFechaTxt').textContent = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][new Date(v + 'T12:00').getDay()] + ' ' + fmtDate(v); };
   $('#lsSave').onclick = async () => {
     const f = $('#lsFecha').value || fecha, sel = rows.filter(x => x.on); if (!sel.length) return toast('No hay pacientes seleccionados');
     $('#lsSave').disabled = true; let nuevos = 0, turnos = 0;
