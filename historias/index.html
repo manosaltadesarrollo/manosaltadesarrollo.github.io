@@ -3918,7 +3918,8 @@ function rqVForm(){
     <div class="grid2" style="margin-top:10px">${rqInp('implantes', 'Implante / material (marca, modelo, nº tornillos)')}<label class="f"><span>Ortopedia</span><input class="i" data-rqp="ortopedia" list="rqOrtoL" value="${esc(e.ortopedia || '')}">${ortoDL('rqOrtoL')}</label></div>
     <span class="lbl f">Anestesia</span>${rqChips('anestesia', [...new Set([...RQ_ANEST, ...(e.anestesia && !RQ_ANEST.includes(e.anestesia) ? [e.anestesia] : [])])])}
     <div class="grid2" style="margin-top:10px">${rqInp('torniquete', 'Torniquete (min)', 'number', 'inputmode="numeric"')}${rqInp('duracion', 'Duración cirugía (min)', 'number', 'inputmode="numeric"')}</div>
-    <label class="f"><span>Notas quirúrgicas</span><textarea class="i" data-rqp="protocolo" style="min-height:70px">${esc(e.protocolo || '')}</textarea></label></div>`; }
+    <div class="row" style="justify-content:space-between;align-items:flex-end;margin-top:6px"><span class="lbl">Notas quirúrgicas / foja</span>${fojaSel('#ov [data-rqp=protocolo], #main [data-rqp=protocolo]')}</div>
+    <label class="f"><textarea class="i" data-rqp="protocolo" style="min-height:120px">${esc(e.protocolo || '')}</textarea></label></div>`; }
   if (RQ.step === 3) body = `<div class="card"><h2>Radiología</h2><p class="sub" style="margin:-6px 0 10px">Parámetros radiológicos (útiles en radio distal). Dejá vacío lo que no aplique.</p>
     <div class="tw"><table class="rqt"><tr><th></th><th>Pre</th><th>Post</th><th>Final</th></tr>${RQ_RX.map(([k, l, u]) => `<tr><td>${l} <small>${u}</small></td>${['pre', 'post', 'final'].map(t => `<td><input class="i" type="number" step="0.1" inputmode="decimal" data-rqp="rx.${t}.${k}" value="${esc(rqGet(e, `rx.${t}.${k}`))}" style="padding:6px;min-width:64px"></td>`).join('')}</tr>`).join('')}</table></div>
     <span class="lbl f" style="margin-top:10px">Consolidación</span>${rqChips('rx.consol', ['Consolidada', 'Retardo de consolidación', 'Pseudoartrosis', 'Consolidación viciosa', 'No aplica'])}
@@ -4270,7 +4271,8 @@ async function cirugiaModal(cid, xid){
       <label class="f"><span>Anestesia</span><div class="chips" id="cAne">${ANESTESIAS.map(a => `<button type="button" class="chip ${a === c.anestesia ? 'on' : ''}" data-v="${a}">${a}</button>`).join('')}</div></label>
       <div class="grid2"><label class="f"><span>Implantes / materiales (opcional)</span><input class="i" id="cImp" value="${esc(c.implantes)}" placeholder="Ej: placa volar bloqueada 2,4 mm"></label>
         <label class="f"><span>Ortopedia que los proveyó</span><input class="i" id="cOrto" list="cOrtoL" value="${esc(c.ortopedia || '')}" placeholder="Ej: Ortopedia Citymed">${ortoDL('cOrtoL')}</label></div>
-      <label class="f"><span>Protocolo / notas (opcional)</span><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="cProt" style="min-height:80px">${esc(c.protocolo)}</textarea><div class="interim" id="interim-cProt"></div></div><button type="button" class="mic" data-act="mic" data-target="cProt">${MIC_SVG}</button></div></label>
+      <div class="row" style="justify-content:space-between;align-items:flex-end"><span class="lbl">Protocolo / foja quirúrgica (opcional)</span>${fojaSel('#cProt')}</div>
+      <label class="f"><div class="row" style="align-items:flex-start"><div class="grow"><textarea class="i" id="cProt" style="min-height:120px">${esc(c.protocolo)}</textarea><div class="interim" id="interim-cProt"></div></div><button type="button" class="mic" data-act="mic" data-target="cProt">${MIC_SVG}</button></div></label>
       ${!ex ? '<label class="row" style="margin:6px 0"><input type="checkbox" id="cEvo" checked style="width:20px;height:20px"> Agregar también como evolución (firmada)</label>' : ''}
     </fieldset>
     ${ex && ex.autor ? `<div class="sub">Registrada por ${esc(ex.autor.n || '')} el ${fmtDT(ex.creado || Date.now())}${ex.editado ? ' · modificada ' + fmtDT(ex.editado) : ''}</div>` : ''}
@@ -5262,6 +5264,12 @@ function rdLeerExtra(x){
   return out;
 }
 const rdFojaTexto = x => x.fojaTexto || '';
+// Selector "📝 Usar foja" para cirugías ya hechas: agrega el texto de la plantilla al protocolo
+const fojaSel = target => (typeof CFG !== 'undefined' && CFG.fojas || []).length ? `<select class="i" data-fojains="${target}" style="max-width:230px;padding:6px 8px;font-size:14px"><option value="">📝 Usar foja quirúrgica…</option>${CFG.fojas.map((x, i) => `<option value="${i}">${esc(x.nombre)}</option>`).join('')}</select>` : `<button type="button" class="btn sm" data-act="rd-fojas">📝 Crear fojas quirúrgicas</button>`;
+document.addEventListener('change', ev => { const sel = ev.target.closest && ev.target.closest('select[data-fojains]'); if (!sel || sel.value === '') return;
+  const f = CFG.fojas[+sel.value], ta = document.querySelector(sel.dataset.fojains); sel.value = ''; if (!f || !ta) return;
+  ta.value = ta.value.trim() ? ta.value.trim() + '\n\n' + f.texto : f.texto; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); toast('Foja «' + f.nombre + '» agregada: ajustá lo que cambie', true); });
+async function fojaACirugia(p, c, f){ c.protocolo = (c.protocolo || '').trim() ? c.protocolo.trim() + '\n\n' + f.texto : f.texto; c.editado = Date.now(); await savePatient(p); }
 function listaQuirofanoTexto(d){
   const l = programadasTodas(d).filter(({ x }) => x.fecha === d && !x.cancelada);
   return [`Buen día, paso los pacientes del ${DIAS_LARGO[rdDow(d)]} ${fmtDate(d)}${l[0] && l[0].x.institucion ? ' · ' + l[0].x.institucion : ''}`, '',
@@ -5378,7 +5386,15 @@ document.addEventListener('click', async e => {
     case 'rd-foja-edit': fojaModal(+d.i); break;
     case 'rd-foja-borrar': if (!confirm('¿Borrar esta foja?')) break; CFG.fojas.splice(+d.i, 1); App.fojaSel = 0; await cfgGuardar('fojas', 'fojas'); renderFojas(); break;
     case 'rd-foja-copiar': try { await navigator.clipboard.writeText(CFG.fojas[+d.i].texto); toast('Texto copiado', true); } catch(_){ toast('No se pudo copiar'); } break;
-    case 'rd-foja-usar': { const f = CFG.fojas[+d.i]; pickPaciente('¿Para qué paciente?', q => { closeModal(); App.view = 'quirofano'; App.current = q.id; App.rdFojaPre = f.nombre; agendarCirugiaModal(); }); break; }
+    case 'rd-foja-usar': { const f = CFG.fojas[+d.i]; pickPaciente('¿Para qué paciente?', q => { closeModal();
+      const agendar = () => { closeModal(); App.view = 'quirofano'; App.current = q.id; App.rdFojaPre = f.nombre; agendarCirugiaModal(); };
+      const cs = (q.cirugias || []).slice().sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+      if (!cs.length) return agendar();
+      openModal('📝 ' + esc(f.nombre) + ' · ' + esc(fullName(q)), `<p class="sub" style="margin-top:0">¿A qué cirugía la agregás?</p><ul class="list">${cs.map(c => `<li data-fjc="${c.id}"><div class="grow"><div class="name">Cirugía del ${fmtDate(c.fecha)}</div><div class="sub">${esc(c.dx || '')}${c.protocolo ? ' · ya tiene protocolo: se agrega abajo' : ''}</div></div>›</li>`).join('')}</ul>
+        <div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn" id="fjAg">📅 Agendar una cirugía nueva</button></div>`);
+      $('#fjAg').onclick = agendar;
+      document.querySelectorAll('#ov [data-fjc]').forEach(li => li.onclick = async () => { const c = q.cirugias.find(x => x.id === li.dataset.fjc); await fojaACirugia(q, c, f); closeModal(); toast('Foja agregada a la cirugía del ' + fmtDate(c.fecha), true); go('patient', q.id); });
+    }); break; }
     case 'rd-qx-extra': openModal('＋ Día de quirófano extra', `<label class="f"><span>Fecha</span><input class="i" type="date" id="qeF" value="${rdHoy()}"></label><div class="actions"><button class="btn" data-act="close">Cancelar</button><button class="btn pri" id="qeOk">Agregar</button></div>`);
       $('#qeOk').onclick = async () => { const f = $('#qeF').value; if (!f) return; if (!CFG.qxExtra.includes(f)) CFG.qxExtra.push(f); await cfgGuardar('qxExtra', 'qxExtra'); closeModal(); renderQxDias(); toast('Día agregado', true); }; break;
     case 'rd-qx-extra-quitar': CFG.qxExtra = CFG.qxExtra.filter(x => x !== d.d); await cfgGuardar('qxExtra', 'qxExtra'); renderQxDias(); break;
