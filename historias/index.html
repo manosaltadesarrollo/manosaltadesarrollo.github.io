@@ -2743,6 +2743,38 @@ async function docAbrir(aid, compartir){
     const u = URL.createObjectURL(b); if (w) w.location = u; else location.href = u;
   } catch(e){ if (w) w.close(); toast(e.message); }
 }
+// Ver un pedido o certificado ya emitido sin generarlo de nuevo: abre el PDF guardado en la ficha;
+// si ya no está (se borró a los 3 meses o es de antes), lo arma otra vez con los mismos datos, sin guardar nada.
+async function docEmitidoVer(kind, id){
+  const p = byId(App.current); if (!p) return;
+  const x = kind === 'cert' ? (p.certificados || []).find(y => y.id === id) : (p.pedidos || []).find(y => y.id === id); if (!x) return toast('No encontré ese documento');
+  const titulo = (kind === 'cert' ? 'Certificado' : kind === 'kine' ? 'Pedido de kinesiología' : 'Pedido de cirugía') + ' del ' + fmtDate(x.fecha || x.emision || isoDate(new Date(x.creado || Date.now())));
+  const guardados = x.creado ? (p.adjuntos || []).filter(a => a.doc && !a.borrado && Math.abs((a.agregado || 0) - x.creado) < 180000).sort((a, b) => a.agregado - b.agregado) : [];
+  if (guardados.length){
+    openModal('📄 ' + titulo, `<ul class="list">${guardados.map(a => `<li class="docrow"><div class="grow" data-act="doc-open" data-aid="${a.id}" role="button"><div class="name">📄 ${esc(a.desc || a.nombre)}</div><div class="sub">${fmtDT(a.agregado)}</div></div>
+      <button class="btn sm pri" data-act="doc-open" data-aid="${a.id}">Abrir</button><button class="btn sm" data-act="doc-share" data-aid="${a.id}" title="Compartir / imprimir">📤</button></li>`).join('')}</ul>
+      <div class="actions"><button class="btn" data-act="close">Cerrar</button></div>`);
+    return;
+  }
+  const pf = (await DB.getMeta('perfil')) || {};
+  openModal('📄 ' + titulo, `<div class="sub" id="dvMsg">Armando el PDF con los datos de ese día…</div><div id="pdfRes"></div><div class="actions"><button class="btn" data-act="close">Cerrar</button></div>`);
+  try {
+    const k = JSON.parse(JSON.stringify(x)), docs = [];
+    if (kind === 'cert') docs.push({ blob: await generarCertificado(p, k, pf), name: pdfName('Certificado', p), label: 'Certificado médico · ' + (k.resumen || k.dx || '') });
+    else if (kind === 'kine') docs.push({ blob: await generarPedidoKine(p, k, pf), name: pdfName('Pedido_kinesio', p), label: `Pedido de ${k.tipo} · ${+k.sesiones} sesiones de ${k.sector}` });
+    else {
+      docs.push({ blob: await generarPedidoCirugia(p, k, pf), name: pdfName('Pedido_cirugia', p), label: 'Solicitud de autorización quirúrgica' + (codigosDe(k).lista.length ? ' · ' + codigosDe(k).lista.map(i => i.c).join(' + ') : '') });
+      if (k.materiales) docs.push({ blob: await generarPedidoMateriales(p, k, pf), name: pdfName('Pedido_materiales', p), label: 'Pedido de materiales / implantes' });
+      if (k.materiales && esIPS(k.cobertura)) docs.push({ blob: await generarFormIPS(p, k, pf), name: pdfName('IPS_elementos', p), label: 'Formulario IPS · Solicitud de elementos médico-aplicables' });
+      for (const [on, tipo] of [[k.preEcg, 'ecg'], [k.preLab, 'lab']]) if (on) docs.push({ blob: await generarPedidoPrequirurgico(p, k, pf, tipo), name: pdfName(PREQX[tipo].archivo, p), label: PREQX[tipo].label });
+    }
+    if (!$('#pdfRes')) return;
+    mostrarPDFs(docs);
+    const nota = [...$('#pdfRes').querySelectorAll('.sub')].pop(); if (nota && /Documentos emitidos/.test(nota.textContent)) nota.remove();
+    $('#dvMsg').textContent = 'Es el mismo documento, armado de nuevo con los datos de ese día (el PDF guardado ya no estaba en la ficha).';
+  } catch(e){ if ($('#dvMsg')) $('#dvMsg').textContent = 'No se pudo armar: ' + e.message; }
+}
+document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-dver]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); docEmitidoVer(b.dataset.dk, b.dataset.dver); }, true);
 function mostrarPDFs(docs){
   const files = docs.map(d => new File([d.blob], d.name, { type: 'application/pdf' }));
   const canShare = f => !!(navigator.canShare && navigator.canShare({ files: f }));
@@ -2925,7 +2957,7 @@ async function certificadoModal(prev){
       <div id="pdfRes" style="margin-top:10px"></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cerrar</button><button class="btn pri" id="ctGo" ${pf.nombre ? '' : 'disabled'}>📝 Generar certificado</button></div>
     </form>
-    ${certs.length ? `<h4 style="margin:16px 0 6px">Certificados emitidos</h4><ul class="list">${certs.map((x, i) => `<li data-cert="${certs.length - 1 - i}"><div class="grow"><div class="name">${fmtDate(x.emision)} · ${esc(x.dx || '')}</div><div class="sub">${esc(x.resumen || '')} · ${esc((x.autor && x.autor.n) || '')}</div></div><span class="sub">volver a generar ›</span></li>`).join('')}</ul>` : ''}`);
+    ${certs.length ? `<h4 style="margin:16px 0 6px">Certificados emitidos</h4><ul class="list">${certs.map((x, i) => `<li data-cert="${certs.length - 1 - i}"><div class="grow"><div class="name">${fmtDate(x.emision)} · ${esc(x.dx || '')}</div><div class="sub">${esc(x.resumen || '')} · ${esc((x.autor && x.autor.n) || '')}</div></div><span class="sub">volver a generar ›</span><button type="button" class="btn sm pri" data-dver="${x.id}" data-dk="cert" style="margin-left:8px">📄 Ver</button></li>`).join('')}</ul>` : ''}`);
   const leer = () => ({ fecha: $('#ctFecha').value || hoy, lugar: $('#ctLugar').value.trim() || 'Salta', dx: $('#ctDx').value.trim(), tto: $('#ctTto').value.trim(),
     ind: $('input[name=ctInd]:checked').value, dias: $('#ctDias').value, desde: $('#ctDesde').value || hoy, alta: $('#ctAlta').value || hoy,
     art: $('#ctArt').value.trim(), siniestro: $('#ctSin').value.trim(), emision: hoy });
@@ -2936,7 +2968,7 @@ async function certificadoModal(prev){
   wireDocTabs();
   if (c0.dx && !prev && c0.ind === 'reposo') setTimeout(() => { if ($('#ctDias')) $('#ctDias').focus(); }, 50);   // sólo falta poner los días
   $('#ctFirma').onclick = e => { e.preventDefault(); perfilModal(false, () => certificadoModal(leer())); };
-  document.querySelectorAll('[data-cert]').forEach(li => li.onclick = () => { const x = p.certificados[+li.dataset.cert]; certificadoModal({ ...x }); });
+  document.querySelectorAll('[data-cert]').forEach(li => li.onclick = ev => { if (ev.target.closest('[data-dver]')) return; const x = p.certificados[+li.dataset.cert]; certificadoModal({ ...x }); });
   $('#ctF').onsubmit = async e => { e.preventDefault(); Dict.stop();
     const c = leer();
     if (!c.dx) return toast('Escribí el diagnóstico o la patología.');
@@ -3136,7 +3168,7 @@ async function kineModal(prev){
       <div id="pdfRes" style="margin-top:10px"></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cerrar</button><button class="btn pri" id="kGo" ${pf.nombre ? '' : 'disabled'}>🏃 Generar pedido</button></div>
     </form>
-    ${peds.length ? `<h4 style="margin:16px 0 6px">Pedidos emitidos</h4><ul class="list">${peds.map(x => `<li data-ped="${x.id}"><div class="grow"><div class="name">${fmtDate(x.fecha)} · ${esc(x.sesiones)} sesiones · ${esc(x.sector)}</div><div class="sub">${esc(x.dx || '')} · ${esc((x.autor && x.autor.n) || '')}</div></div><span class="sub">volver a generar ›</span></li>`).join('')}</ul>` : ''}`);
+    ${peds.length ? `<h4 style="margin:16px 0 6px">Pedidos emitidos</h4><ul class="list">${peds.map(x => `<li data-ped="${x.id}"><div class="grow"><div class="name">${fmtDate(x.fecha)} · ${esc(x.sesiones)} sesiones · ${esc(x.sector)}</div><div class="sub">${esc(x.dx || '')} · ${esc((x.autor && x.autor.n) || '')}</div></div><span class="sub">volver a generar ›</span><button type="button" class="btn sm pri" data-dver="${x.id}" data-dk="kine" style="margin-left:8px">📄 Ver</button></li>`).join('')}</ul>` : ''}`);
   let reg = k0.reg, lado = k0.lado, manual = !!k0.sector && k0.sector !== sectorTexto(k0.reg, k0.lado);
   const setSector = () => { if (!manual) $('#kSector').value = sectorTexto(reg, lado); };
   const leer = () => ({ fecha: $('#kFecha').value || hoy, lugar, tipo: $('#kTipo').value, reg, lado, sector: $('#kSector').value.trim(), sesiones: $('#kSes').value, dx: $('#kDx').value.trim(), obs: $('#kObs').value.trim() });
@@ -3150,7 +3182,7 @@ async function kineModal(prev){
   $('#kF').addEventListener('input', prevw); $('#kF').addEventListener('change', prevw);
   wireDocTabs();
   $('#kFirma').onclick = e => { e.preventDefault(); perfilModal(false, () => kineModal(leer())); };
-  document.querySelectorAll('[data-ped]').forEach(li => li.onclick = () => { const x = p.pedidos.find(y => y.id === li.dataset.ped); kineModal({ ...x, fecha: hoy }); });
+  document.querySelectorAll('[data-ped]').forEach(li => li.onclick = ev => { if (ev.target.closest('[data-dver]')) return; const x = p.pedidos.find(y => y.id === li.dataset.ped); kineModal({ ...x, fecha: hoy }); });
   $('#kF').onsubmit = async e => { e.preventDefault(); Dict.stop();
     const k = leer();
     if (!k.sector) return toast('Indicá el sector (región y lado).');
@@ -4472,7 +4504,7 @@ async function cirPedidoModal(prev){
       <div id="pdfRes" style="margin-top:10px"></div>
       <div class="actions"><button type="button" class="btn" data-act="close">Cerrar</button><button class="btn pri" id="qGo" ${pf.nombre ? '' : 'disabled'}>🏥 Generar pedido</button></div>
     </form>
-    ${peds.length ? `<h4 style="margin:16px 0 6px">Pedidos emitidos</h4><ul class="list">${peds.map(x => `<li data-qped="${x.id}"><div class="grow"><div class="name">${fmtDate(x.fecha)} · ${(esIPS(x.cobertura) ? (x.ipsCod || []) : (x.practicas || [])).map(i => esc(i.c)).join(', ')}</div><div class="sub">${esc(x.dx || '')} · ${esc((x.autor && x.autor.n) || '')}</div></div><span class="sub">volver a generar ›</span></li>`).join('')}</ul>` : ''}`);
+    ${peds.length ? `<h4 style="margin:16px 0 6px">Pedidos emitidos</h4><ul class="list">${peds.map(x => `<li data-qped="${x.id}"><div class="grow"><div class="name">${fmtDate(x.fecha)} · ${(esIPS(x.cobertura) ? (x.ipsCod || []) : (x.practicas || [])).map(i => esc(i.c)).join(', ')}</div><div class="sub">${esc(x.dx || '')} · ${esc((x.autor && x.autor.n) || '')}</div></div><span class="sub">volver a generar ›</span><button type="button" class="btn sm pri" data-dver="${x.id}" data-dk="cirugia" style="margin-left:8px">📄 Ver</button></li>`).join('')}</ul>` : ''}`);
   $('#ov .modal').classList.add('wide');
   k.ipsCod = k.ipsCod || [];
   nunWidget($('#qNun'), k.practicas, s2 => { k.practicas = s2; });
@@ -4492,7 +4524,7 @@ async function cirPedidoModal(prev){
   wireDocTabs();
   const leer = () => Object.assign(k, { fecha: $('#qFecha').value || hoy, cobertura: $('#qCob').value.trim(), siniestro: $('#qSin').value.trim(), dx: $('#qDx').value.trim(), materiales: $('#qMat').value.trim(), ortopedia: ortoNorm($('#qOrto').value), dias: $('#qDias').value, institucion: $('#qInst').value.trim(), fund: $('#qFund').value.trim(), lugarFirma });
   $('#qFirma').onclick = e => { e.preventDefault(); perfilModal(false, () => cirPedidoModal(leer())); };
-  document.querySelectorAll('[data-qped]').forEach(li => li.onclick = () => { const x = p.pedidos.find(y => y.id === li.dataset.qped); cirPedidoModal({ ...x, fecha: hoy }); });
+  document.querySelectorAll('[data-qped]').forEach(li => li.onclick = ev => { if (ev.target.closest('[data-dver]')) return; const x = p.pedidos.find(y => y.id === li.dataset.qped); cirPedidoModal({ ...x, fecha: hoy }); });
   $('#qF').onsubmit = async e => { e.preventDefault(); Dict.stop(); leer();
     if (!k.dx) return toast('Escribí el diagnóstico.');
     const b = $('#qGo'); b.disabled = true; b.textContent = 'Generando…';
