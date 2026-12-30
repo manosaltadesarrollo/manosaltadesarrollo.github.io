@@ -783,7 +783,8 @@ const Sync = {
       await DB.put({ id: row.id, box: await encP(m), rev: row.rev, dirty: true, lv: (local.lv || 0) + 1 });
       setMem(m);
     } else {
-      await DB.put({ id: row.id, box: row.box, rev: row.rev, dirty: false, lv: (local && local.lv) || 0 });
+      if (typeof dedupTurnosLista === 'function' && dedupTurnosLista(remote)){ await DB.put({ id: row.id, box: await encP(remote), rev: row.rev, dirty: true, lv: ((local && local.lv) || 0) + 1 }); }
+      else await DB.put({ id: row.id, box: row.box, rev: row.rev, dirty: false, lv: (local && local.lv) || 0 });
       await arAbrir(remote); setMem(remote);
     }
     this.changed = true;
@@ -2534,7 +2535,7 @@ function estadoBtn(t, p){ const st = estadoTurno(t, p);
 function conteoTurnos(list){ if (!list.length) return ''; const n = k => list.filter(([t, p]) => estadoTurno(t, p) === k).length, at = n('atendido'), au = n('ausente');
   return ` <span class="conteo"><span class="luz espera"></span>${list.length - at - au} en espera <span class="luz atendido"></span>${at} atendido${at === 1 ? '' : 's'}${au ? ` <span class="luz ausente"></span>${au} ausente${au === 1 ? '' : 's'}` : ''}</span>`; }
 // Cuántas veces faltó (turnos marcados ausente)
-const faltas = p => (p.turnos || []).filter(t => estadoTurno(t, p) === 'ausente');
+const faltas = p => { const dias = new Set(); return (p.turnos || []).filter(t => estadoTurno(t, p) === 'ausente' && !dias.has(t.fecha) && dias.add(t.fecha)); };   // una falta por día
 function faltasPill(p){ const f = faltas(p); return f.length ? `<span class="pill danger" title="Faltó: ${f.map(t => fmtDate(t.fecha)).join(', ')}">Faltó ${f.length} ${f.length === 1 ? 'vez' : 'veces'}</span>` : ''; }
 async function togEstado(pid, tid){
   const p = byId(pid), t = p && (p.turnos || []).find(x => x.id === tid); if (!t) return;
@@ -4728,7 +4729,10 @@ function mergePatients(a, b){
   if (a.unidoEn || b.unidoEn) out.unidoEn = a.unidoEn || b.unidoEn;
   const union = k => { const m = new Map(); for (const x of (older[k]||[])) m.set(x.id, x); for (const x of (newer[k]||[])) m.set(x.id, x); return [...m.values()]; };
   out.evoluciones = union('evoluciones').sort((x,y) => x.fecha - y.fecha);
-  out.turnos = union('turnos');
+  out.turnosBorrados = [...new Set([...(a.turnosBorrados || []), ...(b.turnosBorrados || [])])].slice(-500);
+  { const bor = new Set(out.turnosBorrados), st = new Set([...(a.turnos || []), ...(b.turnos || [])].filter(t => t.sobreturno).map(t => t.id));
+    out.turnos = union('turnos').filter(t => !bor.has(t.id)).map(t => st.has(t.id) && !t.sobreturno ? { ...t, sobreturno: true } : t); }
+  if (typeof dedupTurnosLista === 'function') dedupTurnosLista(out);
   out.adjuntos = union('adjuntos').map(x => { const o = (older.adjuntos || []).find(y => y.id === x.id), n = (newer.adjuntos || []).find(y => y.id === x.id); if (!o || !n) return x;
     const m = { ...x }; for (const k of ['borrado', 'usado']) { const v = Math.max(o[k] || 0, n[k] || 0); if (v) m[k] = v; } if (o.purgado || n.purgado) m.purgado = true; return m; });
   out.cirugias = union('cirugias');
@@ -5032,7 +5036,10 @@ function estadoTurno(t, p){
 }
 function turnosDe(fecha){
   const out = [];
-  for (const p of App.patients) for (const t of (p.turnos || [])) if (t.fecha === fecha && !t.cancelado) out.push([t, p]);
+  for (const p of App.patients){ const del = (p.turnos || []).filter(t => t.fecha === fecha && !t.cancelado); if (!del.length) continue;
+    if (del.length > 1 && del.every(t => t.origen === 'lista')){ const peso = t => (t.consulta ? 8 : 0) + (t.llegada ? 4 : 0) + (t.estado && t.estado !== 'espera' ? 2 : 0) + (t.hora ? 1 : 0);
+      const keep = del.slice().sort((x, y) => peso(y) - peso(x))[0]; if (del.some(t => t.sobreturno)) keep.sobreturno = true; out.push([keep, p]); }
+    else for (const t of del) out.push([t, p]); }
   return out.sort((a, b) => (a[0].hora || '99').localeCompare(b[0].hora || '99'));
 }
 function fase(t, p){
@@ -5408,7 +5415,8 @@ function dedupTurnosLista(p){
   for (const t of l){ if (t.origen !== 'lista') continue; const k = t.fecha; if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(t); }
   const peso = t => (t.consulta ? 8 : 0) + (t.llegada ? 4 : 0) + (t.estado && t.estado !== 'espera' ? 2 : 0) + (t.hora ? 1 : 0) + (t.nota || t.motivo ? 1 : 0);
   for (const g of porDia.values()){ if (g.length < 2) continue; g.sort((a, b) => peso(b) - peso(a)); const keep = g[0];
-    for (const t of g.slice(1)){ if (!keep.hora && t.hora) keep.hora = t.hora; if (!keep.nota && t.nota) keep.nota = t.nota; if (t.sobreturno) keep.sobreturno = true; l.splice(l.indexOf(t), 1); cambio = true; } }
+    for (const t of g.slice(1)){ if (!keep.hora && t.hora) keep.hora = t.hora; if (!keep.nota && t.nota) keep.nota = t.nota; if (t.sobreturno) keep.sobreturno = true; l.splice(l.indexOf(t), 1);
+      p.turnosBorrados = [...(p.turnosBorrados || []), t.id].slice(-500); cambio = true; } }
   return cambio;
 }
 async function limpiarTurnosRepetidos(){ for (const p of App.patients) if (dedupTurnosLista(p)) await savePatient(p); }
