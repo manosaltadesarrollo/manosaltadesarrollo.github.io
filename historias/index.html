@@ -2386,15 +2386,22 @@ function parseMiConsultorio(text, fecha){
     if (!resto && abajo){
       // la obra social viene en la línea de abajo: se saca la especialidad del principio y lo que sigue a "Otorgó"
       resto = sinNums(abajo).replace(RE_ESPEC, '').replace(/^[\s·•|\-]+/, '').split(/\s*\b(?:otorg\S*|turno\s+otorgado)\b/i)[0].trim(); }
+    resto = resto.replace(/\s*\bsobre\s*-?\s*turno\b\s*/ig, ' ').trim();
     const partes = resto.split(/\s*[·•|]\s*|\s+[-:]\s+/).map(x => x.trim()).filter(Boolean);
     if (!est) for (let j = i + 1; j <= Math.min(L.length - 1, i + 2); j++){ const e = L[j].match(RE_ESTADO); if (e){ est = norm(e[1]); break; } if (reDni.test(L[j]) || reHora.test(L[j])) break; }
     if (/^cancelad/.test(est)) return;
+    let fin = L.length; for (let j = i + 1; j < L.length; j++) if (reDni.test(L[j])){ fin = j; break; }
+    // la tarjeta: hacia arriba hasta la hora (sin meterse en el turno anterior) y hacia abajo hasta antes del nombre y la hora del siguiente
+    const arriba = []; for (let j = i - 1; j >= Math.max(0, i - 3); j--){ const x = L[j]; if (reDni.test(x) || RE_ESTADO.test(x) || /otorg/i.test(x)) break; arriba.push(x); if (/(?:^|\s)\d{1,2}[:.]\d{2}\s*$/.test(x) || reHora.test(x)) break; }
+    const abajoT = []; for (let j = i + 1; j < Math.min(fin, i + 3); j++){ const x = L[j]; if (reDni.test(x) || /^\d{1,2}[:.]\d{2}\b/.test(x)) break; if (j === fin - 1 && /^[\p{L}'´`.\- ]+$/u.test(x) && !/otorg|sobre/i.test(x)) break; abajoT.push(x); }
+    const tarjeta = [...arriba, l, ...abajoT].join(' ');
+    const sobreturno = /sobre\s*-?\s*turno|\bS\/T\b|\bST\s+\d{1,2}[:.]\d{2}/i.test(tarjeta) || /sobre\s*-?\s*turno/i.test(l);
     // "Nombre(s) Apellido(s)": con 4 palabras o más, las dos últimas son el apellido
     const w = nombrePropio(nom).split(' '), nAp = w.length >= 4 ? 2 : 1;
     const os = partes[0] || '', plan = partes.slice(1).join(' ');
     out.push({ hora, apellido: w.slice(-nAp).join(' '), nombre: w.slice(0, -nAp).join(' '), idExterno: '', dni: digits(m[2]), edad: '', sexo: '',
       obraSocial: /^particular$/i.test(os) ? 'Particular' : os, plan, nroAfiliado: '', tel: '', cel: '',
-      estado: /^ausente/.test(est) ? 'ausente' : /^atendid/.test(est) ? 'atendido' : 'pendiente', nota: '', ordenNombre: true });
+      estado: /^ausente/.test(est) ? 'ausente' : /^atendid/.test(est) ? 'atendido' : 'pendiente', nota: '', ordenNombre: true, sobreturno });
   });
   return { fecha, items: out };
 }
@@ -2428,6 +2435,11 @@ function openLista(text = ''){
     catch(err){ $('#lsOcr').textContent = 'No se pudo leer: ' + err.message; } };
 }
 function showLista(res, text){
+  { const uno = new Map(); for (const r of res.items){ const k = r.dni || norm(r.apellido + ' ' + r.nombre); const prev = uno.get(k);
+      if (!prev){ uno.set(k, r); continue; } if (!prev.hora && r.hora) prev.hora = r.hora; for (const c of ['obraSocial', 'plan', 'nroAfiliado', 'tel', 'cel', 'nota']) if (!prev[c] && r[c]) prev[c] = r[c]; }
+    res.items = [...uno.values()]; }
+  { const vistas = new Set(); for (const r of res.items){ if (/sobre\s*-?\s*turno/i.test(r.nota || '')) r.sobreturno = true;
+      if (r.hora && !r.sobreturno){ if (vistas.has(r.hora)) r.sobreturno = true; else vistas.add(r.hora); } } }
   const rows = res.items.map(r => ({ r, ex: matchExisting(r), on: true }));
   const fechaVista = App.view === 'turnos' && App.turnosDate ? App.turnosDate : isoDate(new Date());
   const fecha = res.fecha || fechaDeLista(text) || fechaVista;
@@ -2439,7 +2451,7 @@ function showLista(res, text){
       <div class="sub grow">Se encontraron <b>${rows.length}</b> pacientes: <b>${rows.filter(x => !x.ex).length}</b> nuevos y <b>${rows.filter(x => x.ex).length}</b> ya registrados (a esos sólo se les agrega el turno y se completan los datos que falten).</div></div>
     <div class="lstab"><table><thead><tr><th><input type="checkbox" id="lsAll" checked></th><th>Hora</th><th>Paciente</th><th>DNI</th><th>Cobertura</th><th></th></tr></thead><tbody>
       ${rows.map((x, i) => `<tr><td><input type="checkbox" data-i="${i}" checked></td><td class="hora">${esc(x.r.hora || '—')}</td>
-        <td><b>${esc(x.ex ? x.ex.apellido : x.r.apellido)}, ${esc(x.ex ? x.ex.nombre : x.r.nombre)}</b>${x.r.nota ? `<div class="sub">${esc(x.r.nota)}</div>` : ''}</td>
+        <td><b>${esc(x.ex ? x.ex.apellido : x.r.apellido)}, ${esc(x.ex ? x.ex.nombre : x.r.nombre)}</b>${x.r.sobreturno ? ' <span class="pill warn">Sobreturno</span>' : ''}${x.r.nota ? `<div class="sub">${esc(x.r.nota)}</div>` : ''}</td>
         <td>${esc(fmtDNI(x.r.dni))}</td><td>${esc([x.r.obraSocial, x.r.plan].filter(Boolean).join(' '))}</td>
         <td>${x.ex ? '<span class="pill">ya existe</span>' : '<span class="pill ok">nuevo</span>'}</td></tr>`).join('')}
     </tbody></table></div>
@@ -2462,10 +2474,11 @@ function showLista(res, text){
       for (const [k, v] of Object.entries(upd)) if (v && !p[k]) p[k] = v;      // completa sin pisar lo que ya tenías
       if (!p.nacimiento && r.edad) p.edadAprox = { edad: +r.edad, al: f };
       p.turnos = p.turnos || [];
-      const t = p.turnos.find(t => t.fecha === f && (t.hora || '') === (r.hora || ''));
-      if (t){ if (r.nota && !t.nota) t.nota = r.nota; }
-      else { p.turnos.push({ id: uid(), fecha: f, hora: r.hora, motivo: '', nota: r.nota, estado: r.estado === 'ausente' ? 'ausente' : 'espera', origen: 'lista' }); turnos++; }
+      const t = p.turnos.find(t => t.fecha === f && (t.hora || '') === (r.hora || '')) || p.turnos.find(t => t.fecha === f && t.estado !== 'cancelado' && !t.cancelado);
+      if (t){ if (r.hora && !t.hora) t.hora = r.hora; if (r.nota && !t.nota) t.nota = r.nota; if (r.sobreturno) t.sobreturno = true; }
+      else { p.turnos.push({ id: uid(), fecha: f, hora: r.hora, motivo: '', nota: r.nota, estado: r.estado === 'ausente' ? 'ausente' : 'espera', origen: 'lista', ...(r.sobreturno ? { sobreturno: true } : {}) }); turnos++; }
       if (t && r.estado === 'ausente' && !t.manual && !evolDelDia(p, f)) t.estado = 'ausente';   // el estado lo da la evolución
+      dedupTurnosLista(p);
       await savePatient(p);
     }
     closeModal(); toast(`Listo: ${turnos} turnos cargados · ${nuevos} pacientes nuevos`, true);
@@ -5362,10 +5375,21 @@ function go(view, id){
   if (view === 'patient' && id !== App.current) App.hcTab = 'consulta';
   goBase(view, id);
 }
+// Turnos repetidos del mismo paciente el mismo día cargados desde una lista: queda uno (el que tenga más datos)
+function dedupTurnosLista(p){
+  const l = p.turnos || [], porDia = new Map(); let cambio = false;
+  for (const t of l){ if (t.origen !== 'lista') continue; const k = t.fecha; if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(t); }
+  const peso = t => (t.consulta ? 8 : 0) + (t.llegada ? 4 : 0) + (t.estado && t.estado !== 'espera' ? 2 : 0) + (t.hora ? 1 : 0) + (t.nota || t.motivo ? 1 : 0);
+  for (const g of porDia.values()){ if (g.length < 2) continue; g.sort((a, b) => peso(b) - peso(a)); const keep = g[0];
+    for (const t of g.slice(1)){ if (!keep.hora && t.hora) keep.hora = t.hora; if (!keep.nota && t.nota) keep.nota = t.nota; if (t.sobreturno) keep.sobreturno = true; l.splice(l.indexOf(t), 1); cambio = true; } }
+  return cambio;
+}
+async function limpiarTurnosRepetidos(){ for (const p of App.patients) if (dedupTurnosLista(p)) await savePatient(p); }
 async function startApp(){
   try { App.rdFranja = localStorage.getItem('rdFranja') || 'todos'; } catch(_){}
   await cfgCargar();
   await startAppBase();
+  limpiarTurnosRepetidos().then(() => { if (App.view === 'turnos' || App.view === 'home') refrescar(); }).catch(() => {});
   $('#menu').insertAdjacentHTML('afterbegin', `<button data-act="rd-horarios">🕘 Horarios de consultorio</button><button data-act="rd-bloquear">⛔ Bloquear días</button><button data-act="rd-plantillas">📝 Plantillas de evolución</button><button data-act="rd-fojas">📝 Fojas quirúrgicas</button>`);
 }
 document.addEventListener('click', async e => {
