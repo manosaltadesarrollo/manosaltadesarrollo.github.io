@@ -228,7 +228,8 @@ header.top button.warn{background:var(--acc2);color:var(--acc)}
 @media (prefers-color-scheme: dark){.logochip{background:#fff;border-radius:8px;padding:4px 8px}}
 .htitle{border-left:2px solid var(--line);padding-left:10px}
 @media (max-width:620px){header.top .lbl,header.top .htitle{display:none}header.top{padding-left:12px;padding-right:12px;gap:6px}.hlogo{height:24px}}
-.lockbrand{text-align:center;margin-bottom:18px}.lockbrand img{height:54px;max-width:100%}
+.lockbrand{text-align:center;margin-bottom:18px}
+.hver{font-size:11px;font-weight:600;color:var(--muted,#888);margin-left:6px;align-self:center;opacity:.8;letter-spacing:0}.lockbrand img{height:54px;max-width:100%}
 .lockbrand .sub{margin-top:6px;letter-spacing:.08em;text-transform:uppercase;font-size:13px}
 .lock{background:radial-gradient(circle at 100% 0%,var(--acc2),transparent 45%),radial-gradient(circle at 0% 100%,var(--pri2),transparent 50%),var(--bg)}
 .empty img{width:52px;height:52px;opacity:.35;display:block;margin:0 auto 8px}
@@ -266,6 +267,7 @@ const ICON = {
 /* Servidor de sincronización (Supabase). Si se completan acá, ningún dispositivo tiene que escribirlos. */
 const SUPABASE_URL = 'https://nqvvirmcegpjpruawhrr.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_cQVeBiOKhmCfu-lKH-c8hA_AeU_-ccE';
+const APP_VER = '61';   // versión: se ve chiquita al lado del título y en la pantalla de la clave
 function applyBrand(){
   document.title = MARCA.nombre + ' · ' + MARCA.producto;
   const link = (rel, href) => { let l = document.querySelector(`link[rel="${rel}"]`); if (!l){ l = document.createElement('link'); l.rel = rel; document.head.appendChild(l); } l.href = href; };
@@ -910,7 +912,7 @@ async function boot(){
   if (await SES.retomar()) return;   // seguía abierta (recarga, cambio de pestaña, se cerró la ventana)
   showUnlock();
 }
-function lockShell(inner){ $('#app').innerHTML = `<div class="lock"><div class="card"><div class="lockbrand"><span class="logochip"><img src="${LOGOS.logo}" alt="M.A.N.O"></span><div class="sub">${esc(MARCA.producto)}</div></div>${inner}</div></div>`; }
+function lockShell(inner){ $('#app').innerHTML = `<div class="lock"><div class="card"><div class="lockbrand"><span class="logochip"><img src="${LOGOS.logo}" alt="M.A.N.O"></span><div class="sub">${esc(MARCA.producto)} · <span style="text-transform:none">v${APP_VER}</span></div></div>${inner}</div></div>`; }
 function cfgFieldsHTML(){
   const c = Sync.cfg || Sync.defaultCfg() || { url: SUPABASE_URL };
   const hide = !!Sync.defaultCfg();
@@ -1025,7 +1027,7 @@ async function startAppBase(){
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(_){}
   $('#app').innerHTML = `
   <header class="top">
-    <h1 data-act="home"><span class="logochip"><img src="${LOGOS.logo}" alt="M.A.N.O" class="hlogo"></span><span class="htitle">${esc(MARCA.producto)}</span></h1>
+    <h1 data-act="home"><span class="logochip"><img src="${LOGOS.logo}" alt="M.A.N.O" class="hlogo"></span><span class="htitle">${esc(MARCA.producto)}</span><small class="hver" title="Versión de la app">v${APP_VER}</small></h1>
     <button id="syncBtn" data-act="sync" title="Sincronización">${ICON.globe}</button>
     <button data-act="wa" title="Cargar turno desde WhatsApp">💬<span class="lbl">WhatsApp</span></button>
     <button data-act="newp" title="Nuevo paciente">${ICON.cruz()}<span class="lbl">Paciente</span></button>
@@ -5422,7 +5424,6 @@ function dedupTurnosLista(p){
       p.turnosBorrados = [...(p.turnosBorrados || []), t.id].slice(-500); cambio = true; } }
   return cambio;
 }
-const APP_VER = '60';
 async function limpiarTurnosRepetidos(){ for (const p of App.patients) if (dedupTurnosLista(p)) await savePatient(p); }
 async function startApp(){
   try { App.rdFranja = localStorage.getItem('rdFranja') || 'todos'; } catch(_){}
