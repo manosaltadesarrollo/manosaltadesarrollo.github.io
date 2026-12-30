@@ -2465,7 +2465,8 @@ function showLista(res, text){
     res.items = [...uno.values()]; }
   { for (const r of res.items) if (/sobre\s*-?\s*turno/i.test(r.nota || '')) r.sobreturno = true;
     const porHora = new Map(); for (const r of res.items) if (r.hora){ if (!porHora.has(r.hora)) porHora.set(r.hora, []); porHora.get(r.hora).push(r); }
-    for (const g of porHora.values()) if (g.length > 1 && !g.some(r => r.sobreturno)) g.slice(1).forEach(r => { r.sobreturno = true; }); }
+    // mismo horario: el primero es el turno y los que figuran abajo son sobreturnos
+    for (const g of porHora.values()) if (g.length > 1) g.forEach((r, k) => { r.sobreturno = k > 0; }); }
   const rows = res.items.map(r => ({ r, ex: matchExisting(r), on: true }));
   const fechaVista = App.view === 'turnos' && App.turnosDate ? App.turnosDate : isoDate(new Date());
   const fecha = res.fecha || fechaDeLista(text) || fechaVista;
