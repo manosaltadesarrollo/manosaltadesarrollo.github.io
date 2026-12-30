@@ -5037,8 +5037,9 @@ function estadoTurno(t, p){
 function turnosDe(fecha){
   const out = [];
   for (const p of App.patients){ const del = (p.turnos || []).filter(t => t.fecha === fecha && !t.cancelado); if (!del.length) continue;
-    if (del.length > 1 && del.every(t => t.origen === 'lista')){ const peso = t => (t.consulta ? 8 : 0) + (t.llegada ? 4 : 0) + (t.estado && t.estado !== 'espera' ? 2 : 0) + (t.hora ? 1 : 0);
-      const keep = del.slice().sort((x, y) => peso(y) - peso(x))[0]; if (del.some(t => t.sobreturno)) keep.sobreturno = true; out.push([keep, p]); }
+    if (del.length > 1){ const peso = t => (t.consulta ? 8 : 0) + (t.llegada ? 4 : 0) + (t.estado && t.estado !== 'espera' ? 2 : 0) + (t.hora ? 1 : 0);
+      const keep = del.slice().sort((x, y) => peso(y) - peso(x))[0]; if (del.some(t => t.sobreturno)) keep.sobreturno = true; out.push([keep, p]);
+      for (const t of del) if (t !== keep && t.hora && keep.hora && t.hora !== keep.hora && (t.llegada || t.consulta)) out.push([t, p]); }
     else for (const t of del) out.push([t, p]); }
   return out.sort((a, b) => (a[0].hora || '99').localeCompare(b[0].hora || '99'));
 }
@@ -5412,19 +5413,23 @@ function go(view, id){
 // Turnos repetidos del mismo paciente el mismo día cargados desde una lista: queda uno (el que tenga más datos)
 function dedupTurnosLista(p){
   const l = p.turnos || [], porDia = new Map(); let cambio = false;
-  for (const t of l){ if (t.origen !== 'lista') continue; const k = t.fecha; if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(t); }
+  // el mismo paciente dos veces el mismo día (de cualquier origen): queda uno
+  for (const t of l){ if (t.cancelado || t.estado === 'cancelado' || !t.fecha) continue; const k = t.fecha; if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(t); }
   const peso = t => (t.consulta ? 8 : 0) + (t.llegada ? 4 : 0) + (t.estado && t.estado !== 'espera' ? 2 : 0) + (t.hora ? 1 : 0) + (t.nota || t.motivo ? 1 : 0);
   for (const g of porDia.values()){ if (g.length < 2) continue; g.sort((a, b) => peso(b) - peso(a)); const keep = g[0];
-    for (const t of g.slice(1)){ if (!keep.hora && t.hora) keep.hora = t.hora; if (!keep.nota && t.nota) keep.nota = t.nota; if (t.sobreturno) keep.sobreturno = true; l.splice(l.indexOf(t), 1);
+    // se conserva un segundo turno sólo si es otra consulta real ese día (otra hora y ya tuvo llegada o consulta)
+    for (const t of g.slice(1).filter(t => !(t.hora && keep.hora && t.hora !== keep.hora && (t.llegada || t.consulta)))){ if (!keep.hora && t.hora) keep.hora = t.hora; if (!keep.nota && t.nota) keep.nota = t.nota; if (t.sobreturno) keep.sobreturno = true; l.splice(l.indexOf(t), 1);
       p.turnosBorrados = [...(p.turnosBorrados || []), t.id].slice(-500); cambio = true; } }
   return cambio;
 }
+const APP_VER = '60';
 async function limpiarTurnosRepetidos(){ for (const p of App.patients) if (dedupTurnosLista(p)) await savePatient(p); }
 async function startApp(){
   try { App.rdFranja = localStorage.getItem('rdFranja') || 'todos'; } catch(_){}
   await cfgCargar();
   await startAppBase();
   limpiarTurnosRepetidos().then(() => { if (App.view === 'turnos' || App.view === 'home') refrescar(); }).catch(() => {});
+  if (!$('#appVer')) $('#menu').insertAdjacentHTML('beforeend', `<div class="sub" id="appVer" style="padding:8px 14px;font-size:12px">Versión ${APP_VER}</div>`);
   $('#menu').insertAdjacentHTML('afterbegin', `<button data-act="rd-horarios">🕘 Horarios de consultorio</button><button data-act="rd-bloquear">⛔ Bloquear días</button><button data-act="rd-plantillas">📝 Plantillas de evolución</button><button data-act="rd-fojas">📝 Fojas quirúrgicas</button>`);
 }
 document.addEventListener('click', async e => {
