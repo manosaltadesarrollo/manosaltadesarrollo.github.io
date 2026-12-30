@@ -2378,6 +2378,7 @@ function parseMiConsultorio(text, fecha){
       if (hora) break; }
     if (!nom) return;
     let resto = m[3].replace(/^[\s·•|\-]+/, ''), est = '';
+    if (!/\p{L}{2,}/u.test(resto)) resto = '';
     const eMisma = resto.match(/(?:^|\s|[·•|])\s*(reservado|confirmado|en\s+espera|en\s+sala|atendid[oa]|ausente|cancelad[oa]|presente)\b.*$/i);
     if (eMisma){ est = norm(eMisma[1]); resto = resto.slice(0, eMisma.index).replace(/[\s·•|\-]+$/, ''); }
     const sinNums = x => x.replace(/^[\d.,;:'"\s]+(?=\p{L})/u, '');
@@ -2403,11 +2404,34 @@ function parseMiConsultorio(text, fecha){
       obraSocial: /^particular$/i.test(os) ? 'Particular' : os, plan, nroAfiliado: '', tel: '', cel: '',
       estado: /^ausente/.test(est) ? 'ausente' : /^atendid/.test(est) ? 'atendido' : 'pendiente', nota: '', ordenNombre: true, sobreturno });
   });
+  // varios pacientes en el mismo horario: la hora figura sólo en el primero
+  for (let k = 1; k < out.length; k++) if (!out[k].hora && out[k - 1].hora) out[k].hora = out[k - 1].hora;
   return { fecha, items: out };
 }
 function matchExisting(r){
   return App.patients.find(p => r.dni && digits(p.dni) === r.dni) ||
          App.patients.find(p => !r.dni && norm(p.apellido) === norm(r.apellido) && norm(p.nombre) === norm(r.nombre)) || null;
+}
+// Capturas de agendas con un panel al costado (calendario, contadores): se descarta lo que está a la izquierda
+// de la columna de horarios para que no se mezcle con los nombres. Si no hay panel, devuelve '' y se usa el texto normal.
+function textoAgendaSinCostado(geo, nPag){
+  if (!geo || !geo.length) return '';
+  const partes = [];
+  for (let pg = 0; pg < (nPag || 1); pg++){
+    const lineas = geo.filter(g => g.p === pg && g.words.length);
+    // la columna de los pacientes: donde empiezan los nombres y las obras sociales (la posición que más se repite en esas líneas)
+    const cuenta = new Map(); let nDni = 0;
+    for (const g of lineas){ const conDni = g.words.some(w => /^D\.?N\.?I\.?:?$/i.test(w.t)); if (conDni) nDni++; if (!conDni && !g.words.some(w => /^otorg/i.test(w.t))) continue;
+      for (const w of g.words){ const k = Math.round(w.b.x0 / 12); cuenta.set(k, (cuenta.get(k) || 0) + 1); } }
+    if (nDni < 2) return '';
+    let xNom = 0, mx = 0; for (const [k, v] of cuenta) if (v > mx || (v === mx && k * 12 < xNom)){ mx = v; xNom = k * 12; }
+    const hs = []; for (const g of lineas) for (const w of g.words) if (/^\d{1,2}:\d{2}$/.test(w.t) && w.b.x1 < xNom && w.b.x0 > xNom * 0.45) hs.push(w.b.x0);
+    hs.sort((a, b) => a - b); const corte = (hs.length >= 2 ? hs[Math.floor(hs.length / 2)] : xNom) - 25;
+    const anchoMax = Math.max(...lineas.map(g => g.words[g.words.length - 1].b.x1));
+    if (corte < anchoMax * 0.08) return '';   // no hay panel al costado
+    partes.push(lineas.map(g => g.words.filter(w => w.b.x0 >= corte).map(w => w.t).join(' ')).filter(x => x.trim()).join('\n'));
+  }
+  return partes.join('\n');
 }
 function openLista(text = ''){
   openModal('📋 Cargar lista del día', `
@@ -2431,15 +2455,17 @@ function openLista(text = ''){
   $('#lsFotos').onchange = async () => { const fs = [...$('#lsFotos').files]; if (!fs.length) return;
     $('#lsOcr').textContent = 'Leyendo la captura… (la primera vez tarda un poco)';
     try { const t = await OCR.leer(fs, m => { if ($('#lsOcr') && m.progress != null) $('#lsOcr').textContent = `Leyendo ${m.n > 1 ? (m.i + 1) + ' de ' + m.n + ' · ' : ''}${Math.round(m.progress * 100)}%`; });
-      if (!$('#lsText')) return; ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + t.trim(); $('#lsOcr').textContent = ''; go(); }
+      const t2 = textoAgendaSinCostado(OCR.geo, fs.length) || t;
+      if (!$('#lsText')) return; ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + t2.trim(); $('#lsOcr').textContent = ''; go(); }
     catch(err){ $('#lsOcr').textContent = 'No se pudo leer: ' + err.message; } };
 }
 function showLista(res, text){
   { const uno = new Map(); for (const r of res.items){ const k = r.dni || norm(r.apellido + ' ' + r.nombre); const prev = uno.get(k);
       if (!prev){ uno.set(k, r); continue; } if (!prev.hora && r.hora) prev.hora = r.hora; for (const c of ['obraSocial', 'plan', 'nroAfiliado', 'tel', 'cel', 'nota']) if (!prev[c] && r[c]) prev[c] = r[c]; }
     res.items = [...uno.values()]; }
-  { const vistas = new Set(); for (const r of res.items){ if (/sobre\s*-?\s*turno/i.test(r.nota || '')) r.sobreturno = true;
-      if (r.hora && !r.sobreturno){ if (vistas.has(r.hora)) r.sobreturno = true; else vistas.add(r.hora); } } }
+  { for (const r of res.items) if (/sobre\s*-?\s*turno/i.test(r.nota || '')) r.sobreturno = true;
+    const porHora = new Map(); for (const r of res.items) if (r.hora){ if (!porHora.has(r.hora)) porHora.set(r.hora, []); porHora.get(r.hora).push(r); }
+    for (const g of porHora.values()) if (g.length > 1 && !g.some(r => r.sobreturno)) g.slice(1).forEach(r => { r.sobreturno = true; }); }
   const rows = res.items.map(r => ({ r, ex: matchExisting(r), on: true }));
   const fechaVista = App.view === 'turnos' && App.turnosDate ? App.turnosDate : isoDate(new Date());
   const fecha = res.fecha || fechaDeLista(text) || fechaVista;
