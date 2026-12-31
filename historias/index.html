@@ -267,7 +267,7 @@ const ICON = {
 /* Servidor de sincronización (Supabase). Si se completan acá, ningún dispositivo tiene que escribirlos. */
 const SUPABASE_URL = 'https://nqvvirmcegpjpruawhrr.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_cQVeBiOKhmCfu-lKH-c8hA_AeU_-ccE';
-const APP_VER = '61';   // versión: se ve chiquita al lado del título y en la pantalla de la clave
+const APP_VER = '62';   // versión: se ve chiquita al lado del título y en la pantalla de la clave
 function applyBrand(){
   document.title = MARCA.nombre + ' · ' + MARCA.producto;
   const link = (rel, href) => { let l = document.querySelector(`link[rel="${rel}"]`); if (!l){ l = document.createElement('link'); l.rel = rel; document.head.appendChild(l); } l.href = href; };
@@ -2366,16 +2366,20 @@ function fechaDeLista(text){
 }
 function parseMiConsultorio(text, fecha){
   if (!fecha) fecha = fechaDeLista(text);
-  const L = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).filter(Boolean);
+  const L0 = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/[ \t]+/g, ' ').replace(/^[•●○◦▪·\-–]+\s*/, '').trim()).filter(Boolean), L = [];
+  for (let k = 0; k < L0.length; k++){ const x = L0[k], nx = L0[k + 1] || '';
+    if (/\bD\.?N\.?I\.?\s*:?$/i.test(x) && /^[\d.]{6,11}\b/.test(nx)){ L.push(x + ' ' + nx); k++; } else L.push(x); }
   const reDni = /^(.*?)\bD\.?N\.?I\.?\s*:?\s*([\d.]{6,11})\s*(.*)$/i, out = [];
-  const reHora = /^(\d{1,2})[:.](\d{2})\b\s*(.*)$/;
+  const reHora = /^(\d{1,2})[:.](\d{2})\b\s*(.*)$/, sinNumsG = x => x.replace(/^[\d.,;:'"\s]+(?=\p{L})/u, '');
   L.forEach((l, i) => { const m = l.match(reDni); if (!m) return;
     // nombre: en la misma línea antes del DNI, o en las líneas de arriba (salteando hora y especialidad)
     let nom = m[1].replace(/[·•|\-]\s*$/, '').trim(), hora = '';
     const limpiar = x => { let t = x.replace(/^(?:[\d.,;:'"\s]+(?=\p{L}))/u, m2 => /^\s*\d{1,2}[:.]\d{2}\b/.test(m2) ? m2 : ''); const h = t.match(reHora); if (h){ hora = hora || `${pad(+h[1])}:${h[2]}`; t = h[3]; } t = t.replace(RE_ESPEC, '').replace(/^[\s·•|\-]+/, '').trim(); return t; };
     nom = limpiar(nom);
-    for (let j = i - 1; j >= Math.max(0, i - 4); j--){ const raw = L[j];
-      if (reDni.test(raw) || RE_ESTADO.test(raw)) break;
+    for (let j = i - 1; j >= Math.max(0, i - 6); j--){ const raw = L[j];
+      if (reDni.test(raw) || /otorg/i.test(raw)) break;
+      if (RE_ESTADO.test(raw) || /^(?:libre|sobre\s*-?\s*turno)$/i.test(raw)) continue;
+      if (/^\d{1,2}[:.]\d{2}\b/.test(raw) && !/otorg/i.test(raw)){ const h0 = raw.match(/^(\d{1,2})[:.](\d{2})/); hora = hora || `${pad(+h0[1])}:${h0[2]}`; const t0 = limpiar(raw); if (!nom && t0 && t0.split(' ').length >= 2 && /^[\p{L}'´`.\- ]+$/u.test(t0)) nom = t0; break; }
       const h = raw.match(/(?:^|\s)(\d{1,2})[:.](\d{2})\s*$/); if (h && !/otorg/i.test(raw)){ hora = hora || `${pad(+h[1])}:${h[2]}`; break; }
       const t = limpiar(raw); if (!nom && t && t.split(' ').length >= 2 && /^[\p{L}'´`.\- ]+$/u.test(t)) nom = t;
       if (hora) break; }
@@ -2385,8 +2389,15 @@ function parseMiConsultorio(text, fecha){
     const eMisma = resto.match(/(?:^|\s|[·•|])\s*(reservado|confirmado|en\s+espera|en\s+sala|atendid[oa]|ausente|cancelad[oa]|presente)\b.*$/i);
     if (eMisma){ est = norm(eMisma[1]); resto = resto.slice(0, eMisma.index).replace(/[\s·•|\-]+$/, ''); }
     const sinNums = x => x.replace(/^[\d.,;:'"\s]+(?=\p{L})/u, '');
-    const abajo = [L[i + 1], L[i + 2]].filter(x => x && !reDni.test(x)).find(x => RE_ESPEC.test(sinNums(x)) || /otorg/i.test(x))
-      || (L[i + 1] && !reDni.test(L[i + 1]) && !RE_ESTADO.test(L[i + 1]) && !/\d{1,2}[:.]\d{2}\s*$/.test(L[i + 1]) && /\p{L}{2}/u.test(L[i + 1]) ? L[i + 1] : '');
+    let abajo = '';
+    for (let j = i + 1; j < Math.min(L.length, i + 6); j++){ const x = L[j];
+      if (reDni.test(x) || /^\d{1,2}[:.]\d{2}\b/.test(x)) break;
+      if (RE_ESTADO.test(x)){ if (!est) est = norm(x.match(RE_ESTADO)[1]); continue; }
+      const xs = sinNums(x).replace(RE_ESPEC, '').replace(/^[\s·•|\-]+/, '').trim();
+      if (!xs || /^otorg\S*:?$/i.test(xs) || /^sobre\s*-?\s*turno$/i.test(xs) || !/\p{L}{2}/u.test(xs)) continue;
+      if (L[j + 1] && reDni.test(L[j + 1]) && !/otorg|·/i.test(x)) break;      // es el nombre del turno siguiente
+      if (/^otorg/i.test(xs)) break;
+      abajo = x; break; }
     if (!resto && abajo){
       // la obra social viene en la línea de abajo: se saca la especialidad del principio y lo que sigue a "Otorgó"
       resto = sinNums(abajo).replace(RE_ESPEC, '').replace(/^[\s·•|\-]+/, '').split(/\s*\b(?:otorg\S*|turno\s+otorgado)\b/i)[0].trim(); }
@@ -2403,10 +2414,21 @@ function parseMiConsultorio(text, fecha){
     // "Nombre(s) Apellido(s)": con 4 palabras o más, las dos últimas son el apellido
     const w = nombrePropio(nom).split(' '), nAp = w.length >= 4 ? 2 : 1;
     const os = partes[0] || '', plan = partes.slice(1).join(' ');
-    out.push({ hora, apellido: w.slice(-nAp).join(' '), nombre: w.slice(0, -nAp).join(' '), idExterno: '', dni: digits(m[2]), edad: '', sexo: '',
+    out.push({ _i: i, hora, apellido: w.slice(-nAp).join(' '), nombre: w.slice(0, -nAp).join(' '), idExterno: '', dni: digits(m[2]), edad: '', sexo: '',
       obraSocial: /^particular$/i.test(os) ? 'Particular' : os, plan, nroAfiliado: '', tel: '', cel: '',
       estado: /^ausente/.test(est) ? 'ausente' : /^atendid/.test(est) ? 'atendido' : 'pendiente', nota: '', ordenNombre: true, sobreturno });
   });
+  L.forEach((l, i) => { if (reDni.test(l) || /otorg|libre|·|\d/i.test(l) || RE_ESPEC.test(l) || RE_ESTADO.test(l)) return;
+    if (!/^[\p{L}'´`.\- ]+$/u.test(l) || l.split(' ').length < 2) return;
+    let k = i + 1; while (L[k] && (RE_ESTADO.test(L[k]) || /^sobre\s*-?\s*turno$/i.test(L[k]))) k++;
+    let lOs = L[k] || '';
+    if (lOs && !/otorg/i.test(lOs) && L[k + 1] && /^otorg/i.test(L[k + 1]) && /\p{L}{2}/u.test(lOs) && !reDni.test(lOs)) lOs = lOs + ' ' + L[k + 1];   // "IPS" y abajo "Otorgó:"
+    if (!lOs || !/otorg/i.test(lOs) || reDni.test(lOs)) return;
+    let hora = ''; for (let j = i - 1; j >= Math.max(0, i - 3); j--){ const h = L[j].match(/^(\d{1,2})[:.](\d{2})\b/); if (h && !/otorg/i.test(L[j])){ hora = `${pad(+h[1])}:${h[2]}`; break; } if (/otorg/i.test(L[j]) || reDni.test(L[j])) break; }
+    const os = sinNumsG(lOs).replace(RE_ESPEC, '').replace(/^[\s·•|\-]+/, '').split(/\s*\b(?:otorg\S*)/i)[0].trim(), partes = os.split(/\s*[·•|]\s*/).filter(Boolean);
+    const w = nombrePropio(l).split(' '), nAp = w.length >= 4 ? 2 : 1;
+    out.push({ _i: i, hora, apellido: w.slice(-nAp).join(' '), nombre: w.slice(0, -nAp).join(' '), idExterno: '', dni: '', edad: '', sexo: '', obraSocial: /^particular$/i.test(partes[0] || '') ? 'Particular' : (partes[0] || ''), plan: partes.slice(1).join(' '), nroAfiliado: '', tel: '', cel: '', estado: 'pendiente', nota: '', ordenNombre: true, sobreturno: false }); });
+  out.sort((a, b) => a._i - b._i); out.forEach(x => delete x._i);
   // varios pacientes en el mismo horario: la hora figura sólo en el primero
   for (let k = 1; k < out.length; k++) if (!out[k].hora && out[k - 1].hora) out[k].hora = out[k - 1].hora;
   return { fecha, items: out };
@@ -2505,7 +2527,8 @@ function showLista(res, text){
       if (!p.nacimiento && r.edad) p.edadAprox = { edad: +r.edad, al: f };
       p.turnos = p.turnos || [];
       const t = p.turnos.find(t => t.fecha === f && (t.hora || '') === (r.hora || '')) || p.turnos.find(t => t.fecha === f && t.estado !== 'cancelado' && !t.cancelado);
-      if (t){ if (r.hora && !t.hora) t.hora = r.hora; if (r.nota && !t.nota) t.nota = r.nota; if (r.sobreturno) t.sobreturno = true; }
+      if (t){ if (r.hora && (!t.hora || (t.origen === 'lista' && t.hora !== r.hora && !t.llegada && !t.consulta))) t.hora = r.hora;   // la lista nueva corrige la hora
+        if (t.origen === 'lista' && !t.llegada) t.sobreturno = !!r.sobreturno; if (r.nota && !t.nota) t.nota = r.nota; if (r.sobreturno) t.sobreturno = true; }
       else { p.turnos.push({ id: uid(), fecha: f, hora: r.hora, motivo: '', nota: r.nota, estado: r.estado === 'ausente' ? 'ausente' : 'espera', origen: 'lista', ...(r.sobreturno ? { sobreturno: true } : {}) }); turnos++; }
       if (t && r.estado === 'ausente' && !t.manual && !evolDelDia(p, f)) t.estado = 'ausente';   // el estado lo da la evolución
       dedupTurnosLista(p);
