@@ -269,7 +269,7 @@ const ICON = {
 /* Servidor de sincronización (Supabase). Si se completan acá, ningún dispositivo tiene que escribirlos. */
 const SUPABASE_URL = 'https://nqvvirmcegpjpruawhrr.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_cQVeBiOKhmCfu-lKH-c8hA_AeU_-ccE';
-const APP_VER = '63';   // versión: se ve chiquita al lado del título y en la pantalla de la clave
+const APP_VER = '64';   // versión: se ve chiquita al lado del título y en la pantalla de la clave
 function applyBrand(){
   document.title = MARCA.nombre + ' · ' + MARCA.producto;
   const link = (rel, href) => { let l = document.querySelector(`link[rel="${rel}"]`); if (!l){ l = document.createElement('link'); l.rel = rel; document.head.appendChild(l); } l.href = href; };
@@ -914,7 +914,7 @@ async function boot(){
   if (await SES.retomar()) return;   // seguía abierta (recarga, cambio de pestaña, se cerró la ventana)
   showUnlock();
 }
-function lockShell(inner){ $('#app').innerHTML = `<div class="lock"><div class="card"><div class="lockbrand"><span class="logochip"><img src="${LOGOS.logo}" alt="M.A.N.O"></span><div class="sub">${esc(MARCA.producto)} · <span style="text-transform:none">v${APP_VER}</span></div></div>${inner}</div></div>`; }
+function lockShell(inner){ $('#app').innerHTML = `<div class="lock"><div class="card"><div class="lockbrand"><span class="logochip"><img src="logo-animado.svg" alt="M.A.No." onerror="this.onerror=null;this.src=LOGOS.logo"></span><div class="sub">${esc(MARCA.producto)} · <span style="text-transform:none">v${APP_VER}</span></div></div>${inner}</div></div>`; }
 function cfgFieldsHTML(){
   const c = Sync.cfg || Sync.defaultCfg() || { url: SUPABASE_URL };
   const hide = !!Sync.defaultCfg();
