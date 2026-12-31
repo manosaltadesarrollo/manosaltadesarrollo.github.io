@@ -228,6 +228,8 @@ header.top button.warn{background:var(--acc2);color:var(--acc)}
 @media (prefers-color-scheme: dark){.logochip{background:#fff;border-radius:8px;padding:4px 8px}}
 .htitle{border-left:2px solid var(--line);padding-left:10px}
 @media (max-width:620px){header.top .lbl,header.top .htitle{display:none}header.top{padding-left:12px;padding-right:12px;gap:6px}.hlogo{height:24px}}
+@media (max-width:620px){header.top h1{flex:1 0 auto}header.top .hver{display:none}}
+@media (max-width:430px){.hlogo{height:21px}header.top{gap:4px}header.top>button{padding-left:8px;padding-right:8px}header.top .logochip{padding:4px 2px}}
 .lockbrand{text-align:center;margin-bottom:18px}
 .hver{font-size:11px;font-weight:600;color:var(--muted,#888);margin-left:6px;align-self:center;opacity:.8;letter-spacing:0}.lockbrand img{height:54px;max-width:100%}
 .lockbrand .sub{margin-top:6px;letter-spacing:.08em;text-transform:uppercase;font-size:13px}
@@ -1027,7 +1029,7 @@ async function startAppBase(){
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(_){}
   $('#app').innerHTML = `
   <header class="top">
-    <h1 data-act="home"><span class="logochip"><img src="${LOGOS.logo}" alt="M.A.N.O" class="hlogo"></span><span class="htitle">${esc(MARCA.producto)}</span><small class="hver" title="Versión de la app">v${APP_VER}</small></h1>
+    <h1 data-act="home"><span class="logochip"><img src="logo-animado.svg" alt="M.A.No." class="hlogo" onerror="this.onerror=null;this.src=LOGOS.logo"></span><span class="htitle">${esc(MARCA.producto)}</span><small class="hver" title="Versión de la app">v${APP_VER}</small></h1>
     <button id="syncBtn" data-act="sync" title="Sincronización">${ICON.globe}</button>
     <button data-act="wa" title="Cargar turno desde WhatsApp">💬<span class="lbl">WhatsApp</span></button>
     <button data-act="newp" title="Nuevo paciente">${ICON.cruz()}<span class="lbl">Paciente</span></button>
