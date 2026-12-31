@@ -272,7 +272,7 @@ const ICON = {
 /* Servidor de sincronización (Supabase). Si se completan acá, ningún dispositivo tiene que escribirlos. */
 const SUPABASE_URL = 'https://nqvvirmcegpjpruawhrr.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_cQVeBiOKhmCfu-lKH-c8hA_AeU_-ccE';
-const APP_VER = '65';   // versión: se ve chiquita al lado del título y en la pantalla de la clave
+const APP_VER = '66';   // versión: se ve chiquita al lado del título y en la pantalla de la clave
 function applyBrand(){
   document.title = MARCA.nombre + ' · ' + MARCA.producto;
   const link = (rel, href) => { let l = document.querySelector(`link[rel="${rel}"]`); if (!l){ l = document.createElement('link'); l.rel = rel; document.head.appendChild(l); } l.href = href; };
@@ -1004,12 +1004,13 @@ function showUnlock(msg){
   <button class="btn pri" id="unB" style="width:100%">Desbloquear</button></form>`);
   $('#pw').focus();
   $('#unF').onsubmit = async e => { e.preventDefault();
+    const bv = bienvPreparar();
     $('#unB').disabled = true; $('#unB').textContent = 'Abriendo…';
     const key = await checkPass($('#pw').value, await DB.getMeta('salt'), await DB.getMeta('verifier'));
     if (!key){ $('#err').textContent = 'Clave incorrecta.'; $('#err').classList.remove('hidden'); $('#unB').disabled=false; $('#unB').textContent='Desbloquear'; $('#pw').select(); return; }
     UKEY = key;
     try { await openDataKey(); } catch(_){ $('#err').textContent = 'No se pudieron abrir los datos de este dispositivo.'; $('#err').classList.remove('hidden'); $('#unB').disabled = false; $('#unB').textContent = 'Desbloquear'; return; }
-    await loadPatients(); await startApp(); bienvenida();
+    await loadPatients(); await startApp(); bienvenida(bv);
   };
 }
 async function persistDrafts(){
@@ -5431,19 +5432,32 @@ function renderQxDias(){
 }
 
 /* ---------- Bienvenida: video del logo, sólo al entrar con la clave maestra ---------- */
-function bienvenida(){
-  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch(_){}
-  const o = innerWidth >= innerHeight ? 'h' : 'v', d = document.createElement('div');
-  const rv = o === 'h' ? 16 / 9 : 9 / 16, rp = innerWidth / innerHeight;
+// Se prepara en el mismo momento del Enter (así el navegador deja que suene) y se muestra cuando la app ya abrió.
+function bienvPreparar(){
+  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null; } catch(_){}
+  const o = innerWidth >= innerHeight ? 'h' : 'v', v = document.createElement('video');
+  v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+  v.innerHTML = `<source src="bienvenida/formas-${o}.mp4" type="video/mp4"><source src="bienvenida/formas-${o}.webm" type="video/webm">`;
+  v._o = o; v._sonido = true;
+  // play() y pause() enseguida: el iPad deja este video habilitado para sonar después, sin que se escuche nada ahora
+  try { const p = v.play(); v.pause(); if (p && p.catch) p.catch(e => { if (e && e.name !== 'AbortError'){ v._sonido = false; v.muted = true; } }); } catch(_){ v._sonido = false; v.muted = true; }
+  return v;
+}
+function bienvenida(v){
+  if (!v) return;
+  const o = v._o, d = document.createElement('div'), rv = o === 'h' ? 16 / 9 : 9 / 16, rp = innerWidth / innerHeight;
   d.id = 'bienv'; d.className = rp < rv ? 'franjas-v' : 'franjas-h'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Bienvenida');
-  d.innerHTML = `<video muted playsinline preload="auto"><source src="bienvenida/formas-${o}.mp4" type="video/mp4"><source src="bienvenida/formas-${o}.webm" type="video/webm"></video><span class="bienv-salta">Tocá para saltear</span>`;
-  document.body.appendChild(d);
-  const v = d.querySelector('video'); let listo = false, t = 0;
-  const cerrar = () => { if (d.classList.contains('fuera')) return; d.classList.add('fuera'); clearTimeout(t); setTimeout(() => { try { v.pause(); } catch(_){} d.remove(); }, 450); };
+  d.appendChild(v); d.insertAdjacentHTML('beforeend', '<span class="bienv-salta">Tocá para saltear</span>'); document.body.appendChild(d);
+  let listo = false, t = 0; v._mostrar = true;
+  const cerrar = () => { if (d.classList.contains('fuera')) return; d.classList.add('fuera'); clearTimeout(t);
+    const vol = v.volume; let k = 0; const baja = setInterval(() => { k++; try { v.volume = Math.max(0, vol * (1 - k / 9)); } catch(_){} if (k >= 9) clearInterval(baja); }, 50);
+    setTimeout(() => { clearInterval(baja); try { v.pause(); } catch(_){} d.remove(); }, 450); };
   d.addEventListener('click', cerrar); v.addEventListener('ended', cerrar); v.addEventListener('error', cerrar, true);
   v.addEventListener('playing', () => { listo = true; clearTimeout(t); t = setTimeout(cerrar, 9000); });
   t = setTimeout(() => { if (!listo) cerrar(); }, 2500);   // si el video no arranca enseguida, no se hace esperar
-  const p = v.play(); if (p && p.catch) p.catch(cerrar);
+  try { v.currentTime = 0; } catch(_){}
+  const arrancar = () => { const p = v.play(); if (p && p.catch) p.catch(() => { if (!v.muted){ v.muted = true; arrancar(); } else cerrar(); }); };   // si no deja sonar, va mudo
+  arrancar();
   const tecla = e => { if (!d.isConnected) return removeEventListener('keydown', tecla, true); if (['Escape', 'Enter', ' '].includes(e.key)){ e.preventDefault(); cerrar(); } };
   setTimeout(() => addEventListener('keydown', tecla, true), 300);
 }
