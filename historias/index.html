@@ -224,6 +224,9 @@ table.dcm td:first-child{color:var(--muted);width:45%}
 @media (hover:none){.desk{display:none}}
 header.top button.warn{background:var(--acc2);color:var(--acc)}
 .hlogo{height:30px;width:auto;display:block}
+header.top h1 .hback{display:none;align-items:center;justify-content:center;width:44px;height:40px;margin:0 4px 0 -6px;padding:0 0 4px;border:0;border-radius:12px;background:transparent;color:var(--pri);font-size:42px;font-weight:300;line-height:1;cursor:pointer}
+header.top h1 .hback:active{background:rgba(0,0,0,.06)}
+header.top h1.atras .hback{display:inline-flex}header.top h1.atras .logochip{display:none}
 .logochip{display:inline-flex;align-items:center}
 @media (prefers-color-scheme: dark){.logochip{background:#fff;border-radius:8px;padding:4px 8px}}
 .htitle{border-left:2px solid var(--line);padding-left:10px}
@@ -267,7 +270,7 @@ const ICON = {
 /* Servidor de sincronización (Supabase). Si se completan acá, ningún dispositivo tiene que escribirlos. */
 const SUPABASE_URL = 'https://nqvvirmcegpjpruawhrr.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_cQVeBiOKhmCfu-lKH-c8hA_AeU_-ccE';
-const APP_VER = '62';   // versión: se ve chiquita al lado del título y en la pantalla de la clave
+const APP_VER = '63';   // versión: se ve chiquita al lado del título y en la pantalla de la clave
 function applyBrand(){
   document.title = MARCA.nombre + ' · ' + MARCA.producto;
   const link = (rel, href) => { let l = document.querySelector(`link[rel="${rel}"]`); if (!l){ l = document.createElement('link'); l.rel = rel; document.head.appendChild(l); } l.href = href; };
@@ -1027,7 +1030,7 @@ async function startAppBase(){
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(_){}
   $('#app').innerHTML = `
   <header class="top">
-    <h1 data-act="home"><span class="logochip"><img src="${LOGOS.logo}" alt="M.A.N.O" class="hlogo"></span><span class="htitle">${esc(MARCA.producto)}</span><small class="hver" title="Versión de la app">v${APP_VER}</small></h1>
+    <h1 data-act="home"><button class="hback" data-act="atras" title="Volver" aria-label="Volver">‹</button><span class="logochip"><img src="${LOGOS.logo}" alt="M.A.N.O" class="hlogo"></span><span class="htitle">${esc(MARCA.producto)}</span><small class="hver" title="Versión de la app">v${APP_VER}</small></h1>
     <button id="syncBtn" data-act="sync" title="Sincronización">${ICON.globe}</button>
     <button data-act="wa" title="Cargar turno desde WhatsApp">💬<span class="lbl">WhatsApp</span></button>
     <button data-act="newp" title="Nuevo paciente">${ICON.cruz()}<span class="lbl">Paciente</span></button>
@@ -4827,6 +4830,7 @@ document.addEventListener('click', async e => {
   if (el.tagName === 'A') e.preventDefault();
   switch (a){
     case 'home': closeModal(); go('home'); break;
+    case 'atras': e.stopPropagation(); navAtras(); break;
     case 'turnos': go('turnos'); break;
     case 'quirofano': closeModal(); go('quirofano'); break;
     case 'qx-ficha': go('patient', el.dataset.pid); break;
@@ -5426,7 +5430,20 @@ function renderQxDias(){
 }
 
 /* ---------- Navegación y botones nuevos ---------- */
-function go(view, id){
+const NAV = { restaurando: false, idx: 0 };
+function navHeader(){ const h = document.querySelector('header.top h1'); if (h) h.classList.toggle('atras', App.view !== 'home'); }
+function navPush(view, id){
+  if (NAV.restaurando) return; const st = history.state || {};
+  if (st.mano && st.v === view && (st.id || null) === (id || null)) return;
+  try { history.pushState({ mano: 1, v: view, id: id || null, i: ++NAV.idx }, ''); } catch(_){} }
+function navAtras(){ const st = history.state; if (st && st.mano && st.i > 0) history.back(); else go('home'); }
+window.addEventListener('popstate', e => { const st = e.state;
+  if (!KEY || !st || !st.mano) return;
+  if ($('#ov')) closeModal();
+  NAV.idx = st.i || 0; NAV.restaurando = true;
+  try { go(st.v || 'home', st.id || undefined); } finally { NAV.restaurando = false; } });
+function go(view, id){ goNav(view, id); navPush(view, id); navHeader(); }
+function goNav(view, id){
   if (view === 'fojas' || view === 'qxdias'){
     if (App.view === 'patient' && App.current) saveDraftFromUI();
     App.view = view; App.current = null; $('#menu') && $('#menu').classList.add('hidden');
@@ -5452,6 +5469,8 @@ async function startApp(){
   try { App.rdFranja = localStorage.getItem('rdFranja') || 'todos'; } catch(_){}
   await cfgCargar();
   await startAppBase();
+  try { NAV.idx = 0; history.replaceState({ mano: 1, v: App.view || 'home', id: App.current || null, i: 0 }, ''); } catch(_){}
+  navHeader();
   limpiarTurnosRepetidos().then(() => { if (App.view === 'turnos' || App.view === 'home') refrescar(); }).catch(() => {});
   if (!$('#appVer')) $('#menu').insertAdjacentHTML('beforeend', `<div class="sub" id="appVer" style="padding:8px 14px;font-size:12px">Versión ${APP_VER}</div>`);
   $('#menu').insertAdjacentHTML('afterbegin', `<button data-act="rd-horarios">🕘 Horarios de consultorio</button><button data-act="rd-bloquear">⛔ Bloquear días</button><button data-act="rd-plantillas">📝 Plantillas de evolución</button><button data-act="rd-fojas">📝 Fojas quirúrgicas</button>`);
