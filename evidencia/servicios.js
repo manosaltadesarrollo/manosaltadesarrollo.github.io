@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20261216c';
+import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270101a';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -613,6 +613,63 @@ export async function preguntasAutor({ apiKey, modelo, articulo, analisis, signa
   if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó sugerir las preguntas.');
   const j = normalizar(ESQUEMA_AUTOR, extraerJSON(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('')));
   return { preguntas_autor: j.preguntas_autor || [], preguntas_charla: j.preguntas_charla || [] };
+}
+
+// ---------------------------------------------------------------------------
+// Comparar dos estudios
+// ---------------------------------------------------------------------------
+export const ESQUEMA_COMPARACION = obj({
+  resumen: s,
+  relacion: s,
+  tabla: arr(obj({ aspecto: s, a: s, b: s })),
+  diferencias_clave: arr(obj({ diferencia: s, por_que_importa: s })),
+  cual_pesa_mas: s,
+  conclusion: s,
+  aplicacion_practica: s,
+  que_falta: arr(s),
+  preguntas_ateneo: arr(s),
+});
+const SISTEMA_COMPARACION = `Sos un experto en medicina basada en la evidencia y en cirugía de mano que ayuda a cirujanos y residentes a comparar críticamente dos estudios. Recibís dos estudios (A y B): sus datos, su resumen, el análisis crítico ya hecho (si lo hay) y parte del texto. Compará los dos y explicá si sus resultados se contradicen de verdad o solo lo parecen.
+
+Devolvé un objeto JSON con estos campos:
+- "resumen": 2-4 frases: qué pregunta cada estudio y qué encontró, y la idea central de la comparación.
+- "relacion": una frase que diga si los resultados coinciden, se complementan, parecen opuestos pero responden preguntas distintas, o se contradicen de verdad, y por qué.
+- "tabla": la comparación punto por punto, con estos aspectos en este orden: Pregunta de investigación; Diseño; Población o modelo (pacientes, animales, células); Tamaño de la muestra; Intervención o exposición (con dosis y tiempos si se informan); Comparador; Desenlace principal; Resultado principal (con la magnitud del efecto e IC 95 % si se informan); Seguimiento; Nivel de evidencia Oxford CEBM 2011; Nivel JBJS; Riesgo de sesgo o validez; Certeza GRADE para la práctica; Fortaleza principal; Limitación principal. En "a" y "b", frases cortas; si un dato no se informa, escribí "No informado".
+- "diferencias_clave": de 3 a 6 diferencias que explican por qué los resultados difieren o se parecen (población o modelo, célula o tejido estudiado, dosis, desenlace elegido, tiempo de seguimiento, diseño, sesgos). En "por_que_importa", en lenguaje simple, cómo esa diferencia cambia lo que se puede concluir.
+- "cual_pesa_mas": cuál de los dos aporta evidencia más confiable y más aplicable a los pacientes, y por qué; si ninguno es aplicable a pacientes, decilo.
+- "conclusion": 2-4 frases: qué se puede concluir de los dos juntos.
+- "aplicacion_practica": qué le dirías hoy a un paciente o qué harías en la práctica con esta evidencia; si no alcanza para cambiar nada, decilo.
+- "que_falta": 2 a 4 estudios o datos que harían falta para resolver la pregunta.
+- "preguntas_ateneo": 3 a 5 preguntas para discutir la comparación en un ateneo con residentes.
+
+Reglas:
+- Usá solo la información provista; no inventes datos. Si algo no está, decilo.
+- Un estudio en animales o en células queda en el nivel 5 de Oxford CEBM (razonamiento basado en mecanismos) y no tiene nivel JBJS clínico.
+- El lector es cirujano, no estadístico: mantené el análisis técnico, pero cada vez que uses una medida o un término estadístico, explicá en una frase simple qué significa.
+- Escribí en español rioplatense, claro y conciso.`;
+
+export async function compararEstudios({ apiKey, modelo, a, b, signal }) {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const bloque = (k, x) => `<estudio_${k}>\n${JSON.stringify(x, null, 1)}\n</estudio_${k}>`;
+  const armar = (sinFormato) => ({
+    model: modelo || 'claude-opus-5-5',
+    max_tokens: 12000,
+    system: SISTEMA_COMPARACION,
+    output_config: sinFormato ? { effort: 'high' } : { effort: 'high', format: { type: 'json_schema', schema: ESQUEMA_COMPARACION } },
+    messages: [{ role: 'user', content: bloque('A', a) + '\n\n' + bloque('B', b) + '\n\nCompará los estudios A y B.' +
+      (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido con esta estructura:\n' + JSON.stringify(formaDe(ESQUEMA_COMPARACION)) : '') }],
+  });
+  let sinFormato = false, msg;
+  for (let intento = 0; intento < 2 && !msg; intento++) {
+    try { msg = await client.messages.create(armar(sinFormato), { signal }); }
+    catch (e) {
+      if (!sinFormato && e instanceof Anthropic.BadRequestError && /grammar|schema|json_schema|output_config|format/i.test(e.message)) { sinFormato = true; continue; }
+      throw e;
+    }
+  }
+  if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó hacer la comparación.');
+  if (msg.stop_reason === 'max_tokens') throw new Error('La respuesta se cortó por longitud. Probá de nuevo.');
+  return { ...normalizar(ESQUEMA_COMPARACION, extraerJSON(msg.content.filter((x) => x.type === 'text').map((x) => x.text).join(''))), modelo: msg.model };
 }
 
 export function mensajeError(e) {

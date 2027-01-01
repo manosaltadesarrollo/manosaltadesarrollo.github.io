@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20261216c';
-import { informeMarkdown, dossierMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20261216c';
-import * as Biblio from './almacen.js?v=20261216c';
-import * as Acceso from './acceso.js?v=20261216c';
-import { generarPresentacion } from './presentacion.js?v=20261216c';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20261216c';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20261216c';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20261216c';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20261216c';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20261216c';
+} from './guias.js?v=20270101a';
+import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270101a';
+import * as Biblio from './almacen.js?v=20270101a';
+import * as Acceso from './acceso.js?v=20270101a';
+import { generarPresentacion } from './presentacion.js?v=20270101a';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270101a';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270101a';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270101a';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270101a';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270101a';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
-  analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20261216c';
+  analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, compararEstudios, NIVELES_CUESTIONARIO, mensajeError,
+} from './servicios.js?v=20270101a';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1392,7 +1392,7 @@ async function guardarAhora() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarAhora(); });
 window.addEventListener('pagehide', () => guardarAhora());
 
-const BIB = { busqueda: '', lista: [] };
+const BIB = { busqueda: '', lista: [], comparar: false, elegidas: [] };
 const COLOR_J = { I: 'jI', II: 'jII', III: 'jIII', IV: 'jIV', V: 'jV' };
 const fechaCorta = (f) => new Date(f).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -1410,18 +1410,20 @@ async function renderBiblioteca() {
       <div class="grow"><div class="name">${esc(x.articulo?.titulo || 'Sin título')}</div>
       <div class="sub">${esc([x.articulo?.revista, x.articulo?.anio].filter(Boolean).join(' '))} · ${esc(f.diseno)} · CEBM ${esc(f.cebm)}${f.validez && f.validez !== '—' ? ' · validez ' + esc(String(f.validez).toLowerCase()) : ''}${x.ia ? ' · <span class="pill">IA</span>' : ''}${x.lc?.conclusion ? ' · <span class="pill ok">con conclusión</span>' : ''}</div>
       <div class="sub">Guardada el ${fechaCorta(x.actualizado || x.fecha)}</div></div>
-      <button class="btn sm danger" data-del="${esc(x.id)}" type="button" title="Eliminar" aria-label="Eliminar">✕</button></li>`;
+      ${BIB.comparar ? `<input type="checkbox" class="bib-elegir" data-elegir="${esc(x.id)}" ${BIB.elegidas.includes(x.id) ? 'checked' : ''} aria-label="Elegir para comparar">` : `<button class="btn sm danger" data-del="${esc(x.id)}" type="button" title="Eliminar" aria-label="Eliminar">✕</button>`}</li>`;
   };
   el.innerHTML = `
     <h2>Mis lecturas${n ? ` <span class="pill">${n}</span>` : ''}</h2>
     ${nBloq ? `<div class="alert info">Hay <b>${nBloq} lectura${nBloq > 1 ? 's' : ''} guardada${nBloq > 1 ? 's' : ''} con tu clave anterior</b>: no se borr${nBloq > 1 ? 'aron' : 'ó'}, pero no se ${nBloq > 1 ? 'pueden' : 'puede'} abrir con la clave nueva. <button class="btn sm pri" type="button" id="bib-recuperar">Recuperar con la clave anterior</button></div>` : ''}
     <p class="sub" style="margin:0 0 10px">Cada análisis se guarda solo en este dispositivo, con tus respuestas, tu conclusión, el análisis con IA y el PDF, para reabrirlo cuando quieras. Para no perderlas o pasarlas a otro dispositivo, hacé una <b>copia de seguridad</b> y guardala en Archivos, iCloud o Drive.</p>
     ${n > 3 ? `<input class="i" id="bib-buscar" type="search" placeholder="Buscar por título, autor, revista, diseño o tu conclusión…" value="${esc(BIB.busqueda)}">` : ''}
+    ${BIB.comparar ? `<div class="alert info no-print">Elegí <b>dos lecturas</b> para compararlas (${BIB.elegidas.length} de 2). <button class="btn sm pri" type="button" id="bib-comparar-ir" ${BIB.elegidas.length === 2 ? '' : 'disabled'}>Comparar las elegidas</button> <button class="btn sm" type="button" id="bib-comparar-no">Cancelar</button></div>` : ''}
     <ul class="list" id="bib-lista">${vis.length ? vis.map(fila).join('') : `<li class="sub">${n ? 'Ninguna lectura coincide con la búsqueda.' : 'Todavía no analizaste artículos. Cuando analices uno, va a aparecer acá.'}</li>`}</ul>
     <div class="row" style="margin-top:12px">
       ${n ? `<button class="btn sm pri" id="bib-dossier" type="button" title="Las lecturas mostradas en un solo documento, ordenadas por nivel de evidencia">Dossier para NotebookLM${q ? ' (filtradas)' : ''}</button>
       <button class="btn sm" id="bib-exportar" type="button">Copia de seguridad</button>` : ''}
       <label class="btn sm" style="cursor:pointer">Restaurar copia<input type="file" id="bib-importar" accept=".json,application/json" hidden></label>
+      ${n >= 2 && !BIB.comparar ? `<button class="btn sm" id="bib-comparar" type="button" title="La IA compara dos lecturas guardadas: en qué difieren y por qué sus resultados coinciden o parecen opuestos">Comparar dos estudios</button>` : ''}
       <button class="btn sm" id="bib-ateneo" type="button" title="Si perdiste la lectura, la arma de nuevo con las preguntas y las respuestas de los formularios">Recuperar un ateneo desde sus formularios</button>
     </div>`;
   $('#bib-recuperar')?.addEventListener('click', recuperarAnteriores);
@@ -1432,9 +1434,20 @@ async function renderBiblioteca() {
     const pos = e.target.selectionStart;
     renderBiblioteca().then(() => { const nb = $('#bib-buscar'); if (nb) { nb.focus(); nb.setSelectionRange(pos, pos); } });
   };
+  $('#bib-comparar')?.addEventListener('click', () => { BIB.comparar = true; BIB.elegidas = []; renderBiblioteca(); });
+  $('#bib-comparar-no')?.addEventListener('click', () => { BIB.comparar = false; BIB.elegidas = []; renderBiblioteca(); });
+  $('#bib-comparar-ir')?.addEventListener('click', () => compararElegidas());
   $$('#bib-lista li[data-id]').forEach((li) => {
-    li.onclick = (e) => { if (!e.target.closest('[data-del]')) abrirLectura(li.dataset.id); };
-    li.onkeydown = (e) => { if (e.key === 'Enter') abrirLectura(li.dataset.id); };
+    li.onclick = (e) => {
+      if (BIB.comparar) {
+        const id = li.dataset.id, i = BIB.elegidas.indexOf(id);
+        if (i >= 0) BIB.elegidas.splice(i, 1); else { BIB.elegidas.push(id); if (BIB.elegidas.length > 2) BIB.elegidas.shift(); }
+        renderBiblioteca();
+        return;
+      }
+      if (!e.target.closest('[data-del]')) abrirLectura(li.dataset.id);
+    };
+    li.onkeydown = (e) => { if (e.key === 'Enter') li.onclick(e); };
   });
   $$('#bib-lista [data-del]').forEach((bt) => bt.onclick = async () => {
     const x = BIB.lista.find((y) => y.id === bt.dataset.del);
@@ -1463,6 +1476,115 @@ async function renderBiblioteca() {
     renderBiblioteca();
   };
 }
+
+// ── Comparar dos estudios ─────────────────────────────────────────────────────
+const LS_COMP = 'evidencia.comparaciones.c';
+let COMPS = null;
+async function comparaciones() {
+  if (COMPS) return COMPS;
+  try { const c = localStorage.getItem(LS_COMP); COMPS = c ? JSON.parse(await Acceso.descifrar(JSON.parse(c))) : []; } catch { COMPS = []; }
+  return COMPS;
+}
+async function guardarComparaciones() {
+  while (COMPS.length > 30) COMPS.pop();
+  try { localStorage.setItem(LS_COMP, JSON.stringify(await Acceso.cifrar(JSON.stringify(COMPS)))); }
+  catch { COMPS.pop(); try { localStorage.setItem(LS_COMP, JSON.stringify(await Acceso.cifrar(JSON.stringify(COMPS)))); } catch { /* sin espacio */ } }
+}
+const citaCorta = (a) => [String(a.autores || '').split(/[,;]/)[0].trim() + (/[,;]/.test(a.autores || '') ? ' et al.' : ''), a.revista, a.anio].filter(Boolean).join(' · ');
+function paraComparar(x) {
+  const a = x.articulo, ia = x.ia?.resultado, f = resumenFila(x);
+  return {
+    titulo: a.titulo, autores: a.autores, revista: a.revista, anio: a.anio, doi: a.doi || '',
+    diseno: f.diseno, nivel_cebm: f.cebm, nivel_jbjs: f.jbjs, validez: f.validez, certeza_grade: f.grade,
+    resumen_del_articulo: a.resumen || '',
+    analisis_critico: ia ? { pico: ia.pico, resumen: ia.resumen, resultados_clave: ia.resultados_clave, estadistica: ia.estadistica, riesgo_sesgo: ia.riesgo_sesgo ? { herramienta: ia.riesgo_sesgo.herramienta, global: ia.riesgo_sesgo.global } : null, fortalezas: ia.fortalezas, limitaciones: ia.limitaciones, alertas: ia.alertas, aplicabilidad_clinica: ia.aplicabilidad_clinica, conclusion: ia.conclusion } : null,
+    conclusion_del_lector: x.lc?.conclusion || '',
+    texto: (a.texto || '').slice(0, 40000),
+  };
+}
+async function compararElegidas() {
+  if (!apiKey()) { aviso('Para comparar con IA, cargá la clave de API en Configuración.'); abrirConfig(); return; }
+  const [ia, ib] = BIB.elegidas;
+  BIB.comparar = false; BIB.elegidas = [];
+  renderBiblioteca();
+  const [xa, xb] = await Promise.all([Biblio.obtener(ia), Biblio.obtener(ib)]);
+  if (!xa || !xb) { aviso('No se pudieron abrir las dos lecturas.'); return; }
+  const ref = (x) => ({ id: x.id, titulo: x.articulo.titulo, cita: citaCorta(x.articulo), doi: x.articulo.doi || '', diseno: resumenFila(x).diseno });
+  const el = $('#comparacion');
+  el.classList.remove('hidden');
+  el.innerHTML = `<h2>Comparación de dos estudios</h2>
+    <div class="cmp-ab"><div><span class="cmp-tag a">A</span> ${esc(xa.articulo.titulo)}</div><div><span class="cmp-tag b">B</span> ${esc(xb.articulo.titulo)}</div></div>
+    <p><span class="spinner"></span> La IA está comparando los dos estudios… (puede tardar uno o dos minutos)</p>`;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  try {
+    const r = await compararEstudios({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', a: paraComparar(xa), b: paraComparar(xb) });
+    const cmp = { id: Date.now().toString(36), fecha: new Date().toISOString(), a: ref(xa), b: ref(xb), resultado: r };
+    (await comparaciones()).unshift(cmp);
+    await guardarComparaciones();
+    mostrarComparacion(cmp);
+  } catch (e) {
+    el.innerHTML = `<h2>Comparación de dos estudios</h2><div class="alert danger">${esc(mensajeError(e))}</div>`;
+    await listaComparaciones();
+  }
+}
+function mostrarComparacion(cmp) {
+  const el = $('#comparacion'), r = cmp.resultado;
+  const lista = (arr) => arr?.length ? `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  const cab = (k, x) => `<div><span class="cmp-tag ${k}">${k.toUpperCase()}</span> <b>${esc(x.titulo)}</b><div class="sub">${esc([x.cita, x.diseno].filter(Boolean).join(' · '))}${x.doi ? ` · <a href="https://doi.org/${esc(x.doi)}" target="_blank" rel="noopener">DOI</a>` : ''}</div></div>`;
+  el.classList.remove('hidden');
+  el.innerHTML = `<h2>Comparación de dos estudios</h2>
+    <div class="cmp-ab">${cab('a', cmp.a)}${cab('b', cmp.b)}</div>
+    <p>${esc(r.resumen)}</p>
+    ${r.relacion ? `<div class="gl-int"><b>Relación entre los resultados:</b> ${esc(r.relacion)}</div>` : ''}
+    <h3>Punto por punto</h3>
+    <div class="cmp-scroll"><table class="tabla cmp-tabla"><thead><tr><th>Aspecto</th><th><span class="cmp-tag a">A</span></th><th><span class="cmp-tag b">B</span></th></tr></thead><tbody>
+      ${r.tabla.map((x) => `<tr><td><b>${esc(x.aspecto)}</b></td><td>${esc(x.a)}</td><td>${esc(x.b)}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${r.diferencias_clave?.length ? `<h3>Por qué difieren los resultados</h3><ol class="cmp-dif">${r.diferencias_clave.map((x) => `<li><b>${esc(x.diferencia)}</b><div class="sub">${esc(x.por_que_importa)}</div></li>`).join('')}</ol>` : ''}
+    ${r.cual_pesa_mas ? `<h3>¿Cuál pesa más?</h3><p>${esc(r.cual_pesa_mas)}</p>` : ''}
+    <div class="conclusion"><b>Conclusión:</b> ${esc(r.conclusion)}</div>
+    ${r.aplicacion_practica ? `<h3>En la práctica</h3><p>${esc(r.aplicacion_practica)}</p>` : ''}
+    ${r.que_falta?.length ? `<h3>Qué falta investigar</h3>${lista(r.que_falta)}` : ''}
+    ${r.preguntas_ateneo?.length ? `<h3>Preguntas para el ateneo</h3><ol>${r.preguntas_ateneo.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+    <p class="sub">Comparación hecha con IA el ${fechaCorta(cmp.fecha)}: puede contener errores, verificá los datos en los artículos originales.</p>
+    <div class="row no-print"><button class="btn sm pri" type="button" id="cmp-copiar">Copiar comparación</button>
+      <button class="btn sm" type="button" id="cmp-md">Exportar para NotebookLM</button>
+      <button class="btn sm" type="button" id="cmp-abrir-a">Abrir A</button><button class="btn sm" type="button" id="cmp-abrir-b">Abrir B</button>
+      <button class="btn sm" type="button" id="cmp-cerrar">Cerrar</button></div>
+    <div id="cmp-guardadas"></div>`;
+  const md = () => enlazarMarkdown(comparacionMarkdown(cmp), URL_GLOSARIO);
+  $('#cmp-copiar').onclick = async () => { try { await navigator.clipboard.writeText(md()); aviso('Comparación copiada al portapapeles.', 'ok'); setTimeout(() => aviso(''), 2500); } catch { aviso('No se pudo copiar al portapapeles.'); } };
+  $('#cmp-md').onclick = () => descargar('comparacion-' + nombreArchivo(cmp.a.titulo).slice(0, 40) + '-vs-' + nombreArchivo(cmp.b.titulo).slice(0, 40) + '.md', md(), 'text/markdown');
+  $('#cmp-abrir-a').onclick = () => abrirLectura(cmp.a.id);
+  $('#cmp-abrir-b').onclick = () => abrirLectura(cmp.b.id);
+  $('#cmp-cerrar').onclick = () => { el.innerHTML = ''; listaComparaciones(); };
+  try { enlazarEn(el); } catch { /* sin enlaces */ }
+  listaComparaciones();
+}
+// Comparaciones guardadas en este dispositivo.
+async function listaComparaciones() {
+  const l = await comparaciones();
+  const el = $('#comparacion');
+  let cont = $('#cmp-guardadas');
+  if (!cont) { if (!l.length) { el.classList.add('hidden'); return; } el.classList.remove('hidden'); el.insertAdjacentHTML('beforeend', '<div id="cmp-guardadas"></div>'); cont = $('#cmp-guardadas'); }
+  cont.innerHTML = l.length ? `<h3>Comparaciones guardadas</h3><ul class="list">${l.map((c) => `<li data-cmp="${esc(c.id)}" tabindex="0" role="button" style="cursor:pointer"><div class="grow"><div class="name"><span class="cmp-tag a">A</span> ${esc(c.a.titulo)}</div><div class="name"><span class="cmp-tag b">B</span> ${esc(c.b.titulo)}</div><div class="sub">${fechaCorta(c.fecha)}</div></div><button class="btn sm danger" type="button" data-cmp-del="${esc(c.id)}" aria-label="Eliminar">✕</button></li>`).join('')}</ul>` : '';
+  $$('#cmp-guardadas li[data-cmp]').forEach((li) => {
+    li.onclick = async (e) => {
+      if (e.target.closest('[data-cmp-del]')) {
+        if (!confirm('¿Eliminar esta comparación?')) return;
+        COMPS = l.filter((c) => c.id !== li.dataset.cmp);
+        await guardarComparaciones();
+        if (!$('#cmp-copiar')) { $('#comparacion').innerHTML = ''; }
+        listaComparaciones();
+        return;
+      }
+      mostrarComparacion(l.find((c) => c.id === li.dataset.cmp));
+      $('#comparacion').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    li.onkeydown = (e) => { if (e.key === 'Enter') li.onclick(e); };
+  });
+}
+listaComparaciones();
 
 // Lecturas guardadas con la clave anterior: se abren con esa clave y se vuelven a guardar con la nueva.
 async function recuperarAnteriores() {
