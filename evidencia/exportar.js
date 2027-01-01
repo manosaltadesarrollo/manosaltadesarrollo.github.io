@@ -1,8 +1,8 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20261216c';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20261216c';
-import { resultadosMarkdown } from './resultados.js?v=20261216c';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20270101a';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20270101a';
+import { resultadosMarkdown } from './resultados.js?v=20270101a';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
@@ -16,6 +16,22 @@ const pct = (lista) => {
   const ap = (lista || []).filter((x) => x.estado !== 'no_aplica');
   return ap.length ? Math.round(ap.reduce((n, x) => n + (x.estado === 'cumple' ? 1 : x.estado === 'parcial' ? 0.5 : 0), 0) / ap.length * 100) : null;
 };
+
+// Comparación de dos estudios en Markdown (para copiar o NotebookLM).
+export function comparacionMarkdown(cmp) {
+  const r = cmp.resultado, cel = (t) => String(t || '').replace(/\|/g, '/').replace(/\n+/g, ' ');
+  const ref = (x) => `${x.titulo}${x.cita ? ' — ' + x.cita : ''}${x.doi ? ` (https://doi.org/${x.doi})` : ''}`;
+  const L = [`# Comparación de dos estudios`, '', `- **Estudio A:** ${ref(cmp.a)}`, `- **Estudio B:** ${ref(cmp.b)}`, '',
+    '## Resumen', r.resumen, '', `**Relación entre los resultados:** ${r.relacion}`, '',
+    '## Comparación punto por punto', '', '| Aspecto | Estudio A | Estudio B |', '|---|---|---|',
+    ...r.tabla.map((x) => `| ${cel(x.aspecto)} | ${cel(x.a)} | ${cel(x.b)} |`), '',
+    '## Por qué difieren los resultados', ...r.diferencias_clave.map((x) => `- **${x.diferencia}** ${x.por_que_importa}`), '',
+    '## ¿Cuál pesa más?', r.cual_pesa_mas, '', '## Conclusión', r.conclusion, '', '## En la práctica', r.aplicacion_practica];
+  if (r.que_falta?.length) L.push('', '## Qué falta investigar', ...r.que_falta.map((x) => `- ${x}`));
+  if (r.preguntas_ateneo?.length) L.push('', '## Preguntas para el ateneo', ...r.preguntas_ateneo.map((x, i) => `${i + 1}. ${x}`));
+  L.push('', `*Comparación hecha con IA (${cmp.fecha ? new Date(cmp.fecha).toLocaleDateString('es-AR') : ''}): verificá los datos en los artículos originales.*`);
+  return L.join('\n');
+}
 
 export function resumenFila(st) {
   const nv = niveles(st.disenoId, st.pregunta);
