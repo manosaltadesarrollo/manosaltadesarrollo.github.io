@@ -1,8 +1,8 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20270102e';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20270102e';
-import { resultadosMarkdown } from './resultados.js?v=20270102e';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20270103a';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20270103a';
+import { resultadosMarkdown } from './resultados.js?v=20270103a';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
