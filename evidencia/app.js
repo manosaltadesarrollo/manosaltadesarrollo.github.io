@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20270101a';
-import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270101a';
-import * as Biblio from './almacen.js?v=20270101a';
-import * as Acceso from './acceso.js?v=20270101a';
-import { generarPresentacion } from './presentacion.js?v=20270101a';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270101a';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270101a';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270101a';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270101a';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270101a';
+} from './guias.js?v=20270102b';
+import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270102b';
+import * as Biblio from './almacen.js?v=20270102b';
+import * as Acceso from './acceso.js?v=20270102b';
+import { generarPresentacion } from './presentacion.js?v=20270102b';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270102b';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270102b';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270102b';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270102b';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270102b';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, compararEstudios, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20270101a';
+} from './servicios.js?v=20270102b';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -546,7 +546,7 @@ function enlazarAutor() {
     const actual = E, r = E.ia.resultado;
     $('#btn-autor').disabled = true; $('#autor-prog').classList.remove('hidden');
     try {
-      const n = await preguntasAutor({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: r });
+      const n = await conPantalla(() => preguntasAutor({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: r }));
       if (!r.preguntas_autor?.length) r.preguntas_autor = n.preguntas_autor;
       if (!r.preguntas_charla?.length) r.preguntas_charla = n.preguntas_charla;
       if (!r.preguntas_autor.length && !r.preguntas_charla.length) throw new Error('No se pudieron generar las preguntas. Probá de nuevo.');
@@ -1050,7 +1050,7 @@ async function evaluarAteneo(actual) {
   $('#btn-res-ia')?.classList.add('hidden');
   $('#res-ia-prog')?.classList.remove('hidden');
   try {
-    r.evaluacion = await evaluarResultados({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: { titulo: actual.articulo.titulo }, datos: resumenParaIA(actual.cuestionario, r.stats) });
+    r.evaluacion = await conPantalla(() => evaluarResultados({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: { titulo: actual.articulo.titulo }, datos: resumenParaIA(actual.cuestionario, r.stats) }));
     if (E !== actual) return;
     guardarHistorial();
     pintarResultados();
@@ -1135,7 +1135,7 @@ async function correrCuestionario() {
   const t0 = Date.now();
   const tick = setInterval(() => { const t = $('#cuest-prog-txt'); if (t) t.textContent = `Armando las preguntas… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
   try {
-    const c = await generarCuestionario({ apiKey: key, modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: actual.ia.resultado, figuras: actual.figuras || [], nivel: nivelCuest(), signal: abortCuest.signal });
+    const c = await conPantalla(() => generarCuestionario({ apiKey: key, modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', articulo: actual.articulo, analisis: actual.ia.resultado, figuras: actual.figuras || [], nivel: nivelCuest(), signal: abortCuest.signal }));
     if (E !== actual) return;
     E.cuestionario = c;
     renderCuestionario();
@@ -1170,7 +1170,7 @@ async function correrIA() {
     if (txt && !txt.dataset.chars) txt.textContent = `Leyendo y analizando el artículo… ${s} s`;
   }, 1000);
   try {
-    const res = await analizarConClaude({
+    const res = await conPantalla(() => analizarConClaude({
       apiKey: key,
       modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5',
       articulo: actual.articulo,
@@ -1180,7 +1180,7 @@ async function correrIA() {
       plantillaSugerida: actual.lc.clave,
       signal: abortIA.signal,
       onProgreso: (n) => { const t = $('#ia-prog-txt'); if (t) { t.dataset.chars = n; t.textContent = `Redactando el informe… (${Math.round(n / 1000)} mil caracteres)`; } },
-    });
+    }));
     if (E !== actual) return;
     E.ia = { ...res, lcClave: res.resultado.lectura_critica.plantilla };
     const r = res.resultado;
@@ -1327,6 +1327,33 @@ function renderSimilares() {
 // ---------------------------------------------------------------------------
 // Informe, historial y configuración
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Mantener la pantalla encendida mientras la IA trabaja
+// ---------------------------------------------------------------------------
+// En el iPad, si la pantalla se apaga el navegador congela la pestaña y el
+// pedido a la IA se pierde. Mientras haya una tarea en curso pedimos al
+// navegador que no apague la pantalla (Wake Lock). Si el navegador no lo
+// permite, todo sigue funcionando igual: solo hay que dejar la pantalla prendida.
+let wakeLock = null, tareasIA = 0;
+async function pedirWakeLock() {
+  if (wakeLock || tareasIA <= 0 || document.visibilityState !== 'visible') return;
+  try {
+    wakeLock = await navigator.wakeLock?.request('screen') || null;
+    wakeLock?.addEventListener?.('release', () => { wakeLock = null; });
+  } catch { wakeLock = null; } // el navegador no lo permite
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pedirWakeLock(); });
+// Envuelve una tarea larga de IA: pantalla encendida mientras dura.
+async function conPantalla(fn) {
+  tareasIA++;
+  pedirWakeLock();
+  try { return await fn(); }
+  finally {
+    if (--tareasIA <= 0) { tareasIA = 0; try { await wakeLock?.release(); } catch { /* ya liberado */ } wakeLock = null; }
+  }
+}
+const AVISO_PANTALLA = 'Dejá esta pestaña abierta: el análisis lo hace tu dispositivo, así que si la cerrás se interrumpe. La pantalla se mantiene encendida sola mientras dura.';
+
 // En el informe, cada término técnico enlaza a su definición en el diccionario publicado.
 const URL_GLOSARIO = 'https://cirugiademanosalta.com/evidencia/glosario.html';
 function informeTexto() { return enlazarMarkdown(informeMarkdown(E), URL_GLOSARIO); }
@@ -1396,6 +1423,22 @@ const BIB = { busqueda: '', lista: [], comparar: false, elegidas: [] };
 const COLOR_J = { I: 'jI', II: 'jII', III: 'jIII', IV: 'jIV', V: 'jV' };
 const fechaCorta = (f) => new Date(f).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
 
+// Barra de "elegí dos lecturas": se muestra arriba y abajo de la lista, para
+// que esté a la vista se haya tocado el botón donde se haya tocado.
+function barraComparar(abajo) {
+  if (!BIB.comparar) return '';
+  const el = (i) => {
+    const x = BIB.lista.find((y) => y.id === BIB.elegidas[i]);
+    return `<div class="cmp-slot ${x ? 'ok' : ''}"><span class="cmp-tag ${i ? 'b' : 'a'}">${i ? 'B' : 'A'}</span> ${x ? esc(x.articulo?.titulo || 'Sin título') : '<i>tocá una lectura de la lista</i>'}</div>`;
+  };
+  const listo = BIB.elegidas.length === 2;
+  return `<div class="alert info no-print cmp-barra"${abajo ? ' id="cmp-barra-abajo"' : ''}>
+    <b>Comparar dos estudios.</b> Tocá dos lecturas de la lista; volvé a tocarlas para desmarcarlas.
+    <div class="cmp-slots">${el(0)}${el(1)}</div>
+    <div class="row" style="margin-top:8px"><button class="btn sm pri" type="button" data-cmp-ir ${listo ? '' : 'disabled'}>${listo ? 'Comparar las dos elegidas' : `Elegí ${2 - BIB.elegidas.length} más`}</button>
+    <button class="btn sm" type="button" data-cmp-no>Cancelar</button></div></div>`;
+}
+
 async function renderBiblioteca() {
   const el = $('#biblioteca');
   BIB.lista = await Biblio.listar();
@@ -1405,7 +1448,7 @@ async function renderBiblioteca() {
   const n = BIB.lista.length;
   const fila = (x) => {
     const f = resumenFila(x), j = String(f.jbjs || '').replace(/[^IV].*/, '');
-    return `<li data-id="${esc(x.id)}" tabindex="0" role="button" style="cursor:pointer">
+    return `<li data-id="${esc(x.id)}" tabindex="0" role="button" style="cursor:pointer" class="${BIB.comparar && BIB.elegidas.includes(x.id) ? 'elegida' : ''}">
       <div class="nv-mini ${COLOR_J[j] || ''}" title="Nivel JBJS">${esc(j || '—')}</div>
       <div class="grow"><div class="name">${esc(x.articulo?.titulo || 'Sin título')}</div>
       <div class="sub">${esc([x.articulo?.revista, x.articulo?.anio].filter(Boolean).join(' '))} · ${esc(f.diseno)} · CEBM ${esc(f.cebm)}${f.validez && f.validez !== '—' ? ' · validez ' + esc(String(f.validez).toLowerCase()) : ''}${x.ia ? ' · <span class="pill">IA</span>' : ''}${x.lc?.conclusion ? ' · <span class="pill ok">con conclusión</span>' : ''}</div>
@@ -1417,13 +1460,16 @@ async function renderBiblioteca() {
     ${nBloq ? `<div class="alert info">Hay <b>${nBloq} lectura${nBloq > 1 ? 's' : ''} guardada${nBloq > 1 ? 's' : ''} con tu clave anterior</b>: no se borr${nBloq > 1 ? 'aron' : 'ó'}, pero no se ${nBloq > 1 ? 'pueden' : 'puede'} abrir con la clave nueva. <button class="btn sm pri" type="button" id="bib-recuperar">Recuperar con la clave anterior</button></div>` : ''}
     <p class="sub" style="margin:0 0 10px">Cada análisis se guarda solo en este dispositivo, con tus respuestas, tu conclusión, el análisis con IA y el PDF, para reabrirlo cuando quieras. Para no perderlas o pasarlas a otro dispositivo, hacé una <b>copia de seguridad</b> y guardala en Archivos, iCloud o Drive.</p>
     ${n > 3 ? `<input class="i" id="bib-buscar" type="search" placeholder="Buscar por título, autor, revista, diseño o tu conclusión…" value="${esc(BIB.busqueda)}">` : ''}
-    ${BIB.comparar ? `<div class="alert info no-print">Elegí <b>dos lecturas</b> para compararlas (${BIB.elegidas.length} de 2). <button class="btn sm pri" type="button" id="bib-comparar-ir" ${BIB.elegidas.length === 2 ? '' : 'disabled'}>Comparar las elegidas</button> <button class="btn sm" type="button" id="bib-comparar-no">Cancelar</button></div>` : ''}
+${barraComparar()}
     <ul class="list" id="bib-lista">${vis.length ? vis.map(fila).join('') : `<li class="sub">${n ? 'Ninguna lectura coincide con la búsqueda.' : 'Todavía no analizaste artículos. Cuando analices uno, va a aparecer acá.'}</li>`}</ul>
     <div class="row" style="margin-top:12px">
       ${n ? `<button class="btn sm pri" id="bib-dossier" type="button" title="Las lecturas mostradas en un solo documento, ordenadas por nivel de evidencia">Dossier para NotebookLM${q ? ' (filtradas)' : ''}</button>
       <button class="btn sm" id="bib-exportar" type="button">Copia de seguridad</button>` : ''}
       <label class="btn sm" style="cursor:pointer">Restaurar copia<input type="file" id="bib-importar" accept=".json,application/json" hidden></label>
       ${n >= 2 && !BIB.comparar ? `<button class="btn sm" id="bib-comparar" type="button" title="La IA compara dos lecturas guardadas: en qué difieren y por qué sus resultados coinciden o parecen opuestos">Comparar dos estudios</button>` : ''}
+    </div>
+    ${BIB.comparar ? barraComparar(true) : ''}
+    <div class="row" style="margin-top:12px">
       <button class="btn sm" id="bib-ateneo" type="button" title="Si perdiste la lectura, la arma de nuevo con las preguntas y las respuestas de los formularios">Recuperar un ateneo desde sus formularios</button>
     </div>`;
   $('#bib-recuperar')?.addEventListener('click', recuperarAnteriores);
@@ -1434,9 +1480,9 @@ async function renderBiblioteca() {
     const pos = e.target.selectionStart;
     renderBiblioteca().then(() => { const nb = $('#bib-buscar'); if (nb) { nb.focus(); nb.setSelectionRange(pos, pos); } });
   };
-  $('#bib-comparar')?.addEventListener('click', () => { BIB.comparar = true; BIB.elegidas = []; renderBiblioteca(); });
-  $('#bib-comparar-no')?.addEventListener('click', () => { BIB.comparar = false; BIB.elegidas = []; renderBiblioteca(); });
-  $('#bib-comparar-ir')?.addEventListener('click', () => compararElegidas());
+  $('#bib-comparar')?.addEventListener('click', () => { BIB.comparar = true; BIB.elegidas = []; renderBiblioteca().then(() => $('.cmp-barra')?.scrollIntoView({ behavior: 'smooth', block: 'center' })); });
+  $$('#biblioteca [data-cmp-no]').forEach((b) => b.onclick = () => { BIB.comparar = false; BIB.elegidas = []; renderBiblioteca(); });
+  $$('#biblioteca [data-cmp-ir]').forEach((b) => b.onclick = () => compararElegidas());
   $$('#bib-lista li[data-id]').forEach((li) => {
     li.onclick = (e) => {
       if (BIB.comparar) {
@@ -1496,36 +1542,84 @@ function paraComparar(x) {
   return {
     titulo: a.titulo, autores: a.autores, revista: a.revista, anio: a.anio, doi: a.doi || '',
     diseno: f.diseno, nivel_cebm: f.cebm, nivel_jbjs: f.jbjs, validez: f.validez, certeza_grade: f.grade,
+    tipo_de_publicacion: (a.pubTypes || []).join(', '),
+    datos_extraidos: x.datos || null,
     resumen_del_articulo: a.resumen || '',
-    analisis_critico: ia ? { pico: ia.pico, resumen: ia.resumen, resultados_clave: ia.resultados_clave, estadistica: ia.estadistica, riesgo_sesgo: ia.riesgo_sesgo ? { herramienta: ia.riesgo_sesgo.herramienta, global: ia.riesgo_sesgo.global } : null, fortalezas: ia.fortalezas, limitaciones: ia.limitaciones, alertas: ia.alertas, aplicabilidad_clinica: ia.aplicabilidad_clinica, conclusion: ia.conclusion } : null,
+    analisis_critico: ia ? {
+      pico: ia.pico, resumen: ia.resumen, resultados_clave: ia.resultados_clave, estadistica: ia.estadistica,
+      riesgo_sesgo: ia.riesgo_sesgo || null, grade: ia.grade || null, guia_reporte: ia.guia_reporte || null,
+      fortalezas: ia.fortalezas, limitaciones: ia.limitaciones, alertas: ia.alertas,
+      aplicabilidad_clinica: ia.aplicabilidad_clinica, conclusion: ia.conclusion,
+      lectura_critica: ia.lectura_critica || null, figuras_clave: ia.figuras_clave || null,
+    } : null,
+    figuras: (x.figuras || []).map((f) => ({ etiqueta: f.etiqueta, leyenda: f.leyenda })).filter((f) => f.leyenda),
     conclusion_del_lector: x.lc?.conclusion || '',
-    texto: (a.texto || '').slice(0, 40000),
+    texto_completo: (a.texto || '').slice(0, 150000),
   };
 }
 async function compararElegidas() {
-  if (!apiKey()) { aviso('Para comparar con IA, cargá la clave de API en Configuración.'); abrirConfig(); return; }
-  const [ia, ib] = BIB.elegidas;
-  BIB.comparar = false; BIB.elegidas = [];
-  renderBiblioteca();
-  const [xa, xb] = await Promise.all([Biblio.obtener(ia), Biblio.obtener(ib)]);
-  if (!xa || !xb) { aviso('No se pudieron abrir las dos lecturas.'); return; }
-  const ref = (x) => ({ id: x.id, titulo: x.articulo.titulo, cita: citaCorta(x.articulo), doi: x.articulo.doi || '', diseno: resumenFila(x).diseno });
   const el = $('#comparacion');
-  el.classList.remove('hidden');
-  el.innerHTML = `<h2>Comparación de dos estudios</h2>
-    <div class="cmp-ab"><div><span class="cmp-tag a">A</span> ${esc(xa.articulo.titulo)}</div><div><span class="cmp-tag b">B</span> ${esc(xb.articulo.titulo)}</div></div>
-    <p><span class="spinner"></span> La IA está comparando los dos estudios… (puede tardar uno o dos minutos)</p>`;
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const fallo = (msg) => { el.classList.remove('hidden'); el.innerHTML = `<h2>Comparación de dos estudios</h2><div class="alert danger">${esc(msg)}</div>`; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); listaComparaciones(); };
   try {
-    const r = await compararEstudios({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', a: paraComparar(xa), b: paraComparar(xb) });
+    if (BIB.elegidas.length !== 2) { aviso('Elegí dos lecturas para comparar.'); return; }
+    const [ia, ib] = BIB.elegidas;
+    if (!apiKey()) {
+      BIB.comparar = false; BIB.elegidas = [];
+      renderBiblioteca();
+      fallo('Para comparar con IA hace falta la clave de API. Cargala en Configuración, arriba a la derecha, y volvé a intentarlo.');
+      abrirConfig();
+      return;
+    }
+    BIB.comparar = false; BIB.elegidas = [];
+    renderBiblioteca();
+    const [xa, xb] = await Promise.all([Biblio.obtener(ia), Biblio.obtener(ib)]);
+    if (!xa || !xb) { fallo('No se pudieron abrir las dos lecturas elegidas.'); return; }
+    const ref = (x) => ({ id: x.id, titulo: x.articulo.titulo, cita: citaCorta(x.articulo), doi: x.articulo.doi || '', diseno: resumenFila(x).diseno });
+    const sinTexto = [xa, xb].filter((x) => !(x.articulo.texto || '').trim()).map((x) => x.articulo.titulo);
+    el.classList.remove('hidden');
+    el.innerHTML = `<h2>Comparación de dos estudios</h2>
+      <div class="cmp-ab"><div><span class="cmp-tag a">A</span> ${esc(xa.articulo.titulo)}</div><div><span class="cmp-tag b">B</span> ${esc(xb.articulo.titulo)}</div></div>
+      ${sinTexto.length ? `<div class="alert warn">Sin el texto completo de ${sinTexto.length === 2 ? 'los dos artículos' : '“' + esc(sinTexto[0]) + '”'}: la comparación se va a hacer con el resumen y el análisis crítico, así que va a tener menos detalle. Para la mejor comparación, reabrí esa lectura, subí el PDF y volvé a analizarla.</div>` : ''}
+      <p><span class="spinner"></span> La IA está leyendo los dos estudios y comparándolos… (suele tardar uno o dos minutos)</p>
+      <p class="sub">${esc(AVISO_PANTALLA)}</p>`;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await pendienteGuardar({ a: ia, b: ib, ta: xa.articulo.titulo, tb: xb.articulo.titulo, fecha: Date.now() });
+    const r = await conPantalla(() => compararEstudios({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', a: paraComparar(xa), b: paraComparar(xb) }));
     const cmp = { id: Date.now().toString(36), fecha: new Date().toISOString(), a: ref(xa), b: ref(xb), resultado: r };
     (await comparaciones()).unshift(cmp);
     await guardarComparaciones();
+    await pendienteGuardar(null);
     mostrarComparacion(cmp);
   } catch (e) {
-    el.innerHTML = `<h2>Comparación de dos estudios</h2><div class="alert danger">${esc(mensajeError(e))}</div>`;
-    await listaComparaciones();
+    console.warn('comparación', e);
+    await pendienteGuardar(null);
+    fallo(mensajeError(e));
   }
+}
+
+// Si la pestaña se cerró o se congeló en mitad de una comparación, al volver se
+// ofrece retomarla (el pedido a la IA no sobrevive: hay que rehacerlo).
+const LS_CMP_PEND = 'evidencia.cmp.pendiente';
+async function pendienteGuardar(x) {
+  try { if (!x) localStorage.removeItem(LS_CMP_PEND); else localStorage.setItem(LS_CMP_PEND, JSON.stringify(await Acceso.cifrar(JSON.stringify(x)))); } catch { /* sin espacio */ }
+}
+async function pendienteLeer() {
+  try {
+    const c = localStorage.getItem(LS_CMP_PEND);
+    if (!c) return null;
+    const x = JSON.parse(await Acceso.descifrar(JSON.parse(c)));
+    if (Date.now() - (x.fecha || 0) > 24 * 3600 * 1000) { await pendienteGuardar(null); return null; }
+    return x;
+  } catch { return null; }
+}
+async function avisoPendiente() {
+  const x = await pendienteLeer();
+  const el = $('#comparacion');
+  if (!x || $('#cmp-copiar')) return;
+  el.classList.remove('hidden');
+  el.insertAdjacentHTML('afterbegin', `<div class="alert warn no-print" id="cmp-pend">Quedó una comparación sin terminar (se cerró o se suspendió la pantalla): <b>${esc(x.ta)}</b> y <b>${esc(x.tb)}</b>. <button class="btn sm pri" type="button" id="cmp-pend-si">Retomarla</button> <button class="btn sm" type="button" id="cmp-pend-no">Descartar</button></div>`);
+  $('#cmp-pend-si').onclick = () => { BIB.elegidas = [x.a, x.b]; $('#cmp-pend').remove(); compararElegidas(); };
+  $('#cmp-pend-no').onclick = async () => { await pendienteGuardar(null); $('#cmp-pend').remove(); listaComparaciones(); };
 }
 function mostrarComparacion(cmp) {
   const el = $('#comparacion'), r = cmp.resultado;
@@ -1540,10 +1634,13 @@ function mostrarComparacion(cmp) {
     <div class="cmp-scroll"><table class="tabla cmp-tabla"><thead><tr><th>Aspecto</th><th><span class="cmp-tag a">A</span></th><th><span class="cmp-tag b">B</span></th></tr></thead><tbody>
       ${r.tabla.map((x) => `<tr><td><b>${esc(x.aspecto)}</b></td><td>${esc(x.a)}</td><td>${esc(x.b)}</td></tr>`).join('')}
     </tbody></table></div>
+    ${r.coincidencias?.length ? `<h3>En qué coinciden</h3>${lista(r.coincidencias)}` : ''}
     ${r.diferencias_clave?.length ? `<h3>Por qué difieren los resultados</h3><ol class="cmp-dif">${r.diferencias_clave.map((x) => `<li><b>${esc(x.diferencia)}</b><div class="sub">${esc(x.por_que_importa)}</div></li>`).join('')}</ol>` : ''}
+    ${r.reconciliacion ? `<h3>Cómo se explican los dos juntos</h3><div class="reval" style="padding:12px 16px"><p style="margin:0">${esc(r.reconciliacion)}</p></div>` : ''}
     ${r.cual_pesa_mas ? `<h3>¿Cuál pesa más?</h3><p>${esc(r.cual_pesa_mas)}</p>` : ''}
     <div class="conclusion"><b>Conclusión:</b> ${esc(r.conclusion)}</div>
     ${r.aplicacion_practica ? `<h3>En la práctica</h3><p>${esc(r.aplicacion_practica)}</p>` : ''}
+    ${r.no_se_puede_concluir?.length ? `<h3>Lo que NO se puede concluir</h3>${lista(r.no_se_puede_concluir)}` : ''}
     ${r.que_falta?.length ? `<h3>Qué falta investigar</h3>${lista(r.que_falta)}` : ''}
     ${r.preguntas_ateneo?.length ? `<h3>Preguntas para el ateneo</h3><ol>${r.preguntas_ateneo.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
     <p class="sub">Comparación hecha con IA el ${fechaCorta(cmp.fecha)}: puede contener errores, verificá los datos en los artículos originales.</p>
@@ -1584,7 +1681,7 @@ async function listaComparaciones() {
     li.onkeydown = (e) => { if (e.key === 'Enter') li.onclick(e); };
   });
 }
-listaComparaciones();
+listaComparaciones().then(avisoPendiente);
 
 // Lecturas guardadas con la clave anterior: se abren con esa clave y se vuelven a guardar con la nueva.
 async function recuperarAnteriores() {

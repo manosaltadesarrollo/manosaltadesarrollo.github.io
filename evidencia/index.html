@@ -140,6 +140,11 @@ details.figuras{margin-top:10px}details.figuras summary{cursor:pointer;font-weig
 .preg-autor{list-style:none;counter-reset:pa;padding:0;margin:10px 0}
 .preg-autor>li{counter-increment:pa;position:relative;background:var(--card);border-radius:10px;padding:10px 12px 10px 50px;margin:0 0 10px;box-shadow:var(--shadow)}
 .preg-autor>li::before{content:counter(pa);position:absolute;left:12px;top:10px;width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.cmp-barra .cmp-slots{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 0}
+@media (max-width:640px){.cmp-barra .cmp-slots{grid-template-columns:1fr}}
+.cmp-slot{background:var(--card);border:1px dashed var(--line);border-radius:8px;padding:6px 10px;font-size:.92em}
+.cmp-slot.ok{border-style:solid;border-color:var(--pri)}
+#bib-lista li.elegida{outline:2px solid var(--pri);outline-offset:-2px;background:var(--pri2)}
 .cmp-ab{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 12px}.cmp-ab>div{background:var(--gris2);border-radius:10px;padding:10px 12px}
 @media (max-width:640px){.cmp-ab{grid-template-columns:1fr}}
 .cmp-tag{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;color:#fff;font-weight:700;font-size:.8em;vertical-align:middle}.cmp-tag.a{background:var(--pri)}.cmp-tag.b{background:var(--acc)}
@@ -306,6 +311,6 @@ dialog.dlg-gl{max-width:min(560px,94vw);border:0;border-radius:14px;padding:16px
   </div>
 </dialog>
 
-<script type="module" src="app.js?v=20270101a"></script>
+<script type="module" src="app.js?v=20270102b"></script>
 </body>
 </html>
