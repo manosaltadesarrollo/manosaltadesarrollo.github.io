@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20270103b';
-import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270103b';
-import * as Biblio from './almacen.js?v=20270103b';
-import * as Acceso from './acceso.js?v=20270103b';
-import { generarPresentacion } from './presentacion.js?v=20270103b';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270103b';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270103b';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270103b';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270103b';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270103b';
+} from './guias.js?v=20270103c';
+import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270103c';
+import * as Biblio from './almacen.js?v=20270103c';
+import * as Acceso from './acceso.js?v=20270103c';
+import { generarPresentacion } from './presentacion.js?v=20270103c';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270103c';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270103c';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270103c';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270103c';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270103c';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, compararEstudios, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20270103b';
+} from './servicios.js?v=20270103c';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1450,18 +1450,28 @@ function mostrarGlobo(el, texto) {
   globoEl.setAttribute('role', 'tooltip');
   globoEl.textContent = texto;
   document.body.appendChild(globoEl);
-  const r = el.getBoundingClientRect(), g = globoEl.getBoundingClientRect();
-  const margen = 8;
-  let x = r.left + r.width / 2 - g.width / 2;
-  x = Math.max(margen, Math.min(x, innerWidth - g.width - margen));
-  let y = r.bottom + 10, arriba = false;
-  if (y + g.height > innerHeight - margen && r.top - g.height - 10 > margen) { y = r.top - g.height - 10; arriba = true; }
+  const r = el.getBoundingClientRect(), margen = 8;
+  // Sale por abajo y a la derecha del número, con la flechita apuntándolo: así
+  // no tapa ni ese número ni el de la fila de abajo, que están todos a la izquierda.
+  const aDerecha = innerWidth - (r.right + 6) - margen >= 220;
+  let x = aDerecha ? r.right + 6 : margen;
+  globoEl.style.maxWidth = `${Math.min(320, innerWidth - x - margen)}px`;
+  const g = globoEl.getBoundingClientRect();
+  let y = r.bottom + (aDerecha ? 2 : 10), arriba = false;
+  if (y + g.height > innerHeight - margen && r.top - g.height - 10 > margen) { y = r.top - g.height - (aDerecha ? 2 : 10); arriba = true; }
   globoEl.classList.toggle('arriba', arriba);
+  globoEl.classList.toggle('lado', aDerecha);
   globoEl.style.left = `${Math.round(x)}px`;
   globoEl.style.top = `${Math.round(y)}px`;
-  // La flechita apunta al centro del número.
-  globoEl.style.setProperty('--flecha', `${Math.round(Math.max(12, Math.min(r.left + r.width / 2 - x, g.width - 12)))}px`);
+  // La flechita apunta al número: desde el costado izquierdo cuando el globo
+  // sale a la derecha, o desde arriba cuando sale justo debajo.
+  if (aDerecha) globoEl.style.setProperty('--flechaY', `${Math.round(Math.max(12, Math.min(r.top + r.height / 2 - y, g.height - 12)))}px`);
+  else {
+    const centro = r.left + r.width / 2 - x;
+    globoEl.style.setProperty('--flecha', `${Math.round(Math.max(14, Math.min(centro, g.width - 14)))}px`);
+  }
 }
+
 document.addEventListener('pointerover', (e) => {
   if (e.pointerType !== 'mouse') return;
   const el = e.target.closest?.('.nv-mini[data-nivel]');
