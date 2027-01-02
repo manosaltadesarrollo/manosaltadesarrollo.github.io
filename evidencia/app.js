@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20270103a';
-import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270103a';
-import * as Biblio from './almacen.js?v=20270103a';
-import * as Acceso from './acceso.js?v=20270103a';
-import { generarPresentacion } from './presentacion.js?v=20270103a';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270103a';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270103a';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270103a';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270103a';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270103a';
+} from './guias.js?v=20270103b';
+import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270103b';
+import * as Biblio from './almacen.js?v=20270103b';
+import * as Acceso from './acceso.js?v=20270103b';
+import { generarPresentacion } from './presentacion.js?v=20270103b';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270103b';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270103b';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270103b';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270103b';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270103b';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, compararEstudios, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20270103a';
+} from './servicios.js?v=20270103b';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -97,7 +97,7 @@ function ordenar(items, orden) {
 function itemHTML(x) {
   const clave = x.pmid || x.doi || x.titulo;
   return `<li>
-    <div class="nv-mini j${esc(String(x.nivel.jbjs).replace(/[^IV].*/, ''))}" title="${esc(tituloNivel(String(x.nivel.jbjs).replace(/[^IV].*/, ''), String(x.nivel.cebm || '').match(/[1-5]/)?.[0]) + ' Estimado por el tipo de publicación.')}" tabindex="0">${esc(String(x.nivel.jbjs).split('-')[0])}</div>
+    <div class="nv-mini j${esc(String(x.nivel.jbjs).replace(/[^IV].*/, ''))}" data-nivel="${esc(tituloNivel(String(x.nivel.jbjs).replace(/[^IV].*/, ''), String(x.nivel.cebm || '').match(/[1-5]/)?.[0]) + ' Estimado por el tipo de publicación.')}" tabindex="0">${esc(String(x.nivel.jbjs).split('-')[0])}</div>
     <div class="grow">
       <div class="name">${esc(x.titulo)}</div>
       <div class="sub">${esc(x.autores)} · <em>${esc(x.revista)}</em> ${esc(x.anio)}</div>
@@ -1288,7 +1288,7 @@ function renderSimilares() {
     <form class="row" id="form-buscar-sim"><input class="i grow" id="q-sim" placeholder="Refinar búsqueda en PubMed (p. ej.: carpal tunnel release AND randomized)"><button class="btn">Buscar</button></form>
     <ul class="list sim">${items.slice(0, 40).map((x) => `
       <li>
-        <div class="nv-mini j${esc(String(x.nivel.jbjs).replace(/[^IV].*/, ''))}" title="${esc(tituloNivel(String(x.nivel.jbjs).replace(/[^IV].*/, ''), String(x.nivel.cebm || '').match(/[1-5]/)?.[0]) + ' Estimado por el tipo de publicación.')}" tabindex="0">${esc(String(x.nivel.jbjs).split('-')[0])}</div>
+        <div class="nv-mini j${esc(String(x.nivel.jbjs).replace(/[^IV].*/, ''))}" data-nivel="${esc(tituloNivel(String(x.nivel.jbjs).replace(/[^IV].*/, ''), String(x.nivel.cebm || '').match(/[1-5]/)?.[0]) + ' Estimado por el tipo de publicación.')}" tabindex="0">${esc(String(x.nivel.jbjs).split('-')[0])}</div>
         <div class="grow">
           <div class="name">${esc(x.titulo)}</div>
           <div class="sub">${esc(x.autores)} · <em>${esc(x.revista)}</em> ${esc(x.anio)}</div>
@@ -1437,6 +1437,51 @@ const CEBM_QUE = {
   4: 'serie de casos, casos y controles, o controles históricos',
   5: 'razonamiento a partir de mecanismos: estudios de laboratorio, en animales o en modelos, u opinión',
 };
+// Un cuadrito de aclaración que sale del recuadro del nivel, en vez de empujar
+// el texto de la fila. Sirve con el mouse encima y también al tocarlo.
+let globoEl = null, globoDe = null;
+function cerrarGlobo() { globoEl?.remove(); globoEl = null; globoDe = null; }
+function mostrarGlobo(el, texto) {
+  cerrarGlobo();
+  if (!texto) return;
+  globoDe = el;
+  globoEl = document.createElement('div');
+  globoEl.className = 'globo';
+  globoEl.setAttribute('role', 'tooltip');
+  globoEl.textContent = texto;
+  document.body.appendChild(globoEl);
+  const r = el.getBoundingClientRect(), g = globoEl.getBoundingClientRect();
+  const margen = 8;
+  let x = r.left + r.width / 2 - g.width / 2;
+  x = Math.max(margen, Math.min(x, innerWidth - g.width - margen));
+  let y = r.bottom + 10, arriba = false;
+  if (y + g.height > innerHeight - margen && r.top - g.height - 10 > margen) { y = r.top - g.height - 10; arriba = true; }
+  globoEl.classList.toggle('arriba', arriba);
+  globoEl.style.left = `${Math.round(x)}px`;
+  globoEl.style.top = `${Math.round(y)}px`;
+  // La flechita apunta al centro del número.
+  globoEl.style.setProperty('--flecha', `${Math.round(Math.max(12, Math.min(r.left + r.width / 2 - x, g.width - 12)))}px`);
+}
+document.addEventListener('pointerover', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  const el = e.target.closest?.('.nv-mini[data-nivel]');
+  if (el && el !== globoDe) mostrarGlobo(el, el.dataset.nivel);
+  else if (!el && globoEl && !globoEl.dataset.fijo) cerrarGlobo();
+});
+document.addEventListener('click', (e) => {
+  const el = e.target.closest?.('.nv-mini[data-nivel]');
+  if (!el) { cerrarGlobo(); return; }
+  e.stopPropagation();
+  // Con el mouse, el globo ya está abierto por el "pasar por encima": el clic
+  // lo deja fijo, y recién el segundo clic lo cierra.
+  if (globoDe === el && globoEl?.dataset.fijo) { cerrarGlobo(); return; }
+  if (globoDe !== el) mostrarGlobo(el, el.dataset.nivel);
+  if (globoEl) globoEl.dataset.fijo = '1';
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarGlobo(); });
+addEventListener('scroll', cerrarGlobo, true);
+addEventListener('resize', cerrarGlobo);
+
 function tituloNivel(j, c) {
   if (j) return `Nivel de evidencia JBJS ${j} (estudio clínico, hecho en pacientes): ${JBJS_QUE[j] || 'nivel clínico asignado por el diseño'}. Cuanto más bajo el número, más fuerte la evidencia: va de I a V.`;
   if (c) return `Nivel de evidencia Oxford CEBM ${c} (estudio preclínico: de laboratorio, en animales o en modelos, no en pacientes): ${CEBM_QUE[c] || ''} No tiene nivel JBJS, porque esa escala es solo para estudios hechos en pacientes.`;
@@ -1474,7 +1519,7 @@ async function renderBiblioteca() {
     const c = (String(f.cebm || '').match(/[1-5]/) || [''])[0];
     const nv = { txt: j || c || '—', cls: j ? COLOR_J[j] || '' : c ? 'jC' : '', tit: tituloNivel(j, c) };
     return `<li data-id="${esc(x.id)}" tabindex="0" role="button" style="cursor:pointer" class="${BIB.comparar && BIB.elegidas.includes(x.id) ? 'elegida' : ''}">
-      <div class="nv-mini ${nv.cls}" title="${esc(nv.tit)}" tabindex="0" role="img" aria-label="${esc(nv.tit)}">${esc(nv.txt)}</div>
+      <div class="nv-mini ${nv.cls}" data-nivel="${esc(nv.tit)}" tabindex="0" role="img" aria-label="${esc(nv.tit)}">${esc(nv.txt)}</div>
       <div class="grow"><div class="name">${esc(x.articulo?.titulo || 'Sin título')}</div>
       <div class="sub">${esc([x.articulo?.revista, x.articulo?.anio].filter(Boolean).join(' '))} · ${esc(f.diseno)} · CEBM ${esc(f.cebm)}${f.validez && f.validez !== '—' ? ' · validez ' + esc(String(f.validez).toLowerCase()) : ''}${x.ia ? ' · <span class="pill">IA</span>' : ''}${x.lc?.conclusion ? ' · <span class="pill ok">con conclusión</span>' : ''}</div>
       <div class="sub">Guardada el ${fechaCorta(x.actualizado || x.fecha)}</div></div>
@@ -1510,16 +1555,7 @@ ${barraComparar()}
   $$('#biblioteca [data-cmp-ir]').forEach((b) => b.onclick = () => compararElegidas());
   $$('#bib-lista li[data-id]').forEach((li) => {
     li.onclick = (e) => {
-      // En una pantalla táctil no hay "pasar el mouse por encima": al tocar el
-      // recuadro del nivel se muestra la misma aclaración dentro de la fila.
-      const nvEl = e.target.closest('.nv-mini');
-      if (nvEl) {
-        e.stopPropagation();
-        const ya = li.querySelector('.nv-expl');
-        if (ya) { ya.remove(); return; }
-        li.querySelector('.grow')?.insertAdjacentHTML('beforeend', `<div class="sub nv-expl" style="margin-top:4px;color:var(--pri)">${esc(nvEl.getAttribute('title') || '')}</div>`);
-        return;
-      }
+      if (e.target.closest('.nv-mini')) return; // lo maneja el globo de aclaración
       if (BIB.comparar) {
         const id = li.dataset.id, i = BIB.elegidas.indexOf(id);
         if (i >= 0) BIB.elegidas.splice(i, 1); else { BIB.elegidas.push(id); if (BIB.elegidas.length > 2) BIB.elegidas.shift(); }
