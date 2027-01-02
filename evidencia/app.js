@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20270103c';
-import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270103c';
-import * as Biblio from './almacen.js?v=20270103c';
-import * as Acceso from './acceso.js?v=20270103c';
-import { generarPresentacion } from './presentacion.js?v=20270103c';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270103c';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270103c';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270103c';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270103c';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270103c';
+} from './guias.js?v=20270103d';
+import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270103d';
+import * as Biblio from './almacen.js?v=20270103d';
+import * as Acceso from './acceso.js?v=20270103d';
+import { generarPresentacion } from './presentacion.js?v=20270103d';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270103d';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270103d';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270103d';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270103d';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270103d';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, compararEstudios, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20270103c';
+} from './servicios.js?v=20270103d';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
