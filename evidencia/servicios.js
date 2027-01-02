@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270103c';
+import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270103d';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -656,7 +656,7 @@ Devolvé un objeto JSON con estos campos:
 - "reconciliacion": el corazón de la comparación. 3-6 frases con la explicación biológica, metodológica o clínica más probable de por qué los dos resultados pueden ser ciertos a la vez; o, si de verdad se contradicen, cuál es el error o la limitación que lo explica mejor. Sé concreto y mencioná los mecanismos, los modelos y los desenlaces por su nombre.
 - "cual_pesa_mas": cuál de los dos aporta evidencia más confiable y más aplicable a los pacientes, y por qué; si ninguno es aplicable a pacientes, decilo con todas las letras.
 - "conclusion": 3-5 frases: qué se puede concluir de los dos juntos, hoy.
-- "aplicacion_practica": qué le dirías hoy a un paciente o qué harías en la consulta con esta evidencia. Si no alcanza para cambiar nada, decilo, y aclará qué sería prudente mientras tanto.
+- "aplicacion_practica": qué implica esta evidencia para la práctica: si alcanza o no para cambiar una conducta, y qué sería prudente mientras tanto. Es una lectura de la evidencia para un ateneo, no una indicación para un paciente concreto.
 - "no_se_puede_concluir": 2 a 4 conclusiones que alguien podría sacar de estos estudios y que NO están justificadas, con el motivo. Sirve para frenar los titulares.
 - "que_falta": 2 a 4 estudios o datos concretos que harían falta para resolver la pregunta, con el diseño que tendrían.
 - "preguntas_ateneo": 3 a 5 preguntas para discutir la comparación con residentes, que obliguen a razonar y no a repetir.
@@ -669,6 +669,14 @@ Reglas:
 - El lector es cirujano, no estadístico: mantené el análisis técnico, pero cada vez que uses una medida o un término estadístico, explicá en una frase simple qué significa.
 - No seas tibio: si un estudio tiene un problema de diseño serio, decilo; si los dos son débiles para la práctica, decilo.
 - Escribí en español rioplatense, claro y conciso, sin relleno.`;
+
+// Último intento, cuando el modelo declina: la misma comparación, pedida de la
+// forma más sobria posible y solo en términos de método.
+const SISTEMA_COMPARACION_BASICO = `Compará el método de dos estudios científicos, para una clase de lectura crítica.
+
+Devolvé un objeto JSON con estos campos: "resumen" (3-5 frases con la pregunta y el hallazgo de cada uno), "relacion" (si los resultados coinciden, se complementan, parecen opuestos o se contradicen, y por qué), "tabla" (lista de objetos {aspecto, a, b} con: Pregunta de investigación, Diseño, Población o modelo, Tamaño de la muestra, Intervención, Desenlace principal, Resultado principal, Seguimiento, Nivel de evidencia, Limitación principal), "coincidencias" (2-4), "diferencias_clave" (lista de objetos {diferencia, por_que_importa}, 4-7), "reconciliacion" (por qué los dos resultados pueden ser ciertos a la vez), "cual_pesa_mas", "conclusion", "aplicacion_practica" (qué implica para la práctica, sin indicaciones para un paciente concreto), "no_se_puede_concluir" (2-4), "que_falta" (2-4) y "preguntas_ateneo" (3-5).
+
+Usá solo la información provista; si un dato no está, escribí "No informado". Un estudio en animales o en células queda en nivel 5 de Oxford CEBM y no tiene nivel JBJS. Escribí en español rioplatense, claro y conciso.`;
 
 // El texto de los dos artículos se recorta para que la suma entre en el
 // contexto del modelo con margen (unos 4 caracteres por token).
@@ -689,10 +697,11 @@ export async function compararEstudios({ apiKey, modelo, a, b, onProgreso, signa
   let tope = TOPE_TEXTO;
   let [ra, rb] = recortarPar(a, b, tope);
   const bloque = (k, x) => `<estudio_${k}>\n${JSON.stringify(x, null, 1)}\n</estudio_${k}>`;
+  let basico = false;
   const armar = (sinFormato) => ({
     model: modelo || 'claude-opus-5-5',
     max_tokens: 20000,
-    system: SISTEMA_COMPARACION,
+    system: basico ? SISTEMA_COMPARACION_BASICO : SISTEMA_COMPARACION,
     output_config: sinFormato ? { effort: 'high' } : { effort: 'high', format: { type: 'json_schema', schema: ESQUEMA_COMPARACION } },
     messages: [{ role: 'user', content: bloque('A', ra) + '\n\n' + bloque('B', rb) + '\n\nCompará los estudios A y B.' +
       (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido con esta estructura:\n' + JSON.stringify(formaDe(ESQUEMA_COMPARACION)) : '') }],
@@ -706,7 +715,7 @@ export async function compararEstudios({ apiKey, modelo, a, b, onProgreso, signa
     return st.finalMessage();
   };
   let sinFormato = false, msg;
-  for (let intento = 0; intento < 5 && !msg; intento++) {
+  for (let intento = 0; intento < 6 && !msg; intento++) {
     try { msg = await correr(armar(sinFormato)); }
     catch (e) {
       if (!(e instanceof Anthropic.BadRequestError)) throw e;
@@ -721,17 +730,17 @@ export async function compararEstudios({ apiKey, modelo, a, b, onProgreso, signa
       }
       throw e;
     }
-    // El modelo declinó: casi siempre por la cantidad de texto de los
-    // artículos. Se reintenta con menos, y por último sin el texto completo.
-    if (msg?.stop_reason === 'refusal' && tope) {
-      tope = tope > 40000 ? 40000 : 0;
-      [ra, rb] = recortarPar(a, b, tope);
+    // El modelo declinó. Se reintenta con menos texto de los artículos y, como
+    // último paso, con un pedido mínimo, solo metodológico.
+    if (msg?.stop_reason === 'refusal' && !(basico && !tope)) {
+      if (tope) { tope = tope > 40000 ? 40000 : 0; [ra, rb] = recortarPar(a, b, tope); }
+      else { basico = true; sinFormato = true; }
       msg = null;
       onProgreso?.(0);
     }
   }
   if (!msg) throw new Error('No se pudo completar la comparación. Probá de nuevo.');
-  if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó hacer la comparación, incluso usando solo el resumen y el análisis crítico de cada uno, sin el texto de los artículos.');
+  if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó hacer la comparación, incluso pidiéndosela de la forma más simple y sin el texto de los artículos. Suele pasar con temas en los que el modelo evita dar una lectura clínica; probá con otro modelo en Configuración, o comparalas una por una con "Preguntar a la IA" en el diccionario.');
   if (msg.stop_reason === 'max_tokens') throw new Error('La respuesta se cortó por longitud. Probá de nuevo.');
   return { ...normalizar(ESQUEMA_COMPARACION, extraerJSON(msg.content.filter((x) => x.type === 'text').map((x) => x.text).join(''))), modelo: msg.model };
 }
