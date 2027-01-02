@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20270103d';
-import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270103d';
-import * as Biblio from './almacen.js?v=20270103d';
-import * as Acceso from './acceso.js?v=20270103d';
-import { generarPresentacion } from './presentacion.js?v=20270103d';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270103d';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270103d';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270103d';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270103d';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270103d';
+} from './guias.js?v=20270103e';
+import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270103e';
+import * as Biblio from './almacen.js?v=20270103e';
+import * as Acceso from './acceso.js?v=20270103e';
+import { generarPresentacion } from './presentacion.js?v=20270103e';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270103e';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270103e';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270103e';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270103e';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270103e';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, compararEstudios, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20270103d';
+} from './servicios.js?v=20270103e';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1638,6 +1638,18 @@ function paraComparar(x) {
     texto_completo: (a.texto || '').slice(0, 150000),
   };
 }
+// Qué tiene cargado cada lectura, para ver de dónde sale la comparación.
+function queTiene(x) {
+  const t = (x.articulo?.texto || '').trim().length;
+  const partes = [
+    t ? `texto completo (${Math.round(t / 1000)} mil caracteres)` : 'sin texto completo',
+    (x.articulo?.resumen || '').trim() ? 'resumen' : 'sin resumen',
+    x.ia?.resultado ? 'análisis con IA' : 'sin análisis con IA',
+  ];
+  if (x.figuras?.length) partes.push(`${x.figuras.length} figuras`);
+  return esc('Aporta: ' + partes.join(' · ') + '.');
+}
+
 let abortCmp = null;
 async function compararElegidas() {
   const el = $('#comparacion');
@@ -1668,7 +1680,7 @@ async function compararElegidas() {
     const sinTexto = [xa, xb].filter((x) => !(x.articulo.texto || '').trim()).map((x) => x.articulo.titulo);
     el.classList.remove('hidden');
     el.innerHTML = `<h2>Comparación de dos estudios</h2>
-      <div class="cmp-ab"><div><span class="cmp-tag a">A</span> ${esc(xa.articulo.titulo)}</div><div><span class="cmp-tag b">B</span> ${esc(xb.articulo.titulo)}</div></div>
+      <div class="cmp-ab"><div><span class="cmp-tag a">A</span> ${esc(xa.articulo.titulo)}<div class="sub">${queTiene(xa)}</div></div><div><span class="cmp-tag b">B</span> ${esc(xb.articulo.titulo)}<div class="sub">${queTiene(xb)}</div></div></div>
       ${sinTexto.length ? `<div class="alert warn">Sin el texto completo de ${sinTexto.length === 2 ? 'los dos artículos' : '“' + esc(sinTexto[0]) + '”'}: la comparación se va a hacer con el resumen y el análisis crítico, así que va a tener menos detalle. Para la mejor comparación, reabrí esa lectura, subí el PDF y volvé a analizarla.</div>` : ''}
       <p><span class="spinner"></span> <span id="cmp-prog">Leyendo los dos estudios…</span> <button class="btn sm" type="button" id="cmp-cancelar">Cancelar</button></p>
       <p class="sub">${esc(AVISO_PANTALLA)}</p>`;
@@ -1700,7 +1712,7 @@ async function compararElegidas() {
     console.warn('comparación', e);
     await pendienteGuardar(null);
     if (e?.name === 'AbortError' || /cancelad/i.test(e?.message || '')) { el.innerHTML = ''; el.classList.add('hidden'); listaComparaciones(); return; }
-    fallo(mensajeError(e), [e?.name, e?.status, e?.message, e?.error && JSON.stringify(e.error)].filter(Boolean).join('\n'));
+    fallo(mensajeError(e), [e?.name, e?.status, e?.message, e?.error && JSON.stringify(e.error), 'A — ' + queTiene(xa), 'B — ' + queTiene(xb)].filter(Boolean).join('\n'));
   }
 }
 
