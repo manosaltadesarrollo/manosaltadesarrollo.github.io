@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20270102c';
-import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270102c';
-import * as Biblio from './almacen.js?v=20270102c';
-import * as Acceso from './acceso.js?v=20270102c';
-import { generarPresentacion } from './presentacion.js?v=20270102c';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270102c';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270102c';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270102c';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270102c';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270102c';
+} from './guias.js?v=20270102d';
+import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270102d';
+import * as Biblio from './almacen.js?v=20270102d';
+import * as Acceso from './acceso.js?v=20270102d';
+import { generarPresentacion } from './presentacion.js?v=20270102d';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270102d';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270102d';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270102d';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270102d';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270102d';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, compararEstudios, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20270102c';
+} from './servicios.js?v=20270102d';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1560,7 +1560,15 @@ function paraComparar(x) {
 let abortCmp = null;
 async function compararElegidas() {
   const el = $('#comparacion');
-  const fallo = (msg) => { el.classList.remove('hidden'); el.innerHTML = `<h2>Comparación de dos estudios</h2><div class="alert danger">${esc(msg)}</div>`; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); listaComparaciones(); };
+  const fallo = (msg, detalle) => {
+    el.classList.remove('hidden');
+    el.innerHTML = `<h2>Comparación de dos estudios</h2><div class="alert danger"><b>No se pudo comparar.</b> ${esc(msg)}</div>
+      ${detalle ? `<details class="sub"><summary>Detalle técnico (para pasármelo si no se entiende)</summary><pre style="white-space:pre-wrap">${esc(detalle)}</pre></details>` : ''}
+      <div class="row no-print"><button class="btn sm" type="button" id="cmp-cerrar-err">Cerrar</button></div>`;
+    $('#cmp-cerrar-err').onclick = () => { el.innerHTML = ''; el.classList.add('hidden'); listaComparaciones(); };
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    listaComparaciones();
+  };
   try {
     if (BIB.elegidas.length !== 2) { aviso('Elegí dos lecturas para comparar.'); return; }
     const [ia, ib] = BIB.elegidas;
@@ -1610,7 +1618,8 @@ async function compararElegidas() {
   } catch (e) {
     console.warn('comparación', e);
     await pendienteGuardar(null);
-    fallo(mensajeError(e));
+    if (e?.name === 'AbortError' || /cancelad/i.test(e?.message || '')) { el.innerHTML = ''; el.classList.add('hidden'); listaComparaciones(); return; }
+    fallo(mensajeError(e), [e?.name, e?.status, e?.message, e?.error && JSON.stringify(e.error)].filter(Boolean).join('\n'));
   }
 }
 
@@ -1680,7 +1689,14 @@ async function listaComparaciones() {
   const l = await comparaciones();
   const el = $('#comparacion');
   let cont = $('#cmp-guardadas');
-  if (!cont) { if (!l.length) { el.classList.add('hidden'); return; } el.classList.remove('hidden'); el.insertAdjacentHTML('beforeend', '<div id="cmp-guardadas"></div>'); cont = $('#cmp-guardadas'); }
+  if (!cont) {
+    // Si la sección ya muestra algo (una comparación, un error, el aviso de
+    // retomar), no se toca: esconderla acá borraba el mensaje de error.
+    if (!l.length) { if (!el.innerHTML.trim()) el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.insertAdjacentHTML('beforeend', '<div id="cmp-guardadas"></div>');
+    cont = $('#cmp-guardadas');
+  }
   cont.innerHTML = l.length ? `<h3>Comparaciones guardadas</h3><ul class="list">${l.map((c) => `<li data-cmp="${esc(c.id)}" tabindex="0" role="button" style="cursor:pointer"><div class="grow"><div class="name"><span class="cmp-tag a">A</span> ${esc(c.a.titulo)}</div><div class="name"><span class="cmp-tag b">B</span> ${esc(c.b.titulo)}</div><div class="sub">${fechaCorta(c.fecha)}</div></div><button class="btn sm danger" type="button" data-cmp-del="${esc(c.id)}" aria-label="Eliminar">✕</button></li>`).join('')}</ul>` : '';
   $$('#cmp-guardadas li[data-cmp]').forEach((li) => {
     li.onclick = async (e) => {

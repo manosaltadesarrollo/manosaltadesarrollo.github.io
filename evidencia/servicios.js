@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270102c';
+import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270102d';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -671,19 +671,21 @@ Reglas:
 // El texto de los dos artículos se recorta para que la suma entre en el
 // contexto del modelo con margen (unos 4 caracteres por token).
 const TOPE_TEXTO = 260000;
-function recortarPar(a, b) {
+function recortarPar(a, b, tope = TOPE_TEXTO) {
   const la = (a.texto_completo || '').length, lb = (b.texto_completo || '').length;
-  if (la + lb <= TOPE_TEXTO) return [a, b];
+  if (!tope) return [{ ...a, texto_completo: '' }, { ...b, texto_completo: '' }];
+  if (la + lb <= tope) return [a, b];
   // Se reparte el tope entre los dos, sin castigar al más corto.
-  const mitad = Math.floor(TOPE_TEXTO / 2);
-  const corte = (x, otro) => Math.max(mitad, TOPE_TEXTO - Math.min(otro, mitad));
+  const mitad = Math.floor(tope / 2);
+  const corte = (x, otro) => Math.max(mitad, tope - Math.min(otro, mitad));
   const rec = (x, n) => ({ ...x, texto_completo: (x.texto_completo || '').slice(0, n) + ((x.texto_completo || '').length > n ? '\n[…texto recortado por longitud]' : '') });
   return [rec(a, corte(la, lb)), rec(b, corte(lb, la))];
 }
 
 export async function compararEstudios({ apiKey, modelo, a, b, onProgreso, signal }) {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
-  const [ra, rb] = recortarPar(a, b);
+  let tope = TOPE_TEXTO;
+  let [ra, rb] = recortarPar(a, b, tope);
   const bloque = (k, x) => `<estudio_${k}>\n${JSON.stringify(x, null, 1)}\n</estudio_${k}>`;
   const armar = (sinFormato) => ({
     model: modelo || 'claude-opus-5-5',
@@ -702,13 +704,23 @@ export async function compararEstudios({ apiKey, modelo, a, b, onProgreso, signa
     return st.finalMessage();
   };
   let sinFormato = false, msg;
-  for (let intento = 0; intento < 2 && !msg; intento++) {
+  for (let intento = 0; intento < 5 && !msg; intento++) {
     try { msg = await correr(armar(sinFormato)); }
     catch (e) {
-      if (!sinFormato && e instanceof Anthropic.BadRequestError && /grammar|schema|json_schema|output_config|format/i.test(e.message)) { sinFormato = true; continue; }
+      if (!(e instanceof Anthropic.BadRequestError)) throw e;
+      // El modelo no acepta el formato JSON pedido: repetir pidiéndolo por instrucciones.
+      if (!sinFormato && /grammar|schema|json_schema|output_config|format/i.test(e.message)) { sinFormato = true; continue; }
+      // El pedido es demasiado largo: repetir con menos texto de los artículos.
+      if (tope && /too long|too large|exceed|maximum|context|token/i.test(e.message)) {
+        tope = tope > 90000 ? 90000 : 0;
+        [ra, rb] = recortarPar(a, b, tope);
+        onProgreso?.(0);
+        continue;
+      }
       throw e;
     }
   }
+  if (!msg) throw new Error('No se pudo completar la comparación. Probá de nuevo.');
   if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó hacer la comparación.');
   if (msg.stop_reason === 'max_tokens') throw new Error('La respuesta se cortó por longitud. Probá de nuevo.');
   return { ...normalizar(ESQUEMA_COMPARACION, extraerJSON(msg.content.filter((x) => x.type === 'text').map((x) => x.text).join(''))), modelo: msg.model };
