@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270102b';
+import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270102c';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -668,20 +668,42 @@ Reglas:
 - No seas tibio: si un estudio tiene un problema de diseño serio, decilo; si los dos son débiles para la práctica, decilo.
 - Escribí en español rioplatense, claro y conciso, sin relleno.`;
 
-export async function compararEstudios({ apiKey, modelo, a, b, signal }) {
+// El texto de los dos artículos se recorta para que la suma entre en el
+// contexto del modelo con margen (unos 4 caracteres por token).
+const TOPE_TEXTO = 260000;
+function recortarPar(a, b) {
+  const la = (a.texto_completo || '').length, lb = (b.texto_completo || '').length;
+  if (la + lb <= TOPE_TEXTO) return [a, b];
+  // Se reparte el tope entre los dos, sin castigar al más corto.
+  const mitad = Math.floor(TOPE_TEXTO / 2);
+  const corte = (x, otro) => Math.max(mitad, TOPE_TEXTO - Math.min(otro, mitad));
+  const rec = (x, n) => ({ ...x, texto_completo: (x.texto_completo || '').slice(0, n) + ((x.texto_completo || '').length > n ? '\n[…texto recortado por longitud]' : '') });
+  return [rec(a, corte(la, lb)), rec(b, corte(lb, la))];
+}
+
+export async function compararEstudios({ apiKey, modelo, a, b, onProgreso, signal }) {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const [ra, rb] = recortarPar(a, b);
   const bloque = (k, x) => `<estudio_${k}>\n${JSON.stringify(x, null, 1)}\n</estudio_${k}>`;
   const armar = (sinFormato) => ({
     model: modelo || 'claude-opus-5-5',
     max_tokens: 20000,
     system: SISTEMA_COMPARACION,
     output_config: sinFormato ? { effort: 'high' } : { effort: 'high', format: { type: 'json_schema', schema: ESQUEMA_COMPARACION } },
-    messages: [{ role: 'user', content: bloque('A', a) + '\n\n' + bloque('B', b) + '\n\nCompará los estudios A y B.' +
+    messages: [{ role: 'user', content: bloque('A', ra) + '\n\n' + bloque('B', rb) + '\n\nCompará los estudios A y B.' +
       (sinFormato ? '\n\nRespondé ÚNICAMENTE con un objeto JSON válido con esta estructura:\n' + JSON.stringify(formaDe(ESQUEMA_COMPARACION)) : '') }],
   });
+  // En streaming, como el análisis: sin él, un pedido largo se corta en el
+  // navegador del iPad sin dar ningún error.
+  const correr = (params) => {
+    const st = client.messages.stream(params, { signal });
+    let chars = 0;
+    st.on('text', (t) => { chars += t.length; onProgreso?.(chars); });
+    return st.finalMessage();
+  };
   let sinFormato = false, msg;
   for (let intento = 0; intento < 2 && !msg; intento++) {
-    try { msg = await client.messages.create(armar(sinFormato), { signal }); }
+    try { msg = await correr(armar(sinFormato)); }
     catch (e) {
       if (!sinFormato && e instanceof Anthropic.BadRequestError && /grammar|schema|json_schema|output_config|format/i.test(e.message)) { sinFormato = true; continue; }
       throw e;
