@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20270102d';
-import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270102d';
-import * as Biblio from './almacen.js?v=20270102d';
-import * as Acceso from './acceso.js?v=20270102d';
-import { generarPresentacion } from './presentacion.js?v=20270102d';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270102d';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270102d';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270102d';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270102d';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270102d';
+} from './guias.js?v=20270102e';
+import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270102e';
+import * as Biblio from './almacen.js?v=20270102e';
+import * as Acceso from './acceso.js?v=20270102e';
+import { generarPresentacion } from './presentacion.js?v=20270102e';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270102e';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270102e';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270102e';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270102e';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270102e';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, compararEstudios, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20270102d';
+} from './servicios.js?v=20270102e';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1448,8 +1448,14 @@ async function renderBiblioteca() {
   const n = BIB.lista.length;
   const fila = (x) => {
     const f = resumenFila(x), j = String(f.jbjs || '').replace(/[^IV].*/, '');
+    // Sin nivel JBJS (estudios de laboratorio o en animales) se muestra el
+    // nivel Oxford CEBM, en vez de un guion que parece un dato que falta.
+    const c = (String(f.cebm || '').match(/[1-5]/) || [''])[0];
+    const nv = j ? { txt: j, cls: COLOR_J[j] || '', tit: 'Nivel JBJS' }
+      : c ? { txt: c, cls: 'jC', tit: 'Sin nivel JBJS (no es un estudio clínico): se muestra el nivel Oxford CEBM' }
+      : { txt: '—', cls: '', tit: 'Sin nivel asignado' };
     return `<li data-id="${esc(x.id)}" tabindex="0" role="button" style="cursor:pointer" class="${BIB.comparar && BIB.elegidas.includes(x.id) ? 'elegida' : ''}">
-      <div class="nv-mini ${COLOR_J[j] || ''}" title="Nivel JBJS">${esc(j || '—')}</div>
+      <div class="nv-mini ${nv.cls}" title="${esc(nv.tit)}">${esc(nv.txt)}</div>
       <div class="grow"><div class="name">${esc(x.articulo?.titulo || 'Sin título')}</div>
       <div class="sub">${esc([x.articulo?.revista, x.articulo?.anio].filter(Boolean).join(' '))} · ${esc(f.diseno)} · CEBM ${esc(f.cebm)}${f.validez && f.validez !== '—' ? ' · validez ' + esc(String(f.validez).toLowerCase()) : ''}${x.ia ? ' · <span class="pill">IA</span>' : ''}${x.lc?.conclusion ? ' · <span class="pill ok">con conclusión</span>' : ''}</div>
       <div class="sub">Guardada el ${fechaCorta(x.actualizado || x.fecha)}</div></div>

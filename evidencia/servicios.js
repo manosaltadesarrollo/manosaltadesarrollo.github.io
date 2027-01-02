@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270102d';
+import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270102e';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -636,6 +636,8 @@ const SISTEMA_COMPARACION = `Sos un experto en medicina basada en la evidencia y
 
 Tu trabajo no es resumir los dos estudios por separado: es EXPLICAR POR QUÉ SUS RESULTADOS SE PARECEN O DIFIEREN, con el detalle con que lo haría un revisor que leyó los dos papers enteros.
 
+El texto de los artículos lo aporta el propio lector, que los tiene, para que lo ayudes a analizarlos. Usalo para extraer datos (métodos, cifras, resultados) y no lo reproduzcas: citá a lo sumo frases muy cortas cuando hagan falta.
+
 Antes de responder, buscá en el texto completo de cada estudio, porque casi siempre está ahí y casi nunca en el resumen:
 - Las dosis exactas, la vía de administración y la frecuencia. Si podés, convertilas a una unidad comparable (por ejemplo mg/kg por día) y aclará que es una estimación tuya.
 - El modelo exacto: en animales, si el tumor o la lesión es ortotópica (en su sitio anatómico) o heterotópica o subcutánea; la cepa; y si el animal es inmunocompetente o inmunodeficiente. En personas, los criterios de inclusión y exclusión reales.
@@ -670,7 +672,7 @@ Reglas:
 
 // El texto de los dos artículos se recorta para que la suma entre en el
 // contexto del modelo con margen (unos 4 caracteres por token).
-const TOPE_TEXTO = 260000;
+const TOPE_TEXTO = 120000;
 function recortarPar(a, b, tope = TOPE_TEXTO) {
   const la = (a.texto_completo || '').length, lb = (b.texto_completo || '').length;
   if (!tope) return [{ ...a, texto_completo: '' }, { ...b, texto_completo: '' }];
@@ -719,9 +721,17 @@ export async function compararEstudios({ apiKey, modelo, a, b, onProgreso, signa
       }
       throw e;
     }
+    // El modelo declinó: casi siempre por la cantidad de texto de los
+    // artículos. Se reintenta con menos, y por último sin el texto completo.
+    if (msg?.stop_reason === 'refusal' && tope) {
+      tope = tope > 40000 ? 40000 : 0;
+      [ra, rb] = recortarPar(a, b, tope);
+      msg = null;
+      onProgreso?.(0);
+    }
   }
   if (!msg) throw new Error('No se pudo completar la comparación. Probá de nuevo.');
-  if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó hacer la comparación.');
+  if (msg.stop_reason === 'refusal') throw new Error('El modelo declinó hacer la comparación, incluso usando solo el resumen y el análisis crítico de cada uno, sin el texto de los artículos.');
   if (msg.stop_reason === 'max_tokens') throw new Error('La respuesta se cortó por longitud. Probá de nuevo.');
   return { ...normalizar(ESQUEMA_COMPARACION, extraerJSON(msg.content.filter((x) => x.type === 'text').map((x) => x.text).join(''))), modelo: msg.model };
 }
