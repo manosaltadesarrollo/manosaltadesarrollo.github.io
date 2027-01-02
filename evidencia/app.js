@@ -1,20 +1,20 @@
 import {
   DISENOS, PREGUNTAS, CEBM_TEXTO, JBJS_TEXTO, GUIAS, MAPA, GRADE_FACTORES, GRADE_NIVELES, GRADE_TEXTO,
   detectarDiseno, detectarPregunta, niveles, listaPara, evaluarLista, extraerDatos, alertas, norm,
-} from './guias.js?v=20270102b';
-import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270102b';
-import * as Biblio from './almacen.js?v=20270102b';
-import * as Acceso from './acceso.js?v=20270102b';
-import { generarPresentacion } from './presentacion.js?v=20270102b';
-import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270102b';
-import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270102b';
-import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270102b';
-import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270102b';
-import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270102b';
+} from './guias.js?v=20270102c';
+import { informeMarkdown, dossierMarkdown, comparacionMarkdown, resumenFila, cuestionarioTexto, letraCorrecta, scriptAsistente, datosFormularios } from './exportar.js?v=20270102c';
+import * as Biblio from './almacen.js?v=20270102c';
+import * as Acceso from './acceso.js?v=20270102c';
+import { generarPresentacion } from './presentacion.js?v=20270102c';
+import { leerColeccion, aRIS, aBibTeX, descargar } from './coleccion.js?v=20270102c';
+import { calcular, resumenParaIA, resultadosMarkdown, ESTADO, pct, num, fmtP } from './resultados.js?v=20270102c';
+import { enlazarEn, enlazarMarkdown } from './enlaces.js?v=20270102c';
+import { figurasDePDF, aDataURL, figuraDe, esImagenClinica } from './figuras.js?v=20270102c';
+import { PLANTILLAS, BLOQUES, plantillaDe, respuestasAuto, sintesis } from './lectura.js?v=20270102c';
 import {
   enriquecer, identificar, enlaceDirecto, descargarPDF, buscarArticulo, articuloPMC, pmidDesdeDOI, similaresPubMed, similaresPorConsulta, buscarPubMed,
   analizarConClaude, generarCuestionario, evaluarResultados, preguntasAutor, compararEstudios, NIVELES_CUESTIONARIO, mensajeError,
-} from './servicios.js?v=20270102b';
+} from './servicios.js?v=20270102c';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1557,6 +1557,7 @@ function paraComparar(x) {
     texto_completo: (a.texto || '').slice(0, 150000),
   };
 }
+let abortCmp = null;
 async function compararElegidas() {
   const el = $('#comparacion');
   const fallo = (msg) => { el.classList.remove('hidden'); el.innerHTML = `<h2>Comparación de dos estudios</h2><div class="alert danger">${esc(msg)}</div>`; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); listaComparaciones(); };
@@ -1580,11 +1581,27 @@ async function compararElegidas() {
     el.innerHTML = `<h2>Comparación de dos estudios</h2>
       <div class="cmp-ab"><div><span class="cmp-tag a">A</span> ${esc(xa.articulo.titulo)}</div><div><span class="cmp-tag b">B</span> ${esc(xb.articulo.titulo)}</div></div>
       ${sinTexto.length ? `<div class="alert warn">Sin el texto completo de ${sinTexto.length === 2 ? 'los dos artículos' : '“' + esc(sinTexto[0]) + '”'}: la comparación se va a hacer con el resumen y el análisis crítico, así que va a tener menos detalle. Para la mejor comparación, reabrí esa lectura, subí el PDF y volvé a analizarla.</div>` : ''}
-      <p><span class="spinner"></span> La IA está leyendo los dos estudios y comparándolos… (suele tardar uno o dos minutos)</p>
+      <p><span class="spinner"></span> <span id="cmp-prog">Leyendo los dos estudios…</span> <button class="btn sm" type="button" id="cmp-cancelar">Cancelar</button></p>
       <p class="sub">${esc(AVISO_PANTALLA)}</p>`;
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     await pendienteGuardar({ a: ia, b: ib, ta: xa.articulo.titulo, tb: xb.articulo.titulo, fecha: Date.now() });
-    const r = await conPantalla(() => compararEstudios({ apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5', a: paraComparar(xa), b: paraComparar(xb) }));
+    abortCmp = new AbortController();
+    $('#cmp-cancelar').onclick = () => abortCmp?.abort();
+    const t0 = Date.now();
+    const reloj = setInterval(() => {
+      const p = $('#cmp-prog');
+      if (!p) return;
+      const seg = Math.round((Date.now() - t0) / 1000), n = Number(p.dataset.chars || 0);
+      p.textContent = n ? `Escribiendo la comparación… (${Math.round(n / 1000)} mil caracteres · ${seg} s)` : `Leyendo los dos estudios… (${seg} s)`;
+    }, 1000);
+    let r;
+    try {
+      r = await conPantalla(() => compararEstudios({
+        apiKey: apiKey(), modelo: localStorage.getItem(LS.modelo) || 'claude-opus-5-5',
+        a: paraComparar(xa), b: paraComparar(xb), signal: abortCmp.signal,
+        onProgreso: (n) => { const p = $('#cmp-prog'); if (p) p.dataset.chars = n; },
+      }));
+    } finally { clearInterval(reloj); abortCmp = null; }
     const cmp = { id: Date.now().toString(36), fecha: new Date().toISOString(), a: ref(xa), b: ref(xb), resultado: r };
     (await comparaciones()).unshift(cmp);
     await guardarComparaciones();
