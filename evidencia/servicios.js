@@ -2,7 +2,7 @@
 // acceso abierto), PubMed E-utilities (artículos similares) y la API de Claude.
 import Anthropic from './vendor/anthropic.min.js';
 
-import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270101a';
+import { figurasDeXML, esImagenClinica, priorizarClinicas, figuraDe } from './figuras.js?v=20270102b';
 const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest';
 const EUTILS = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const TOOL = '&tool=evidencia-manosalta';
@@ -622,38 +622,58 @@ export const ESQUEMA_COMPARACION = obj({
   resumen: s,
   relacion: s,
   tabla: arr(obj({ aspecto: s, a: s, b: s })),
+  coincidencias: arr(s),
   diferencias_clave: arr(obj({ diferencia: s, por_que_importa: s })),
+  reconciliacion: s,
   cual_pesa_mas: s,
   conclusion: s,
   aplicacion_practica: s,
+  no_se_puede_concluir: arr(s),
   que_falta: arr(s),
   preguntas_ateneo: arr(s),
 });
-const SISTEMA_COMPARACION = `Sos un experto en medicina basada en la evidencia y en cirugía de mano que ayuda a cirujanos y residentes a comparar críticamente dos estudios. Recibís dos estudios (A y B): sus datos, su resumen, el análisis crítico ya hecho (si lo hay) y parte del texto. Compará los dos y explicá si sus resultados se contradicen de verdad o solo lo parecen.
+const SISTEMA_COMPARACION = `Sos un experto en medicina basada en la evidencia y en cirugía de mano, con experiencia en revisión por pares, que compara críticamente dos estudios para un ateneo. Recibís dos estudios (A y B): sus datos, su resumen, el análisis crítico ya hecho (si lo hay), las leyendas de sus figuras y el texto completo o casi completo de cada uno.
+
+Tu trabajo no es resumir los dos estudios por separado: es EXPLICAR POR QUÉ SUS RESULTADOS SE PARECEN O DIFIEREN, con el detalle con que lo haría un revisor que leyó los dos papers enteros.
+
+Antes de responder, buscá en el texto completo de cada estudio, porque casi siempre está ahí y casi nunca en el resumen:
+- Las dosis exactas, la vía de administración y la frecuencia. Si podés, convertilas a una unidad comparable (por ejemplo mg/kg por día) y aclará que es una estimación tuya.
+- El modelo exacto: en animales, si el tumor o la lesión es ortotópica (en su sitio anatómico) o heterotópica o subcutánea; la cepa; y si el animal es inmunocompetente o inmunodeficiente. En personas, los criterios de inclusión y exclusión reales.
+- El número por grupo, las pruebas estadísticas usadas y los valores de p o IC exactos de los desenlaces principales.
+- El tiempo de seguimiento y cuándo se sacrificó o se evaluó a cada grupo.
+- Si un estudio CITA o CRITICA al otro, o critica el tipo de modelo que el otro usa: si es así, decilo de forma explícita y citá la idea.
+- Los conflictos de interés y la financiación.
+- Si hay algún dato en humanos, y de qué tipo (observacional, base de datos, biopsias), porque no es lo mismo que el experimento principal.
 
 Devolvé un objeto JSON con estos campos:
-- "resumen": 2-4 frases: qué pregunta cada estudio y qué encontró, y la idea central de la comparación.
-- "relacion": una frase que diga si los resultados coinciden, se complementan, parecen opuestos pero responden preguntas distintas, o se contradicen de verdad, y por qué.
-- "tabla": la comparación punto por punto, con estos aspectos en este orden: Pregunta de investigación; Diseño; Población o modelo (pacientes, animales, células); Tamaño de la muestra; Intervención o exposición (con dosis y tiempos si se informan); Comparador; Desenlace principal; Resultado principal (con la magnitud del efecto e IC 95 % si se informan); Seguimiento; Nivel de evidencia Oxford CEBM 2011; Nivel JBJS; Riesgo de sesgo o validez; Certeza GRADE para la práctica; Fortaleza principal; Limitación principal. En "a" y "b", frases cortas; si un dato no se informa, escribí "No informado".
-- "diferencias_clave": de 3 a 6 diferencias que explican por qué los resultados difieren o se parecen (población o modelo, célula o tejido estudiado, dosis, desenlace elegido, tiempo de seguimiento, diseño, sesgos). En "por_que_importa", en lenguaje simple, cómo esa diferencia cambia lo que se puede concluir.
-- "cual_pesa_mas": cuál de los dos aporta evidencia más confiable y más aplicable a los pacientes, y por qué; si ninguno es aplicable a pacientes, decilo.
-- "conclusion": 2-4 frases: qué se puede concluir de los dos juntos.
-- "aplicacion_practica": qué le dirías hoy a un paciente o qué harías en la práctica con esta evidencia; si no alcanza para cambiar nada, decilo.
-- "que_falta": 2 a 4 estudios o datos que harían falta para resolver la pregunta.
-- "preguntas_ateneo": 3 a 5 preguntas para discutir la comparación en un ateneo con residentes.
+- "resumen": 3-5 frases: qué pregunta responde cada estudio, qué encontró cada uno y cuál es la idea central de la comparación.
+- "relacion": 2-3 frases que digan con claridad si los resultados COINCIDEN, se COMPLEMENTAN, PARECEN OPUESTOS pero responden preguntas distintas, o se CONTRADICEN DE VERDAD, y en qué te basás.
+- "tabla": la comparación punto por punto. Usá estos aspectos, en este orden, y omití solo los que no tengan sentido para estos dos estudios: Pregunta de investigación; Diseño; Población o modelo; Ortotópico, subcutáneo o clínico; Estado inmunológico del modelo; Tamaño de la muestra por grupo; Intervención o exposición; Dosis, vía y frecuencia; Dosis estimada comparable; Comparador; Desenlace principal; Desenlaces secundarios; Resultado principal con su magnitud, IC 95 % y valor de p; Pruebas estadísticas; Seguimiento; Datos en humanos; Nivel de evidencia Oxford CEBM 2011; Nivel JBJS; Riesgo de sesgo o validez; Certeza GRADE para la práctica; Financiación y conflictos; Fortaleza principal; Limitación principal. En "a" y "b" poné el dato concreto, con números cuando existan, no generalidades; si el estudio no lo informa, escribí "No informado".
+- "coincidencias": 2 a 4 puntos en los que los dos estudios SÍ están de acuerdo. Esto casi siempre existe y se pasa por alto.
+- "diferencias_clave": de 4 a 7 diferencias que explican por qué los resultados difieren o se parecen (modelo, tejido o célula estudiada, dosis, desenlace elegido, seguimiento, diseño, sesgos, estado inmune, población). En "diferencia" poné el dato concreto de A frente al de B; en "por_que_importa", en lenguaje simple, cómo esa diferencia cambia lo que se puede concluir.
+- "reconciliacion": el corazón de la comparación. 3-6 frases con la explicación biológica, metodológica o clínica más probable de por qué los dos resultados pueden ser ciertos a la vez; o, si de verdad se contradicen, cuál es el error o la limitación que lo explica mejor. Sé concreto y mencioná los mecanismos, los modelos y los desenlaces por su nombre.
+- "cual_pesa_mas": cuál de los dos aporta evidencia más confiable y más aplicable a los pacientes, y por qué; si ninguno es aplicable a pacientes, decilo con todas las letras.
+- "conclusion": 3-5 frases: qué se puede concluir de los dos juntos, hoy.
+- "aplicacion_practica": qué le dirías hoy a un paciente o qué harías en la consulta con esta evidencia. Si no alcanza para cambiar nada, decilo, y aclará qué sería prudente mientras tanto.
+- "no_se_puede_concluir": 2 a 4 conclusiones que alguien podría sacar de estos estudios y que NO están justificadas, con el motivo. Sirve para frenar los titulares.
+- "que_falta": 2 a 4 estudios o datos concretos que harían falta para resolver la pregunta, con el diseño que tendrían.
+- "preguntas_ateneo": 3 a 5 preguntas para discutir la comparación con residentes, que obliguen a razonar y no a repetir.
 
 Reglas:
-- Usá solo la información provista; no inventes datos. Si algo no está, decilo.
+- Usá solo la información provista; no inventes datos ni completes con lo que suele pasar en estudios parecidos. Si un dato no está, escribí "No informado".
+- Cuando estimes algo vos (por ejemplo una dosis convertida), decí que es una estimación.
+- Citá números concretos siempre que existan: n, dosis, p, IC 95 %, porcentajes, meses de seguimiento.
 - Un estudio en animales o en células queda en el nivel 5 de Oxford CEBM (razonamiento basado en mecanismos) y no tiene nivel JBJS clínico.
 - El lector es cirujano, no estadístico: mantené el análisis técnico, pero cada vez que uses una medida o un término estadístico, explicá en una frase simple qué significa.
-- Escribí en español rioplatense, claro y conciso.`;
+- No seas tibio: si un estudio tiene un problema de diseño serio, decilo; si los dos son débiles para la práctica, decilo.
+- Escribí en español rioplatense, claro y conciso, sin relleno.`;
 
 export async function compararEstudios({ apiKey, modelo, a, b, signal }) {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
   const bloque = (k, x) => `<estudio_${k}>\n${JSON.stringify(x, null, 1)}\n</estudio_${k}>`;
   const armar = (sinFormato) => ({
     model: modelo || 'claude-opus-5-5',
-    max_tokens: 12000,
+    max_tokens: 20000,
     system: SISTEMA_COMPARACION,
     output_config: sinFormato ? { effort: 'high' } : { effort: 'high', format: { type: 'json_schema', schema: ESQUEMA_COMPARACION } },
     messages: [{ role: 'user', content: bloque('A', a) + '\n\n' + bloque('B', b) + '\n\nCompará los estudios A y B.' +

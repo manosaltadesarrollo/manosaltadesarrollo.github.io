@@ -1,8 +1,8 @@
 // Informes en Markdown: para copiar, para NotebookLM (artículo individual) y
 // "dossier" de un tema con varios artículos analizados.
-import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20270101a';
-import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20270101a';
-import { resultadosMarkdown } from './resultados.js?v=20270101a';
+import { DISENOS, PREGUNTAS, GUIAS, niveles, alertas } from './guias.js?v=20270102b';
+import { PLANTILLAS, BLOQUES, sintesis } from './lectura.js?v=20270102b';
+import { resultadosMarkdown } from './resultados.js?v=20270102b';
 
 const RESP = { si: 'Sí', no: 'No', no_se: 'No sé' };
 const ESTADOS = { cumple: 'Cumple', parcial: 'Parcial', no_cumple: 'No cumple', no_aplica: 'N/A', no_determinable: 'No encontrado' };
@@ -25,8 +25,11 @@ export function comparacionMarkdown(cmp) {
     '## Resumen', r.resumen, '', `**Relación entre los resultados:** ${r.relacion}`, '',
     '## Comparación punto por punto', '', '| Aspecto | Estudio A | Estudio B |', '|---|---|---|',
     ...r.tabla.map((x) => `| ${cel(x.aspecto)} | ${cel(x.a)} | ${cel(x.b)} |`), '',
+    ...(r.coincidencias?.length ? ['## En qué coinciden', ...r.coincidencias.map((x) => `- ${x}`), ''] : []),
     '## Por qué difieren los resultados', ...r.diferencias_clave.map((x) => `- **${x.diferencia}** ${x.por_que_importa}`), '',
+    ...(r.reconciliacion ? ['## Cómo se explican los dos juntos', r.reconciliacion, ''] : []),
     '## ¿Cuál pesa más?', r.cual_pesa_mas, '', '## Conclusión', r.conclusion, '', '## En la práctica', r.aplicacion_practica];
+  if (r.no_se_puede_concluir?.length) L.push('', '## Lo que NO se puede concluir', ...r.no_se_puede_concluir.map((x) => `- ${x}`));
   if (r.que_falta?.length) L.push('', '## Qué falta investigar', ...r.que_falta.map((x) => `- ${x}`));
   if (r.preguntas_ateneo?.length) L.push('', '## Preguntas para el ateneo', ...r.preguntas_ateneo.map((x, i) => `${i + 1}. ${x}`));
   L.push('', `*Comparación hecha con IA (${cmp.fecha ? new Date(cmp.fecha).toLocaleDateString('es-AR') : ''}): verificá los datos en los artículos originales.*`);
